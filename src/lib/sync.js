@@ -112,7 +112,6 @@ class SyncEngine {
   get pendingCount() { return this.outbox.filter((o) => !o.error).length; }
   get failed() { return this.outbox.filter((o) => o.error); }
 
-  // ------------------------------------------------------------------ lifecycle
   async open(clinicId) {
     if (this.clinicId === clinicId && this.ready) return;
     this.clinicId = clinicId;
@@ -166,7 +165,6 @@ class SyncEngine {
     await db.put('snapshots', { maps: this.maps, cursors: this.cursors, lastSync: this.lastSync }, this.clinicId);
   }
 
-  // ------------------------------------------------------------------ sync
   async syncNow({ full = false } = {}) {
     if (!this.clinicId || this.busy) return;
     if (!navigator.onLine) { this.online = false; this.status = 'offline'; this.emit(); return; }
@@ -321,7 +319,6 @@ class SyncEngine {
     return op;
   }
 
-  // ------------------------------------------------------------------ public writes
   insert(table, row) {
     const key = KEY[table];
     const full = { ...row };

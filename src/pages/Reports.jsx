@@ -60,7 +60,6 @@ export default function Reports() {
       };
     }).filter((x) => x.sessions || x.billed).sort((a, b) => b.sessions - a.sessions);
 
-    // Money
     const months = Array.from({ length: 6 }, (_, i) => addMonths(monthStart(), i - 5));
     const money6 = months.map((m) => {
       const next = addMonths(m, 1);

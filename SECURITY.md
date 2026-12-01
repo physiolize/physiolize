@@ -10,13 +10,13 @@ Physiolize stores health data. This page explains how it is protected and what t
   `public.permission_catalog`). Junior therapists only see their own patients. Reception never sees
   clinical notes. Accountants never see clinical notes. Only payroll staff see salaries.
 - **Nobody raises their own access.** A trigger blocks changing your own permissions, role, pay or owner flag.
-- **Signed notes are final.** Assessments and session notes cannot be edited after signing; notes of
-  therapists who need co-sign wait for a senior therapist, who cannot co-sign their own note.
+- **Signed notes are final.** Assessments and session notes cannot be edited after signing. Notes from
+  therapists who need a co-sign wait for a senior therapist, who cannot co-sign their own note.
 - **Files are private.** Patient files sit in a private bucket under `<clinic>/<patient>/`; links expire after 2 minutes.
 - **Activity log.** Changes to patients, notes, visits, invoices, payments, staff and settings are logged
   by the database itself and cannot be written by users.
 - **Tested.** `supabase/tests/rls_test.sql` tries cross-clinic access, privilege escalation, note
-  tampering, salary reads and storage tricks; it runs on every database change in GitHub Actions.
+  tampering, salary reads, storage tricks and access to the backups. It runs on every database change in GitHub Actions.
 
 ## Data on devices
 
@@ -27,9 +27,11 @@ day, and every device should have a screen lock.
 ## What the clinic must do
 
 1. Use strong, unique passwords; turn on two-step sign-in for the Supabase and GitHub owner accounts.
-2. Get each patient's consent before registering them (the app records the date).
-3. Keep backups: the Supabase free plan has no daily backups. Use a paid plan for real patients, or
-   export the database regularly.
+2. Get each patient's consent before registering them. The app records the date.
+3. Keep the backup key safe. Every night an encrypted copy of the database goes to the private
+   repository `physiolize-backups` for 30 days, and a second copy stays in the database's private
+   `backup` schema for 7 days. Only the key on the clinic computer opens the encrypted copy, so keep
+   a second copy of that key off the computer.
 4. Give each person only the permissions they need, and deactivate staff who leave.
 5. Check local data-protection law (for example Egypt's Personal Data Protection Law) with a specialist.
 

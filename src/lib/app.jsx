@@ -23,7 +23,6 @@ export function AppProvider({ children }) {
   const [membershipsLoaded, setMembershipsLoaded] = useState(false);
   const [recovery, setRecovery] = useState(false);
 
-  // Keep a consistent set of local preferences.
   const setPrefs = useCallback((patch) => {
     setPrefsState((p) => {
       const next = { ...p, ...patch };
@@ -43,7 +42,6 @@ export function AppProvider({ children }) {
     document.documentElement.classList.toggle('dark', dark);
   }, [prefs.theme]);
 
-  // Session
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session || null));
     const { data } = supabase.auth.onAuthStateChange((event, s) => {

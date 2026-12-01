@@ -41,7 +41,7 @@ Copy `.env.example` to `.env` to point at another Supabase project.
 ## Deploy
 
 Pushing to `main` runs `.github/workflows/deploy.yml`, which builds and publishes to GitHub Pages
-(Settings → Pages → Source: GitHub Actions). Database changes go in a new file in `supabase/migrations`.
+(in the repository settings, Pages uses GitHub Actions as its source). Database changes go in a new file in `supabase/migrations`.
 
 See `docs/PILOT.md` before using it with real patients, and `SECURITY.md` for how data is protected.
 

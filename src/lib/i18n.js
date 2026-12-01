@@ -139,7 +139,7 @@ const S = {
   password_short: ['Use at least 10 characters.', 'استخدم 10 أحرف على الأقل.'],
   full_name: ['Full name', 'الاسم الكامل'],
   terms_note: ['Patient data is private. Use a strong password and sign out on shared devices.', 'بيانات المرضى خاصة. استخدم كلمة مرور قوية وسجّل الخروج على الأجهزة المشتركة.'],
-  invited_title: ['Welcome! Set your password', 'أهلًا بك! عيّن كلمة المرور'],
+  invited_title: ['Set your password', 'عيّن كلمة المرور'],
 
   // Onboarding
   onboarding_title: ['Set up your clinic', 'جهّز عيادتك'],
@@ -277,7 +277,7 @@ const S = {
   cosign_done: ['Note co-signed', 'تم اعتماد الملاحظة'],
   signed_locked: ['Signed notes can\'t be changed. Add a new note if something needs correcting.', 'لا يمكن تعديل الملاحظات الموقّعة. أضف ملاحظة جديدة إذا احتاج شيء للتصحيح.'],
   sign_confirm: ['Sign this note? You won\'t be able to change it afterwards.', 'هل تريد توقيع هذه الملاحظة؟ لن تتمكن من تعديلها بعد ذلك.'],
-  will_need_cosign: ['Your notes are reviewed by a senior therapist after you sign.', 'تتم مراجعة ملاحظاتك من أخصائي أول بعد التوقيع.'],
+  will_need_cosign: ['A senior therapist reviews your notes after you sign.', 'يراجع أخصائي أول ملاحظاتك بعد توقيعك.'],
 
   // Sessions
   new_session: ['Write session note', 'كتابة ملاحظة جلسة'],
