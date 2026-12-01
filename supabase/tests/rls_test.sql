@@ -190,4 +190,16 @@ select public.create_clinic('Spam 5', 'سبام', 'EGP', 'EG', 'Junior', 'جون
 select t.expect_error('select public.create_clinic(''Spam 6'', ''سبام'', ''EGP'', ''EG'', ''Junior'', ''جونيور'')', 'one account creates a 6th clinic');
 reset role;
 
+-- 10. Nightly safety copy works and is private
+select t.expect(backup.take_snapshot(7) >= 25, 'snapshot copies every clinic table');
+select t.expect((select row_count from backup.snapshots where table_name = 'patients' order by id desc limit 1) = (select count(*) from public.patients), 'snapshot has every patient');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+select t.expect_error('select count(*) from backup.snapshots', 'clinic owner reads the safety copies');
+select t.expect_error('select backup.take_snapshot(1)', 'clinic owner runs the snapshot');
+reset role;
+set role anon;
+select t.expect_error('select count(*) from backup.snapshots', 'anonymous reads the safety copies');
+reset role;
+
 \echo ALL SECURITY TESTS PASSED
