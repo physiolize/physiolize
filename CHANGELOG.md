@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 · 2026-12-01
+
+- Subscriptions: every clinic has a plan (Solo 399, Clinic 899, Center 1,799 EGP a month) and a subscription status.
+- Platform promo codes: percent off, for a number of months or for life, limited to a number of clinics. Redeemed by the clinic manager when creating the clinic or in Settings, Subscription. Ten wrong codes in an hour lock redemption for that user.
+- Dashboard reminds managers when the subscription is not active. Nothing is locked yet; payment is arranged by email until online payment ships.
+- Homepage pricing rebuilt on the new plans; the free-month offer is removed.
+- 14 new database tests (103 in total).
+
 ## 1.2.1 · 2026-12-01
 
 - Homepage copy edited with the unslop rules: concrete claims, no slogans, straight quotes, no dashes. Specialty list now matches the 6 shipped assessment templates.

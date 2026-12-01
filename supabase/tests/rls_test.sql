@@ -289,4 +289,32 @@ insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, 
 select t.expect_error(format('insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, claim_id) values (%L, %L, %L, 200, ''insurance'', %L)', t.id('clinicA'), t.id('inv3'), t.id('patE'), t.id('claim')), 'a claim paid twice');
 reset role;
 
+-- 15. Subscriptions and promo codes
+insert into platform.promo_codes (code, label, percent_off, duration_months, max_clinics) values
+  ('TEST-MONTH-1', 'test month', 100, 1, 1), ('TEST-LIFE-01', 'test life', 100, null, 5);
+select t.expect((select count(*) from public.clinic_subscriptions where clinic_id in (t.id('clinicA'), t.id('clinicB'))) = 2, 'new clinics get a subscription row');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', false);
+set role authenticated;
+select t.expect_error(format('select public.redeem_promo(%L, ''TEST-MONTH-1'')', t.id('clinicA')), 'reception redeems a promo code');
+select t.expect_error(format('update public.clinic_subscriptions set percent_off = 100, discount_lifetime = true where clinic_id = %L', t.id('clinicA')), 'edit the subscription directly');
+select t.expect_error('select count(*) from platform.promo_codes', 'read the promo code list');
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+select t.expect((select public.redeem_promo(t.id('clinicA'), 'nope-nope-1') ->> 'error') = 'invalid', 'a wrong code is refused');
+select t.expect((select public.redeem_promo(t.id('clinicA'), ' test-month-1 ') ->> 'ok')::boolean, 'owner redeems the month code (spaces and case ignored)');
+select t.expect((select percent_off = 100 and not discount_lifetime and discount_until > now() + interval '27 days' from public.clinic_subscriptions where clinic_id = t.id('clinicA')), 'the month code gives one free month');
+select t.expect((select public.redeem_promo(t.id('clinicA'), 'TEST-MONTH-1') ->> 'error') = 'already_used', 'the same clinic uses a code twice');
+select t.expect_error(format('select public.redeem_promo(%L, ''TEST-LIFE-01'')', t.id('clinicB')), 'redeem for a clinic you do not manage');
+select t.expect((select public.redeem_promo(t.id('clinicA'), 'TEST-LIFE-01') ->> 'ok')::boolean, 'a lifetime code replaces a month code');
+select t.expect((select discount_lifetime from public.clinic_subscriptions where clinic_id = t.id('clinicA')), 'lifetime discount recorded');
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+select t.expect((select public.redeem_promo(t.id('clinicB'), 'TEST-MONTH-1') ->> 'error') = 'limit_reached', 'a code past its clinic limit');
+select t.expect((select count(*) from public.clinic_subscriptions) = 1, 'a manager sees only their own subscription');
+select public.redeem_promo(t.id('clinicB'), 'WRONG-CODE-' || g) from generate_series(1, 10) g;
+select t.expect((select public.redeem_promo(t.id('clinicB'), 'TEST-LIFE-01') ->> 'error') = 'too_many', 'ten wrong codes lock redemption for an hour');
+reset role;
+
 \echo ALL SECURITY TESTS PASSED

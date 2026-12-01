@@ -1,5 +1,8 @@
 import { useState } from 'react';
-import { Plus, RefreshCw, Smartphone } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
+import { Plus, RefreshCw, Smartphone, BadgeCheck, AlertCircle, Mail } from 'lucide-react';
+import { supabase } from '../lib/supabase.js';
+import { PLANS, SALES_EMAIL, subscriptionState, useSubscription, redeemPromo } from '../lib/subscription.js';
 import { useApp, useTable } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, getLang } from '../lib/i18n.js';
@@ -115,20 +118,92 @@ function DeviceData() {
   );
 }
 
+function SubscriptionPanel() {
+  const { clinicId, clinic } = useApp();
+  const [sub, , setSub] = useSubscription(clinicId);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const toast = useToast();
+  const st = subscriptionState(sub);
+  const ok = ['free_life', 'free_until', 'paid_until'].includes(st.kind);
+  const apply = async (e) => {
+    e.preventDefault();
+    if (!code.trim()) return;
+    if (!navigator.onLine) return setErr(t('promo_offline'));
+    setBusy(true); setErr('');
+    const r = await redeemPromo(clinicId, code);
+    setBusy(false);
+    if (!r.ok) return setErr(t(r.error));
+    setSub(r.subscription); setCode(''); toast(t('promo_done'));
+  };
+  const choose = async (plan) => {
+    if (!navigator.onLine) return toast(t('promo_offline'));
+    const { data, error } = await supabase.rpc('set_plan', { p_clinic: clinicId, p_plan: plan });
+    if (!error && data) setSub(data);
+  };
+  const mail = `mailto:${SALES_EMAIL}?subject=${encodeURIComponent(`Physiolize: ${clinic?.name_en || ''}`)}`;
+  return (
+    <div className="space-y-4">
+      <Panel title={t('subscription')}>
+        <div className={`flex items-start gap-3 rounded-field p-4 ${ok ? 'bg-ok-50 text-ok-700' : 'bg-warn-50 text-warn-700'}`} role="status">
+          {ok ? <BadgeCheck size={20} className="shrink-0 mt-0.5" /> : <AlertCircle size={20} className="shrink-0 mt-0.5" />}
+          <div>
+            <div className="text-label">
+              {st.kind === 'free_life' && t('sub_free_life')}
+              {st.kind === 'free_until' && t('sub_free_until', { date: fmtDate(st.until) })}
+              {st.kind === 'paid_until' && t('sub_paid_until', { date: fmtDate(st.until) })}
+              {(st.kind === 'inactive' || st.kind === 'unknown') && t('sub_inactive')}
+            </div>
+            {!ok && <p className="text-body-s mt-1">{t('sub_inactive_body')}</p>}
+          </div>
+        </div>
+        {!ok && <a href={mail} className="btn-secondary btn-md mt-4"><Mail size={16} />{t('sub_contact')}</a>}
+      </Panel>
+      <Panel title={t('choose_plan')}>
+        <div className="grid sm:grid-cols-3 gap-3" role="radiogroup" aria-label={t('choose_plan')}>
+          {PLANS.map((p) => {
+            const on = (sub?.plan || 'clinic') === p.id;
+            return (
+              <button key={p.id} type="button" role="radio" aria-checked={on} onClick={() => choose(p.id)}
+                className={`text-start rounded-panel border p-4 transition-colors ${on ? 'border-brand-600 bg-brand-50 dark:bg-night-elevated' : 'line hover:border-brand-400'}`}>
+                <div className="text-title-3 title">{t(`plan_${p.id}`)}</div>
+                <div className="text-body-s muted">{t(`plan_${p.id}_desc`)}</div>
+                <div className="mt-3"><span className="text-title-2 title ltr tabular">{p.price.toLocaleString('en')}</span> <span className="text-body-s muted">{t('egp_month')}</span></div>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-body-s muted mt-3">{t('admin_seats_free')} {t('annual_note')}</p>
+      </Panel>
+      <Panel title={t('promo_code')}>
+        <form onSubmit={apply} className="flex flex-col sm:flex-row gap-2" noValidate>
+          <label className="sr-only" htmlFor="promo">{t('promo_code')}</label>
+          <input id="promo" dir="ltr" className="field sm:max-w-xs uppercase tracking-wider" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" aria-invalid={err ? 'true' : undefined} />
+          <button type="submit" className="btn-primary btn-md" disabled={busy || !code.trim()}>{t('promo_apply')}</button>
+        </form>
+        {err && <div className="error-text mt-2" role="alert">{err}</div>}
+      </Panel>
+    </div>
+  );
+}
+
 export default function Settings() {
   const { clinic } = useApp();
-  const [tab, setTab] = useState('clinic');
+  const loc = useLocation();
+  const [tab, setTab] = useState(loc.state?.tab || 'clinic');
   const cur = clinic?.currency || 'EGP';
   const nameCols = [{ key: 'name_ar', label: t('name_ar'), dir: 'rtl' }, { key: 'name_en', label: t('name_en'), dir: 'ltr' }];
   return (
     <div className="rise">
       <PageHead title={t('settings')} />
       <Tabs value={tab} onChange={setTab} tabs={[
-        { value: 'clinic', label: t('clinic_profile') }, { value: 'services', label: t('services') }, { value: 'packages', label: t('packages') },
+        { value: 'clinic', label: t('clinic_profile') }, { value: 'subscription', label: t('subscription') }, { value: 'services', label: t('services') }, { value: 'packages', label: t('packages') },
         { value: 'modalities', label: t('modalities') }, { value: 'insurers', label: t('insurers') }, { value: 'coupons', label: t('coupons') },
         { value: 'branches', label: t('branches') }, { value: 'expense_categories', label: t('expense_categories') }, { value: 'device', label: t('data_on_device') },
       ]} />
       {tab === 'clinic' && <ClinicProfile key={clinic?.updated_at} />}
+      {tab === 'subscription' && <SubscriptionPanel />}
       {tab === 'services' && <CatalogEditor table="services" title={t('services')} columns={[...nameCols,
         { key: 'price', label: t('price'), type: 'number', render: (r) => money(r.price, cur) }, { key: 'default_minutes', label: t('default_minutes'), type: 'number' },
         { key: 'taxable', label: t('taxable'), type: 'bool', default: false }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}

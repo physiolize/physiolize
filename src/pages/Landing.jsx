@@ -11,12 +11,12 @@ import { asset } from '../components/ui.jsx';
 const C = {
   ar: {
     nav: [['features', 'المميزات'], ['how', 'كيف يعمل'], ['pricing', 'الأسعار'], ['faq', 'الأسئلة الشائعة']],
-    login: 'تسجيل الدخول', start: 'ابدأ مجانًا', other: 'English', skip: 'تخطَّ إلى المحتوى',
+    login: 'تسجيل الدخول', start: 'أنشئ حسابًا', other: 'English', skip: 'تخطَّ إلى المحتوى',
     hero_kicker: 'لعيادات العلاج الطبيعي',
     hero_1: 'نظام العيادة الذي يعمل ', hero_hl: 'حتى بدون إنترنت', hero_2: '.',
     hero_sub: 'المواعيد والتقييمات وملاحظات الجلسات والفواتير لكل أخصائي في العيادة، بالعربية والإنجليزية. ما تسجّله أثناء انقطاع الإنترنت يُرفع تلقائيًا عند عودته.',
-    hero_cta: 'ابدأ تجربتك المجانية', hero_cta2: 'لدي حساب',
-    hero_note: ['الشهر الأول مجاني، دون بطاقة دفع', 'يعمل على الموبايل والكمبيوتر'],
+    hero_cta: 'أنشئ حساب عيادتك', hero_cta2: 'لدي حساب',
+    hero_note: ['من 399 ج.م شهريًا للعيادة', 'يعمل على الموبايل والكمبيوتر'],
     mock_day: 'مواعيد الثلاثاء', mock_visits: '4 مواعيد',
     mock_appts: [['09:00', 'سارة أحمد', 'آلام أسفل الظهر', 'done', 'تمت'], ['10:30', 'محمد علي', 'بعد جراحة الركبة', 'in', 'وصل'], ['12:00', 'منى حسن', 'كتف متجمّد', 'ok', 'مؤكد'], ['13:30', 'كريم سامي', 'إصابة رياضية', 'ok', 'مؤكد']],
     mock_note: 'ملاحظة الجلسة 6', mock_pain: 'الألم', mock_signed: 'موقّعة', mock_offline: 'محفوظ على الجهاز، ويُرفع عند عودة الإنترنت',
@@ -60,15 +60,13 @@ const C = {
       ['نسخ احتياطي مشفّر يوميًا', 'نسخة داخلية تُحفظ 7 أيام، ونسخة مشفّرة خارج قاعدة البيانات تُحفظ 30 يومًا.'],
       ['سجل لكل تعديل', 'يسجّل النظام من غيّر ماذا ومتى.'],
     ],
-    price_kicker: 'الأسعار', price_title: 'السعر لكل أخصائي شهريًا', price_sub: 'الشهر الأول مجاني، دون بطاقة دفع. الأسعار بالجنيه المصري.',
-    per: 'لكل أخصائي شهريًا', per_clinic: 'لكل عيادة شهريًا', soon: 'قريبًا', now: 'متاح الآن',
-    plans: [
-      ['أساسي', '450', 'كل ما في Physiolize اليوم. الحد الأدنى أخصائيان.', ['المواعيد والجدول', 'ملفات المرضى والتقييمات والجلسات', 'الفواتير والباقات والتأمين', 'التقارير والمخزن والمصروفات', 'الموظفون والمرتبات والصلاحيات', 'العمل بدون إنترنت'], []],
-      ['احترافي', '750', 'كل ما في "أساسي"، مع أدوات للتواصل مع المرضى.', ['كل ما في "أساسي"'], ['تذكير تلقائي على واتساب', 'برنامج تمارين منزلية', 'استبيانات قياس النتائج', 'صفحة حجز أونلاين', 'روابط دفع']],
-    ],
-    addons_title: 'إضافات اختيارية',
-    addons: [['مساعد كتابة الملاحظات بالذكاء الاصطناعي', '350', 'per'], ['الإيصالات الإلكترونية لمصلحة الضرائب', '300', 'per_clinic']],
-    choose: 'ابدأ مجانًا',
+    price_kicker: 'الأسعار', price_title: 'سعر واحد للعيادة حسب عدد الأخصائيين',
+    price_sub: 'كل المميزات في كل الباقات، وحسابات الاستقبال والمحاسبة مجانية. الأسعار بالجنيه المصري شهريًا.',
+    per: 'ج.م شهريًا', choose: 'اختر هذه الباقة',
+    plans: [['فردي', '399', 'أخصائي واحد'], ['عيادة', '899', 'حتى 5 أخصائيين'], ['مركز', '1,799', 'حتى 15 أخصائيًا']],
+    annual: 'ادفع سنويًا واحصل على 12 شهرًا بسعر 10.', bigger: 'أكثر من 15 أخصائيًا؟ راسلنا.',
+    included_title: 'في كل الباقات', included: ['المواعيد والجدول', 'ملفات المرضى والتقييمات والجلسات', 'الفواتير والباقات والتأمين', 'التقارير والمخزن والمصروفات', 'الموظفون والمرتبات والصلاحيات', 'العمل بدون إنترنت', 'أكثر من فرع'],
+    soon_title: 'قريبًا', soon_note: 'تُعلن أسعار الإضافات عند إطلاقها.', soon: ['تذكير تلقائي على واتساب', 'برنامج تمارين منزلية', 'استبيانات قياس النتائج', 'صفحة حجز أونلاين', 'روابط دفع', 'مساعد كتابة الملاحظات بالذكاء الاصطناعي', 'الإيصالات الإلكترونية لمصلحة الضرائب'],
     faq_kicker: 'الأسئلة الشائعة', faq_title: 'أسئلة قبل أن تبدأ',
     faqs: [
       ['هل يعمل فعلًا بدون إنترنت؟', 'نعم. تُحفظ البيانات على الجهاز، فتستطيع الحجز وكتابة الملاحظات وإصدار الفواتير دون إنترنت. عند عودة الاتصال تُرفع التغييرات تلقائيًا. وإذا بقي تغيير لم يُرفع، يظهر تنبيه قبل تسجيل الخروج.'],
@@ -76,21 +74,22 @@ const C = {
       ['هل يمكن استخدامه على الموبايل؟', 'نعم. افتح الموقع من الموبايل أو التابلت واختر "إضافة إلى الشاشة الرئيسية"، فيعمل كتطبيق.'],
       ['لدي أكثر من فرع، فهل يناسبني؟', 'نعم. لكل فرع بياناته وفريقه وإعداداته، وتتنقّل بينها من الحساب نفسه.'],
       ['هل تُراجَع ملاحظات الأخصائيين الجدد؟', 'نعم. تحدد من يحتاج إلى توقيع مشرف. تنتظر ملاحظته المراجعة، ثم يوقّعها المشرف أو يعيدها بتعليق.'],
+      ['كيف أدفع، وكيف أستخدم كود الخصم؟', 'الدفع حاليًا بالتواصل معنا عبر البريد الإلكتروني. وإذا كان معك كود خصم، أضفه عند إنشاء العيادة أو من الإعدادات، الاشتراك.'],
       ['ماذا يرى كل موظف بالضبط؟', 'لكل دور صلاحيات محددة. الاستقبال مثلًا يرى المواعيد وبيانات التواصل، ولا يرى الملاحظات الطبية ولا المرتبات.'],
     ],
-    cta_title: 'جهّز عيادتك على Physiolize', cta_sub: 'أضف العيادة وفريقك، ثم احجز أول زيارة. الشهر الأول مجاني.',
+    cta_title: 'جهّز عيادتك على Physiolize', cta_sub: 'أضف العيادة وفريقك، ثم احجز أول زيارة. ومعك كود خصم؟ أضفه عند إنشاء العيادة.',
     foot_tag: 'السجلات الطبية وإدارة عيادات العلاج الطبيعي.',
     foot_cols: [['المنتج', [['features', 'المميزات'], ['how', 'كيف يعمل'], ['pricing', 'الأسعار'], ['faq', 'الأسئلة الشائعة']]], ['الحساب', [['/login', 'تسجيل الدخول'], ['/signup', 'إنشاء حساب'], ['/forgot-password', 'نسيت كلمة المرور']]]],
     contact: 'تواصل معنا', rights: 'جميع الحقوق محفوظة.', menu: 'القائمة',
   },
   en: {
     nav: [['features', 'Features'], ['how', 'How it works'], ['pricing', 'Pricing'], ['faq', 'FAQ']],
-    login: 'Log in', start: 'Start free', other: 'العربية', skip: 'Skip to content',
+    login: 'Log in', start: 'Sign up', other: 'العربية', skip: 'Skip to content',
     hero_kicker: 'For physiotherapy clinics',
     hero_1: 'The clinic system that works ', hero_hl: 'even offline', hero_2: '.',
     hero_sub: 'Appointments, assessments, session notes and invoices for every therapist in the clinic, in Arabic and English. Anything you record offline uploads when the connection returns.',
-    hero_cta: 'Start your free trial', hero_cta2: 'I have an account',
-    hero_note: ['First month free, no card needed', 'Works on phone and desktop'],
+    hero_cta: 'Create your clinic account', hero_cta2: 'I have an account',
+    hero_note: ['From EGP 399 a month per clinic', 'Works on phone and desktop'],
     mock_day: "Tuesday's visits", mock_visits: '4 visits',
     mock_appts: [['09:00', 'Sara Ahmed', 'Low back pain', 'done', 'Done'], ['10:30', 'Mohamed Ali', 'Post knee surgery', 'in', 'Arrived'], ['12:00', 'Mona Hassan', 'Frozen shoulder', 'ok', 'Confirmed'], ['13:30', 'Karim Samy', 'Sports injury', 'ok', 'Confirmed']],
     mock_note: 'Session note 6', mock_pain: 'Pain', mock_signed: 'Signed', mock_offline: 'Saved on this device. Uploads when you reconnect.',
@@ -134,15 +133,13 @@ const C = {
       ['Encrypted daily backups', 'An internal copy kept for 7 days, and an encrypted copy outside the database kept for 30 days.'],
       ['A log of every change', 'The system records who changed what, and when.'],
     ],
-    price_kicker: 'Pricing', price_title: 'Price per therapist, per month', price_sub: 'First month free, no card needed. Prices in Egyptian pounds.',
-    per: 'per therapist / month', per_clinic: 'per clinic / month', soon: 'Soon', now: 'Available now',
-    plans: [
-      ['Basic', '450', 'Everything in Physiolize today. Minimum 2 therapists.', ['Appointments and schedule', 'Patient records, assessments and sessions', 'Invoices, packages and insurance', 'Reports, inventory and expenses', 'Staff, payroll and permissions', 'Offline use'], []],
-      ['Pro', '750', 'Everything in Basic, plus tools for contacting patients.', ['Everything in Basic'], ['Automatic WhatsApp reminders', 'Home exercise programmes', 'Outcome questionnaires', 'Online booking page', 'Payment links']],
-    ],
-    addons_title: 'Optional add-ons',
-    addons: [['AI note-writing assistant', '350', 'per'], ['Electronic receipts for the Tax Authority', '300', 'per_clinic']],
-    choose: 'Start free',
+    price_kicker: 'Pricing', price_title: 'One price per clinic, by number of therapists',
+    price_sub: 'Every plan has every feature, and reception and accounting seats are free. Prices in Egyptian pounds per month.',
+    per: 'EGP / month', choose: 'Choose this plan',
+    plans: [['Solo', '399', '1 therapist'], ['Clinic', '899', 'Up to 5 therapists'], ['Center', '1,799', 'Up to 15 therapists']],
+    annual: 'Pay yearly and get 12 months for the price of 10.', bigger: 'More than 15 therapists? Email us.',
+    included_title: 'In every plan', included: ['Appointments and schedule', 'Patient records, assessments and sessions', 'Invoices, packages and insurance', 'Reports, inventory and expenses', 'Staff, payroll and permissions', 'Offline use', 'Multiple branches'],
+    soon_title: 'Soon', soon_note: 'Add-on prices are announced at launch.', soon: ['Automatic WhatsApp reminders', 'Home exercise programmes', 'Outcome questionnaires', 'Online booking page', 'Payment links', 'AI note-writing assistant', 'Electronic receipts for the Tax Authority'],
     faq_kicker: 'FAQ', faq_title: 'Questions before you start',
     faqs: [
       ['Does it really work offline?', 'Yes. Data is kept on the device, so you can book, write notes and issue invoices offline. When the connection returns, changes upload automatically. If a change has not uploaded yet, you see a warning before signing out.'],
@@ -150,9 +147,10 @@ const C = {
       ['Can I use it on my phone?', 'Yes. Open the site on a phone or tablet and choose "Add to Home Screen". It then runs as an app.'],
       ['I have more than one branch. Will it work?', 'Yes. Each branch has its own data, team and settings, and you switch between them from the same account.'],
       ["Are new therapists' notes reviewed?", 'Yes. You choose who needs a supervisor co-sign. Their notes wait for review, and the supervisor signs them or returns them with a comment.'],
+      ['How do I pay, and how do I use a promo code?', 'For now, payment is arranged by email. If you have a promo code, add it when you create the clinic or later in Settings, Subscription.'],
       ['What exactly can each staff member see?', 'Each role has set permissions. Reception, for example, sees appointments and contact details but not clinical notes or payroll.'],
     ],
-    cta_title: 'Set up your clinic on Physiolize', cta_sub: 'Add your clinic and your team, then book the first visit. The first month is free.',
+    cta_title: 'Set up your clinic on Physiolize', cta_sub: 'Add your clinic and your team, then book the first visit. Have a promo code? Add it when you create the clinic.',
     foot_tag: 'Clinical records and practice management for physiotherapy clinics.',
     foot_cols: [['Product', [['features', 'Features'], ['how', 'How it works'], ['pricing', 'Pricing'], ['faq', 'FAQ']]], ['Account', [['/login', 'Log in'], ['/signup', 'Create account'], ['/forgot-password', 'Forgot password']]]],
     contact: 'Contact us', rights: 'All rights reserved.', menu: 'Menu',
@@ -502,49 +500,43 @@ export default function Landing() {
         </section>
 
         <section id="pricing" className="lp-section scroll-mt-16">
-          <div className="lp-wrap max-w-[960px]">
+          <div className="lp-wrap">
             <SectionHead kicker={c.price_kicker} title={c.price_title} sub={c.price_sub} />
-            <div className="grid md:grid-cols-2 gap-6">
-              {c.plans.map(([name, price, blurb, items, soonItems], i) => {
-                const live = i === 0;
+            <div className="grid md:grid-cols-3 gap-6 items-stretch">
+              {c.plans.map(([name, price, seats], i) => {
+                const mid = i === 1;
                 return (
-                  <Reveal key={name} delay={i * 80} className={`lp-card relative flex flex-col md:!p-10 ${live ? '!border-2 !border-brand-600 shadow-lifted' : '!border-ink-200'}`}>
-                    {live && <span className="absolute -top-4 start-8 lp-chip bg-accent-500 text-white px-4 py-2">{c.now}</span>}
+                  <Reveal key={name} delay={i * 80} className={`lp-card flex flex-col ${mid ? '!border-2 !border-brand-600 shadow-lifted' : '!border-ink-200'}`}>
                     <h3 className="text-2xl font-bold text-ink-900">{name}</h3>
-                    <p className="lp-text mt-2">{blurb}</p>
+                    <p className="lp-text mt-2">{seats}</p>
                     <div className="mt-6 flex items-baseline gap-2">
                       <span className="text-5xl font-bold text-brand-600 ltr tabular">{price}</span>
-                      <span className="lp-text">{c.m_cur} <span className="text-sm">{c.per}</span></span>
+                      <span className="lp-text text-sm">{c.per}</span>
                     </div>
-                    <Link to="/signup" className={`lp-btn-md mt-8 ${live ? 'lp-primary' : 'lp-ghost'}`}>{c.choose}</Link>
-                    <ul className="mt-8 space-y-4 text-ink-700">
-                      {items.map((it) => <li key={it} className="flex gap-3"><Check size={20} className="shrink-0 mt-0.5 text-teal-strong" />{it}</li>)}
-                      {soonItems.map((it) => (
-                        <li key={it} className="flex gap-3 items-start">
-                          <Check size={20} className="shrink-0 mt-0.5 text-ink-300" />
-                          <span className="flex-1">{it}</span>
-                          <span className="lp-chip bg-accent-50 text-accent-600">{c.soon}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    <Link to="/signup" className={`lp-btn-md mt-8 ${mid ? 'lp-primary' : 'lp-ghost'}`}>{c.choose}</Link>
                   </Reveal>
                 );
               })}
             </div>
-            <Reveal className="mt-6 rounded-3xl bg-brand-50 p-6 md:p-8">
-              <h3 className="text-lg font-semibold text-ink-900 mb-4">{c.addons_title}</h3>
-              <ul className="grid sm:grid-cols-2 gap-4">
-                {c.addons.map(([name, price, unit]) => (
-                  <li key={name} className="bg-white rounded-2xl p-6 flex flex-col gap-2">
-                    <span className="flex items-start justify-between gap-4">
-                      <span className="font-medium text-ink-900">{name}</span>
-                      <span className="lp-chip bg-accent-50 text-accent-600">{c.soon}</span>
-                    </span>
-                    <span className="lp-text"><span className="text-2xl font-bold text-brand-600 ltr tabular">{price}</span> {c.m_cur} <span className="text-sm">{c[unit]}</span></span>
-                  </li>
-                ))}
-              </ul>
+            <Reveal className="mt-6 flex flex-col sm:flex-row gap-2 sm:gap-6 justify-center text-center text-sm lp-text">
+              <span>{c.annual}</span>
+              <a href={`mailto:${EMAIL}`} className="font-medium text-brand-600 hover:underline">{c.bigger}</a>
             </Reveal>
+            <div className="mt-12 grid md:grid-cols-2 gap-6">
+              <Reveal className="lp-card">
+                <h3 className="text-lg font-semibold text-ink-900 mb-6">{c.included_title}</h3>
+                <ul className="grid gap-4 text-ink-700">
+                  {c.included.map((it) => <li key={it} className="flex gap-3"><Check size={20} className="shrink-0 mt-0.5 text-teal-strong" />{it}</li>)}
+                </ul>
+              </Reveal>
+              <Reveal delay={80} className="rounded-3xl bg-brand-50 p-6 md:p-8">
+                <h3 className="text-lg font-semibold text-ink-900 mb-2">{c.soon_title}</h3>
+                <p className="lp-text text-sm mb-6">{c.soon_note}</p>
+                <ul className="grid gap-4 text-ink-700">
+                  {c.soon.map((it) => <li key={it} className="flex gap-3"><span className="lp-chip bg-accent-50 text-accent-600">{c.soon_title}</span>{it}</li>)}
+                </ul>
+              </Reveal>
+            </div>
           </div>
         </section>
 

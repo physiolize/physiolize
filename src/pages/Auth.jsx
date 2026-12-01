@@ -7,6 +7,7 @@ import { SignOutButton } from '../components/SignOut.jsx';
 import { t, getLang } from '../lib/i18n.js';
 import { asset, Input, Select } from '../components/ui.jsx';
 import { COUNTRIES } from '../lib/labels.js';
+import { redeemPromo } from '../lib/subscription.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const appUrl = (path = '') => `${window.location.origin}${import.meta.env.BASE_URL}${path.replace(/^\//, '')}`;
@@ -180,7 +181,8 @@ export function ResetPassword() {
 export function Onboarding() {
   const { loadMemberships, setClinic, memberships, user } = useApp();
   const [mode, setMode] = useState(null);
-  const [form, setForm] = useState({ name_en: '', name_ar: '', country: 'EG', currency: 'EGP', me_en: '', me_ar: '' });
+  const [form, setForm] = useState({ name_en: '', name_ar: '', country: 'EG', currency: 'EGP', me_en: '', me_ar: '', promo: '' });
+  const [created, setCreated] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const nav = useNavigate();
@@ -201,8 +203,12 @@ export function Onboarding() {
       p_name_en: form.name_en.trim() || form.name_ar.trim(), p_name_ar: form.name_ar.trim(), p_currency: form.currency,
       p_country: form.country, p_full_name_en: form.me_en.trim(), p_full_name_ar: form.me_ar.trim(),
     });
+    if (err) { setBusy(false); return setError(err.message); }
+    if (form.promo.trim()) {
+      const r = await redeemPromo(data, form.promo);
+      if (!r.ok) { setBusy(false); setCreated(data); return setError(t('promo_after_create', { why: t(r.error) })); }
+    }
     setBusy(false);
-    if (err) return setError(err.message);
     finish(data);
   };
   const demo = async () => {
@@ -244,9 +250,14 @@ export function Onboarding() {
           <Select label={t('currency')} value={form.currency} onChange={set('currency')} options={['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'USD'].map((c) => ({ value: c, label: c }))} />
           <Input label={t('your_name_ar')} value={form.me_ar} onChange={set('me_ar')} dir="rtl" />
           <Input label={t('your_name_en')} value={form.me_en} onChange={set('me_en')} dir="ltr" />
+          <Input label={t('promo_optional')} value={form.promo} onChange={set('promo')} dir="ltr" autoComplete="off" />
           <div className="sm:col-span-2 flex flex-wrap gap-2 justify-end">
-            <button type="button" className="btn-secondary btn-md" onClick={() => setMode(null)}>{t('back')}</button>
-            <button type="submit" className="btn-primary btn-md" disabled={busy}>{busy ? t('creating') : t('create_clinic')}</button>
+            {created
+              ? <button type="button" className="btn-primary btn-md" onClick={() => finish(created)}>{t('continue')}</button>
+              : <>
+                <button type="button" className="btn-secondary btn-md" onClick={() => setMode(null)}>{t('back')}</button>
+                <button type="submit" className="btn-primary btn-md" disabled={busy}>{busy ? t('creating') : t('create_clinic')}</button>
+              </>}
           </div>
         </form>
       )}

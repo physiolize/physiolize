@@ -1,7 +1,8 @@
 import { unbilledVisits } from '../lib/billing.js';
+import { subscriptionState, useSubscription } from '../lib/subscription.js';
 import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Users, CalendarCheck, PenLine, Wallet, UserPlus, CalendarDays, ListChecks, BarChart3, PackageOpen, Receipt } from 'lucide-react';
+import { AlertCircle, Users, CalendarCheck, PenLine, Wallet, UserPlus, CalendarDays, ListChecks, BarChart3, PackageOpen, Receipt } from 'lucide-react';
 import { useApp, useTable, useLookups } from '../lib/app.jsx';
 import { t, L } from '../lib/i18n.js';
 import { money, fmtTime, today, monthStart, relDay, patientName, personName, localDateOf, fmtDate, addDays } from '../lib/format.js';
@@ -35,7 +36,9 @@ export function VisitRow({ a, showTherapist = true }) {
 }
 
 export default function Dashboard() {
-  const { me, clinic, can } = useApp();
+  const { me, clinic, clinicId, can } = useApp();
+  const [sub] = useSubscription(clinicId);
+  const subOff = can('settings.manage') && subscriptionState(sub).kind === 'inactive';
   const patients = useTable('patients');
   const appts = useTable('appointments');
   const sessions = useTable('treatment_sessions');
@@ -71,6 +74,13 @@ export default function Dashboard() {
     <div className="rise">
       <PageHead title={greet} subtitle={relDay(d)}
         actions={can('schedule.edit') && <button type="button" className="btn-accent btn-md" onClick={() => nav('/schedule/new')}><CalendarCheck size={18} />{t('book_visit')}</button>} />
+      {subOff && (
+        <div className="panel panel-pad mb-5 flex flex-col sm:flex-row sm:items-center gap-3 border-warn-400 bg-warn-50 dark:bg-night-elevated" role="status">
+          <AlertCircle size={20} className="text-warn-700 shrink-0" />
+          <div className="flex-1"><div className="text-label title">{t('sub_inactive')}</div><div className="text-body-s muted">{t('sub_inactive_body')}</div></div>
+          <Link to="/settings" state={{ tab: 'subscription' }} className="btn-secondary btn-md">{t('sub_open')}</Link>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5">
         {can('patients.view') && <Stat icon={Users} label={t('patients_in_care')} value={data.active} to="/patients" />}
