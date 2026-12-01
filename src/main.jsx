@@ -34,6 +34,7 @@ const Settings = lazy(() => import('./pages/Settings.jsx'));
 const Activity = lazy(() => import('./pages/Activity.jsx'));
 const Profile = lazy(() => import('./pages/Profile.jsx'));
 const Print = lazy(() => import('./pages/Print.jsx'));
+const Landing = lazy(() => import('./pages/Landing.jsx'));
 
 function Loading() {
   return <div className="p-10 text-center muted" role="status">{t('loading')}</div>;
@@ -86,7 +87,8 @@ function Gate() {
   const loc = useLocation();
   if (session === undefined) return <Loading />;
   if (recovery && loc.pathname !== '/reset-password') return <Navigate to="/reset-password" replace />;
-  if (!session) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+  // Visitors who are not signed in see the public homepage at the root address.
+  if (!session) return loc.pathname === '/' ? <Landing /> : <Navigate to="/login" replace state={{ from: loc.pathname }} />;
   if (!membershipsLoaded && !memberships.length) return <Loading />;
   if (!clinicId) return <Navigate to="/onboarding" replace />;
   if (sync.loadError) {
@@ -122,6 +124,7 @@ function App() {
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/onboarding" element={<Onboarding />} />
         <Route path="/print/:kind/:id" element={<Print />} />
+        <Route path="/welcome" element={<Landing />} />
         <Route element={<Gate />}>
           <Route index element={<Home />} />
           <Route path="/dashboard" element={<Dashboard />} />

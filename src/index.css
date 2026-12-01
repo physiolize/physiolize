@@ -152,3 +152,18 @@ html[lang="ar"] body { line-height: 26px; }
   .print-sheet { box-shadow: none !important; border: none !important; padding: 0 !important; max-width: none !important; }
   .dark { --ink: #0f2433; }
 }
+
+/* Public homepage motion. Turned off for people who ask for less motion. */
+.lp-reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s cubic-bezier(.2,.7,.2,1); }
+.lp-reveal.lp-in { opacity: 1; transform: none; }
+@keyframes lp-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.lp-float { animation: lp-float 7s ease-in-out infinite; }
+.lp-float-2 { animation: lp-float 6s ease-in-out 1s infinite; }
+.lp-float-3 { animation: lp-float 8s ease-in-out .5s infinite; }
+@keyframes lp-swap { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+.lp-swap { animation: lp-swap .4s cubic-bezier(.2,.7,.2,1); }
+@media (prefers-reduced-motion: reduce) {
+  .lp-reveal { opacity: 1; transform: none; transition: none; }
+  .lp-float, .lp-float-2, .lp-float-3, .lp-swap { animation: none; }
+  html { scroll-behavior: auto; }
+}

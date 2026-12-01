@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 · 2026-12-01
+
+- New public homepage at the site root for visitors who are not signed in (also at /welcome): hero, how it works, roles, features, security, pricing, FAQ. Arabic first, English toggle.
+- Sign-in page logo links back to the homepage.
+- Search engines may now index the site.
+
 ## 1.1.0 · 2026-12-01
 
 Fixes for the 16 problems the team review found before the pilot, plus VAT per line.

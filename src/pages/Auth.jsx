@@ -22,7 +22,7 @@ export function AuthFrame({ children, after, wide }) {
       <div className={`w-full ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
         <div className="text-center mb-7 flex flex-col items-center">
           <h1 className="sr-only">{t('app_name')}</h1>
-          <img src={asset('brand/physiolize-lockup-ivory.svg')} alt="" style={{ height: 96 }} />
+          <Link to="/welcome" aria-label={t('app_name')}><img src={asset('brand/physiolize-lockup-ivory.svg')} alt="" style={{ height: 96 }} /></Link>
           <p className="text-brand-300 text-body mt-3">{t('tagline')}</p>
         </div>
         <div className="bg-white dark:bg-night-surface rounded-xl2 shadow-lifted p-6 sm:p-8">{children}</div>
