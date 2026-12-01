@@ -1,0 +1,168 @@
+-- Security tests for Physiolize row level security. Run against a database with the
+-- stub + migrations applied. Every check raises an exception when it fails.
+\set ON_ERROR_STOP 1
+\set QUIET 1
+
+-- People
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-00000000000a', 'owner.a@test'),
+  ('00000000-0000-0000-0000-00000000000b', 'owner.b@test'),
+  ('00000000-0000-0000-0000-00000000000c', 'junior.c@test'),
+  ('00000000-0000-0000-0000-00000000000d', 'reception.d@test'),
+  ('00000000-0000-0000-0000-00000000000e', 'senior.e@test'),
+  ('00000000-0000-0000-0000-00000000000f', 'stranger.f@test');
+
+create schema t;
+create table t.ids (k text primary key, v uuid);
+grant usage on schema t to authenticated, anon;
+grant all on t.ids to authenticated;
+
+create function t.expect_error(q text, label text) returns void language plpgsql as $$
+begin
+  begin
+    execute q;
+  exception when others then
+    raise notice 'PASS (blocked) %: %', label, sqlerrm;
+    return;
+  end;
+  raise exception 'FAIL: % was allowed', label;
+end $$;
+grant execute on function t.expect_error(text, text) to authenticated, anon;
+
+create function t.expect(cond boolean, label text) returns void language plpgsql as $$
+begin
+  if cond is distinct from true then raise exception 'FAIL: %', label; end if;
+  raise notice 'PASS %', label;
+end $$;
+grant execute on function t.expect(boolean, text) to authenticated;
+
+create function t.id(k text) returns uuid language sql stable as $$ select v from t.ids where k = $1 $$;
+grant execute on function t.id(text) to authenticated;
+
+-- Owner A opens clinic A
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+insert into t.ids values ('clinicA', public.create_clinic('Clinic A', 'عيادة أ', 'EGP', 'EG', 'Owner A', 'المالك أ'));
+reset role;
+
+-- Owner B opens clinic B
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+insert into t.ids values ('clinicB', public.create_clinic('Clinic B', null, 'SAR', 'SA', 'Owner B', null));
+insert into public.patients (clinic_id, first_name_en, last_name_en) values (t.id('clinicB'), 'Bee', 'Patient');
+insert into t.ids select 'patientB', id from public.patients where first_name_en = 'Bee';
+reset role;
+
+-- Owner A adds staff (membership rows; the auth accounts are created by the edge function in production)
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+insert into public.memberships (clinic_id, user_id, full_name_en, role_key, permissions, needs_cosign)
+select t.id('clinicA'), '00000000-0000-0000-0000-00000000000c', 'Junior C', key, permissions, needs_cosign from public.role_templates where key = 'junior_physiotherapist';
+insert into public.memberships (clinic_id, user_id, full_name_en, role_key, permissions)
+select t.id('clinicA'), '00000000-0000-0000-0000-00000000000d', 'Reception D', key, permissions from public.role_templates where key = 'reception';
+insert into public.memberships (clinic_id, user_id, full_name_en, role_key, permissions)
+select t.id('clinicA'), '00000000-0000-0000-0000-00000000000e', 'Senior E', key, permissions from public.role_templates where key = 'senior_physiotherapist';
+insert into t.ids select 'memC', id from public.memberships where user_id = '00000000-0000-0000-0000-00000000000c';
+insert into t.ids select 'memE', id from public.memberships where user_id = '00000000-0000-0000-0000-00000000000e';
+
+insert into public.patients (clinic_id, first_name_en, last_name_en, primary_therapist_id)
+values (t.id('clinicA'), 'Ahmed', 'Hassan', t.id('memC')),
+       (t.id('clinicA'), 'Mona', 'Ali', t.id('memE'));
+insert into t.ids select 'patC', id from public.patients where first_name_en = 'Ahmed';
+insert into t.ids select 'patE', id from public.patients where first_name_en = 'Mona';
+select t.expect((select file_number from public.patients where id = t.id('patC')) like 'PZ-0000_', 'patients get file numbers');
+
+-- 1. Owner A cannot see or touch clinic B
+select t.expect((select count(*) from public.clinics where id = t.id('clinicB')) = 0, 'owner A cannot see clinic B');
+select t.expect((select count(*) from public.patients where id = t.id('patientB')) = 0, 'owner A cannot see clinic B patients');
+select t.expect_error(format('insert into public.patients (clinic_id, first_name_en, last_name_en) values (%L, ''X'', ''Y'')', t.id('clinicB')), 'insert patient into another clinic');
+select t.expect_error(format('insert into public.treatment_sessions (clinic_id, patient_id) values (%L, %L)', t.id('clinicA'), t.id('patientB')), 'note for a patient of another clinic');
+update public.patients set last_name_en = 'Hacked' where id = t.id('patientB');
+reset role;
+select t.expect((select last_name_en from public.patients where id = t.id('patientB')) = 'Patient', 'update on other clinic patient had no effect');
+
+-- 2. Junior C: sees only own patient, notes need co-sign, cannot co-sign, cannot raise own access
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+set role authenticated;
+select t.expect((select count(*) from public.patients) = 1, 'junior sees only own patient');
+select t.expect((select count(*) from public.treatment_sessions where patient_id = t.id('patE')) = 0, 'junior cannot read other therapist patient notes');
+select t.expect_error(format('insert into public.treatment_sessions (clinic_id, patient_id, subjective) values (%L, %L, ''x'')', t.id('clinicA'), t.id('patE')), 'junior writes note for a patient not theirs');
+insert into public.treatment_sessions (clinic_id, patient_id, subjective, status) values (t.id('clinicA'), t.id('patC'), 'Knee pain 6/10', 'signed');
+insert into t.ids select 'noteC', id from public.treatment_sessions where subjective = 'Knee pain 6/10';
+select t.expect((select status from public.treatment_sessions where id = t.id('noteC')) = 'awaiting_cosign', 'junior note goes to awaiting co-sign');
+select t.expect((select author_id from public.treatment_sessions where id = t.id('noteC')) = t.id('memC'), 'author is set from the signed-in user');
+select t.expect_error(format('update public.treatment_sessions set subjective = ''changed'' where id = %L', t.id('noteC')), 'edit a note awaiting co-sign');
+select t.expect_error(format('select public.cosign_note(''treatment_sessions'', %L)', t.id('noteC')), 'junior co-signs own note');
+select t.expect_error(format('update public.memberships set permissions = array(select key from public.permission_catalog) where id = %L', t.id('memC')), 'junior gives self all permissions');
+select t.expect_error(format('update public.memberships set is_owner = true where id = %L', t.id('memC')), 'junior makes self owner');
+select t.expect_error(format('update public.memberships set monthly_salary = 99999 where id = %L', t.id('memC')), 'junior raises own salary');
+select t.expect((select count(*) from public.invoices) = 0, 'junior cannot see invoices');
+select t.expect((select count(*) from public.audit_log) = 0, 'junior cannot read the activity log');
+select t.expect_error(format('delete from public.patients where id = %L', t.id('patC')), 'delete a patient');
+reset role;
+
+-- 3. Reception D: registers patients and bills, but no clinical notes
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', false);
+set role authenticated;
+select t.expect((select count(*) from public.patients) = 2, 'reception sees every patient');
+select t.expect((select count(*) from public.treatment_sessions) = 0, 'reception cannot read clinical notes');
+select t.expect_error(format('insert into public.treatment_sessions (clinic_id, patient_id) values (%L, %L)', t.id('clinicA'), t.id('patC')), 'reception writes a clinical note');
+select t.expect_error(format('select public.cosign_note(''treatment_sessions'', %L)', t.id('noteC')), 'reception co-signs');
+insert into public.invoices (clinic_id, patient_id, currency, subtotal, total, patient_share) values (t.id('clinicA'), t.id('patC'), 'EGP', 500, 500, 500);
+insert into t.ids select 'inv', id from public.invoices limit 1;
+select t.expect((select number from public.invoices where id = t.id('inv')) like 'INV-____-00001', 'invoices get numbers');
+insert into public.payments (clinic_id, invoice_id, patient_id, amount, method) values (t.id('clinicA'), t.id('inv'), t.id('patC'), 200, 'instapay');
+select t.expect((select status from public.invoices where id = t.id('inv')) = 'partially_paid', 'invoice becomes partially paid');
+insert into public.payments (clinic_id, invoice_id, patient_id, amount, method) values (t.id('clinicA'), t.id('inv'), t.id('patC'), 300, 'cash');
+select t.expect((select status from public.invoices where id = t.id('inv')) = 'paid', 'invoice becomes paid');
+select t.expect_error(format('insert into public.payments (clinic_id, invoice_id, patient_id, amount, method) values (%L, %L, %L, 10, ''cash'')', t.id('clinicA'), t.id('inv'), t.id('patE')), 'payment for the wrong patient');
+update public.clinics set vat_rate = 0 where id = t.id('clinicA');
+reset role;
+select t.expect((select vat_rate from public.clinics where id = t.id('clinicA')) = 14, 'reception cannot change clinic settings');
+
+-- 4. Senior E co-signs; signed notes stay locked
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+set role authenticated;
+select public.cosign_note('treatment_sessions', t.id('noteC'));
+select t.expect((select status from public.treatment_sessions where id = t.id('noteC')) = 'cosigned', 'senior co-signs');
+select t.expect((select cosigned_by from public.treatment_sessions where id = t.id('noteC')) = t.id('memE'), 'co-signer recorded');
+select t.expect_error(format('update public.treatment_sessions set subjective = ''rewritten'' where id = %L', t.id('noteC')), 'edit a co-signed note');
+insert into public.treatment_sessions (clinic_id, patient_id, free_text, note_format, status) values (t.id('clinicA'), t.id('patE'), 'Shoulder mobilisation', 'free', 'signed');
+select t.expect((select status from public.treatment_sessions where free_text = 'Shoulder mobilisation') = 'signed', 'senior note is signed directly');
+select t.expect_error('insert into public.treatment_sessions (clinic_id, patient_id, status) select clinic_id, id, ''cosigned'' from public.patients where first_name_en = ''Mona''', 'create a note already co-signed');
+reset role;
+
+-- 5. Strangers and anonymous visitors see nothing
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000f', false);
+set role authenticated;
+select t.expect((select count(*) from public.patients) = 0, 'stranger sees no patients');
+select t.expect((select count(*) from public.clinics) = 0, 'stranger sees no clinics');
+select t.expect((select count(*) from public.memberships) = 0, 'stranger sees no staff');
+select t.expect_error(format('insert into public.memberships (clinic_id, user_id, full_name_en, role_key, permissions, is_owner) values (%L, %L, ''Me'', ''manager'', ''{}'', true)', t.id('clinicA'), '00000000-0000-0000-0000-00000000000f'), 'stranger joins a clinic as owner');
+select t.expect_error(format('insert into public.memberships (clinic_id, user_id, full_name_en, role_key, permissions) values (%L, %L, ''Me'', ''manager'', ''{}'')', t.id('clinicA'), '00000000-0000-0000-0000-00000000000f'), 'stranger joins a clinic');
+reset role;
+
+select set_config('request.jwt.claim.sub', '', false);
+set role anon;
+select t.expect_error('select count(*) from public.patients', 'anonymous reads patients');
+select t.expect_error('select public.create_clinic(''x'',''x'',''EGP'',''EG'',''x'',''x'')', 'anonymous creates a clinic');
+reset role;
+
+-- 6. Storage paths
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+set role authenticated;
+insert into storage.objects (bucket_id, name) values ('patient-files', t.id('clinicA') || '/' || t.id('patC') || '/xray.jpg');
+select t.expect_error(format('insert into storage.objects (bucket_id, name) values (''patient-files'', %L)', t.id('clinicA') || '/' || t.id('patE') || '/x.jpg'), 'upload a file for a patient not theirs');
+select t.expect_error(format('insert into storage.objects (bucket_id, name) values (''patient-files'', %L)', t.id('clinicB') || '/' || t.id('patientB') || '/x.jpg'), 'upload into another clinic');
+select t.expect_error('insert into storage.objects (bucket_id, name) values (''patient-files'', ''not-a-uuid/x.jpg'')', 'upload with a bad path');
+select t.expect((select count(*) from storage.objects) = 1, 'junior sees only their own uploads');
+reset role;
+
+-- 7. Audit
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+select t.expect((select count(*) from public.audit_log where table_name = 'treatment_sessions') >= 2, 'clinical changes are logged');
+select t.expect_error('insert into public.audit_log (clinic_id, table_name, action) values (gen_random_uuid(), ''x'', ''x'')', 'write the activity log directly');
+reset role;
+
+\echo ALL SECURITY TESTS PASSED

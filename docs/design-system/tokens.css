@@ -1,0 +1,255 @@
+/* Physiolize Design System — generated from tokens.json */
+:root, [data-theme="light"] {
+  --surface: #fffffa; /* Page background (Soft Ivory in light). Every text token below is checked against it. */
+  --surface-raised: #ffffff; /* Cards, sheets and inputs that sit on surface. */
+  --surface-soft: #e5f0ef; /* Soft teal cards, selected rows, Today chips. ink, ink-muted and primary pass on it; ink-subtle does not. */
+  --ink: #0f2433; /* Default text and headings on surface, surface-raised and surface-soft (15:1 light, 11:1+ dark). */
+  --ink-muted: #4a5d6a; /* Secondary text: descriptions, metadata. Passes 4.5:1 on every surface. */
+  --ink-subtle: #5e6f7b; /* Hints and placeholders on surface and surface-raised only (5.2:1 light, 4.9:1 dark). Not on surface-soft. */
+  --line: #d9e0e4; /* Hairline dividers and card borders. Decorative only; control borders use line-strong. */
+  --line-strong: #6b7c88; /* Input and secondary-button borders (3:1 against surface). */
+  --primary: #0b3954; /* Default action fill (buttons, active tab) and brand headings. Deep Navy in light; light teal in dark so it stays visible. */
+  --on-primary: #fffffa; /* Text and icons on primary (12:1 light, 10:1 dark). */
+  --accent: #93032e; /* Vital Crimson. Logo, the one motivating action per screen (Start, Finish), streak dots. Max ~5% of a screen. Never as error. */
+  --on-accent: #fffffa; /* Text on accent fills (9.1:1). */
+  --accent-text: #93032e; /* Crimson used as text or links on surface (9:1 light, 4.9:1 dark on surface-raised). */
+  --teal: #5da399; /* Healing Teal. Graphics, illustration, progress fills, logo backgrounds. Not a text colour and never under white text (2.9:1). */
+  --teal-strong: #41726b; /* Teal for text, links, icons and teal cards with on-primary text (5.5:1 light). Use instead of teal wherever words sit. */
+  --success: #2f7a55; /* Completed, done, saved. Pair with a check icon and a word. */
+  --success-soft: #e6f2ec; /* Background for success chips; success text passes 4.5:1 on it. */
+  --warning: #9a5b00; /* Caution, pain 4–6/10, unsynced. Always with an icon and a word. */
+  --warning-soft: #fbf1e0; /* Background for warning chips. */
+  --error: #c2271f; /* Errors, missed sessions, pain above 6/10. A separate red from accent: never rely on colour alone. */
+  --error-soft: #fbeae9; /* Background for error chips and field messages. */
+  --focus-ring: #0b3954; /* 2px keyboard focus ring with a 2px surface gap (3:1+ on every surface). */
+  --brand-navy: #0b3954; /* Core colour: Deep Navy. RGB 11 57 84. */
+  --brand-ivory: #fffffa; /* Core colour: Soft Ivory. RGB 255 255 250. */
+  --brand-teal: #5da399; /* Core colour: Healing Teal. RGB 93 163 153. */
+  --brand-crimson: #93032e; /* Core colour: Vital Crimson. RGB 147 3 46. */
+  --navy-50: #ebeff1; /* Navy scale step 50 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --navy-100: #d8dfe4; /* Navy scale step 100 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --navy-200: #b1c0c8; /* Navy scale step 200 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --navy-300: #859caa; /* Navy scale step 300 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --navy-400: #486a7f; /* Navy scale step 400 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --navy-500: #0b3954; /* Navy scale step 500 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --navy-600: #093047; /* Navy scale step 600 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --navy-700: #08283b; /* Navy scale step 700 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --navy-800: #061f2e; /* Navy scale step 800 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --navy-900: #041722; /* Navy scale step 900 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --teal-50: #f2f8f7; /* Teal scale step 50 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --teal-100: #e5f0ef; /* Teal scale step 100 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --teal-200: #cbe2de; /* Teal scale step 200 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --teal-300: #aed1cc; /* Teal scale step 300 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --teal-400: #86bab2; /* Teal scale step 400 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --teal-500: #5da399; /* Teal scale step 500 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --teal-600: #4f8b82; /* Teal scale step 600 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --teal-700: #41726b; /* Teal scale step 700 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --teal-800: #335a54; /* Teal scale step 800 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --teal-900: #25413d; /* Teal scale step 900 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --crimson-50: #f6ebee; /* Crimson scale step 50 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --crimson-100: #eed7de; /* Crimson scale step 100 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --crimson-200: #dcaebc; /* Crimson scale step 200 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --crimson-300: #c98196; /* Crimson scale step 300 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --crimson-400: #ae4262; /* Crimson scale step 400 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --crimson-500: #93032e; /* Crimson scale step 500 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --crimson-600: #7d0327; /* Crimson scale step 600 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --crimson-700: #670220; /* Crimson scale step 700 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --crimson-800: #510219; /* Crimson scale step 800 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --crimson-900: #3b0112; /* Crimson scale step 900 (500 = core). Tints for soft fills, shades for pressed states and dark mode. */
+  --shadow-card: 0 1px 2px rgba(11,57,84,0.06), 0 4px 16px rgba(11,57,84,0.06); /* Raised cards on surface. Prefer a line border over heavier shadows. */
+  --shadow-sheet: 0 -4px 24px rgba(11,57,84,0.12); /* Bottom sheets and the floating tab bar. */
+}
+[data-theme="dark"] {
+  --surface: #06202f;
+  --surface-raised: #0d2c3e;
+  --surface-soft: #123a50;
+  --ink: #f4f6f2;
+  --ink-muted: #afc0ca;
+  --ink-subtle: #8499a6;
+  --line: #1e4459;
+  --line-strong: #6f8fa1;
+  --primary: #aed1cc;
+  --on-primary: #06202f;
+  --accent: #93032e;
+  --on-accent: #fffffa;
+  --accent-text: #c98196;
+  --teal: #5da399;
+  --teal-strong: #86bab2;
+  --success: #5cc191;
+  --success-soft: #10392d;
+  --warning: #f0b34a;
+  --warning-soft: #3a2e12;
+  --error: #f2726b;
+  --error-soft: #3d1a1c;
+  --focus-ring: #aed1cc;
+  --shadow-card: 0 1px 2px rgba(0,0,0,0.3), 0 4px 16px rgba(0,0,0,0.25);
+  --shadow-sheet: 0 -4px 24px rgba(0,0,0,0.4);
+}
+:root {
+  --space-1: 4px; /* Icon-to-label gap. */
+  --space-2: 8px; /* Gap inside chips and tight rows. */
+  --space-3: 12px; /* Gap between related controls. */
+  --space-4: 16px; /* Screen side margins on mobile; card padding. */
+  --space-5: 24px; /* Card padding on large cards; gap between cards. */
+  --space-6: 32px; /* Gap between sections. */
+  --space-7: 48px; /* Top of screen to first title; dashboard gutters. */
+  --space-8: 64px; /* Large separations on web and marketing pages. */
+  --radius-sm: 8px; /* Chips’ inner badges, small tags, checkboxes. */
+  --radius-md: 12px; /* Buttons and inputs. */
+  --radius-lg: 16px; /* Cards, sheets, dashboard tiles. */
+  --radius-xl: 24px; /* Hero cards and modals. */
+  --radius-pill: 999px; /* Chips, toggles, progress tracks, avatars. */
+  --font-sans: "Readex Pro", Tahoma, Arial, sans-serif;
+  --text-display: 600 34px/42px var(--font-sans); /* Onboarding and empty-state headlines. One per screen. */
+  --text-title-1: 600 28px/36px var(--font-sans); /* Screen titles. */
+  --text-title-2: 600 22px/30px var(--font-sans); /* Section headers. */
+  --text-title-3: 600 18px/26px var(--font-sans); /* Card and list-item titles. */
+  --text-body-l: 400 17px/26px var(--font-sans); /* Exercise instructions people read mid-movement. */
+  --text-body: 400 15px/22px var(--font-sans); /* Default text. */
+  --text-label: 500 14px/20px var(--font-sans); /* Buttons, tabs, chips, field labels. */
+  --text-caption: 400 12px/16px var(--font-sans); /* Timestamps and hints. Smallest size allowed. */
+  --text-ar-display: 600 34px/48px var(--font-sans); /* Arabic display: same size, taller line so diacritics never clip. */
+  --text-ar-title-1: 600 28px/42px var(--font-sans); /* Arabic screen titles. */
+  --text-ar-title-2: 600 22px/34px var(--font-sans); /* Arabic section headers. */
+  --text-ar-title-3: 600 18px/30px var(--font-sans); /* Arabic card titles. */
+  --text-ar-body-l: 400 17px/30px var(--font-sans); /* Arabic exercise instructions. */
+  --text-ar-body: 400 15px/26px var(--font-sans); /* Arabic default text. */
+  --text-ar-label: 500 14px/22px var(--font-sans); /* Arabic buttons, tabs, chips. */
+  --text-ar-caption: 400 12px/20px var(--font-sans); /* Arabic timestamps and hints. */
+}
+.display {
+  font-family: var(--font-sans);
+  font-size: 34px;
+  line-height: 42px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.title-1 {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.title-2 {
+  font-family: var(--font-sans);
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.title-3 {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.body-l {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 26px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.label {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.caption {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.ar-display {
+  font-family: var(--font-sans);
+  font-size: 34px;
+  line-height: 48px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.ar-title-1 {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 42px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.ar-title-2 {
+  font-family: var(--font-sans);
+  font-size: 22px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.ar-title-3 {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.ar-body-l {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 30px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.ar-body {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 26px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.ar-label {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.ar-caption {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+@font-face {
+  font-family: "Readex Pro";
+  src: url("fonts/ReadexPro-Latin.woff2") format("woff2");
+  font-weight: 160 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2190-2199, U+2212, U+2215;
+}
+@font-face {
+  font-family: "Readex Pro";
+  src: url("fonts/ReadexPro-Arabic.woff2") format("woff2");
+  font-weight: 160 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+@font-face {
+  font-family: "Readex Pro";
+  src: url("fonts/ReadexPro-LatinExt.woff2") format("woff2");
+  font-weight: 160 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
