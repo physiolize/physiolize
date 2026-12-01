@@ -179,4 +179,15 @@ update public.memberships set monthly_salary = 9000 where id = t.id('memC');
 reset role;
 select t.expect((select monthly_salary from public.memberships where id = t.id('memC')) = 9000, 'owner can set pay');
 
+-- 9. Clinic creation is capped per account
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+set role authenticated;
+select public.create_clinic('Spam 1', 'سبام', 'EGP', 'EG', 'Junior', 'جونيور');
+select public.create_clinic('Spam 2', 'سبام', 'EGP', 'EG', 'Junior', 'جونيور');
+select public.create_clinic('Spam 3', 'سبام', 'EGP', 'EG', 'Junior', 'جونيور');
+select public.create_clinic('Spam 4', 'سبام', 'EGP', 'EG', 'Junior', 'جونيور');
+select public.create_clinic('Spam 5', 'سبام', 'EGP', 'EG', 'Junior', 'جونيور');
+select t.expect_error('select public.create_clinic(''Spam 6'', ''سبام'', ''EGP'', ''EG'', ''Junior'', ''جونيور'')', 'one account creates a 6th clinic');
+reset role;
+
 \echo ALL SECURITY TESTS PASSED

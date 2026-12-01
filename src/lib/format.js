@@ -114,7 +114,9 @@ export const waLink = (phone, text) => `https://wa.me/${waNumber(phone)}?text=${
 
 export function downloadCsv(filename, rows) {
   const esc = (v) => {
-    const s = v == null ? '' : String(v);
+    let s = v == null ? '' : String(v);
+    // Stop spreadsheet apps from treating a cell as a formula (CSV injection).
+    if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const csv = '﻿' + rows.map((r) => r.map(esc).join(',')).join('\n');
