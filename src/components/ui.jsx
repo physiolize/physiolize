@@ -106,7 +106,7 @@ export function Input({ label, hint, error, required, className = '', ...props }
 export function TextArea({ label, hint, error, required, className = '', rows = 3, ...props }) {
   return (
     <Field label={label} hint={hint} error={error} required={required} className={className}>
-      {(id) => <textarea id={id} rows={rows} className="field" aria-invalid={error ? 'true' : undefined} {...props} />}
+      {(id) => <textarea id={id} rows={rows} dir="auto" className="field" aria-invalid={error ? 'true' : undefined} {...props} />}
     </Field>
   );
 }
@@ -158,6 +158,24 @@ export function PainScale({ label, value, onChange, name }) {
   );
 }
 
+// A 0-10 scale with no pain colours, for measures where a high score is good (balance, confidence).
+export function NeutralScale({ label, value, onChange }) {
+  return (
+    <fieldset>
+      {label && <legend className="label">{label}</legend>}
+      <div className="flex flex-wrap gap-1.5 ltr" role="radiogroup" aria-label={label}>
+        {Array.from({ length: 11 }, (_, n) => (
+          <button key={n} type="button" role="radio" aria-checked={value === n}
+            onClick={() => onChange(value === n ? null : n)}
+            className={`h-11 w-11 rounded-field border text-label tabular ${value === n ? 'bg-brand-600 text-white border-brand-600' : 'line bg-white dark:bg-night-elevated title'}`}>
+            {n}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export function Tabs({ tabs, value, onChange }) {
   return (
     <div className="inline-flex flex-wrap gap-1 p-1 rounded-field bg-ink-100 dark:bg-night-elevated mb-4" role="tablist">
@@ -173,13 +191,28 @@ export function Tabs({ tabs, value, onChange }) {
 
 export function Modal({ title, onClose, children, footer, wide }) {
   const ref = useRef(null);
+  const bodyRef = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  // Runs once per opening: focus the first field of the body (or its autofocus field), never the close button.
   useEffect(() => {
     const prev = document.activeElement;
-    ref.current?.querySelector('input, select, textarea, button')?.focus();
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const body = bodyRef.current;
+    const first = body?.querySelector('[autofocus], [data-autofocus]') || body?.querySelector('input:not([type=hidden]), select, textarea')
+      || ref.current?.querySelector('button');
+    first?.focus();
+    const onKey = (e) => {
+      if (e.key === 'Escape') closeRef.current();
+      if (e.key === 'Tab' && ref.current) {
+        const f = [...ref.current.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+        if (!f.length) return;
+        if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f.at(-1).focus(); }
+        else if (!e.shiftKey && document.activeElement === f.at(-1)) { e.preventDefault(); f[0].focus(); }
+      }
+    };
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('keydown', onKey); prev?.focus?.(); };
-  }, [onClose]);
+  }, []);
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={title}
@@ -188,7 +221,7 @@ export function Modal({ title, onClose, children, footer, wide }) {
           <h2 className="text-title-3 title">{title}</h2>
           <button type="button" className="btn-ghost btn-icon" onClick={onClose} aria-label={t('close')}><X size={18} /></button>
         </div>
-        <div className="px-5 pb-4">{children}</div>
+        <div ref={bodyRef} className="px-5 pb-4">{children}</div>
         {footer && <div className="flex flex-wrap justify-end gap-2 px-5 py-3 border-t line">{footer}</div>}
       </div>
     </div>

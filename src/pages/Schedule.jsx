@@ -6,7 +6,9 @@ import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
 import { patientName, personName, fmtDate, fmtTime, today, addDays, localDateOf, toTimestamp, hhmmOf, waLink, relDay } from '../lib/format.js';
 import { APPT_STATUS, VISIT_KINDS, label, tone } from '../lib/labels.js';
-import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, useToast, BackIcon, ForwardIcon } from '../components/ui.jsx';
+import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, Checkbox, ConfirmButton, useToast, BackIcon, ForwardIcon } from '../components/ui.jsx';
+import { isBilled } from '../lib/billing.js';
+import { recordPackageSession } from './Billing.jsx';
 
 const DAY_START = 8; // 08:00
 const DAY_END = 22;  // 22:00
@@ -25,7 +27,13 @@ function ApptActions({ a, onClose }) {
   const nav = useNavigate();
   const toast = useToast();
   const p = patientById[a.patient_id];
-  const setStatus = (status) => { sync.update('appointments', a.id, { status }); toast(label(APPT_STATUS, status)); onClose(); };
+  const invoices = useTable('invoices');
+  const usages = useTable('package_usages');
+  const pkgs = useTable('patient_packages');
+  const setStatus = (status, keepOpen) => { sync.update('appointments', a.id, { status }); toast(label(APPT_STATUS, status)); if (!keepOpen) onClose(); };
+  const billed = isBilled(a.id, invoices, usages);
+  const activePkg = pkgs.find((k) => k.patient_id === a.patient_id && k.sessions_used < k.sessions_total && (!k.expires_on || k.expires_on >= today()));
+  const canBill = can('billing.edit') && a.status === 'completed' && !billed;
   return (
     <Modal title={patientName(p)} onClose={onClose}>
       <div className="text-body-s muted mb-3">
@@ -37,7 +45,7 @@ function ApptActions({ a, onClose }) {
       <div className="grid grid-cols-2 gap-2 mt-4">
         {can('schedule.edit') && a.status === 'requested' && <button type="button" className="btn-primary btn-md col-span-2" onClick={() => setStatus('scheduled')}><Check size={16} />{t('confirm_request')}</button>}
         {can('schedule.edit') && a.status === 'scheduled' && <button type="button" className="btn-primary btn-md" onClick={() => setStatus('checked_in')}><LogIn size={16} />{t('check_in')}</button>}
-        {can('schedule.edit') && ['scheduled', 'checked_in'].includes(a.status) && <button type="button" className="btn-secondary btn-md" onClick={() => setStatus('completed')}><Check size={16} />{t('mark_done')}</button>}
+        {can('schedule.edit') && ['scheduled', 'checked_in'].includes(a.status) && <button type="button" className="btn-secondary btn-md" onClick={() => setStatus('completed', can('billing.edit'))}><Check size={16} />{t('mark_done')}</button>}
         {can('schedule.edit') && a.status === 'scheduled' && <button type="button" className="btn-secondary btn-md" onClick={() => setStatus('no_show')}><UserX size={16} />{t('mark_no_show')}</button>}
         {can('clinical.edit') && ['checked_in', 'completed'].includes(a.status) && <button type="button" className="btn-primary btn-md" onClick={() => nav(`/patients/${a.patient_id}/session/new?appt=${a.id}`)}><PenLine size={16} />{t('write_note')}</button>}
         {p?.phone && ['scheduled', 'requested'].includes(a.status) && (
@@ -47,8 +55,20 @@ function ApptActions({ a, onClose }) {
           </a>
         )}
         {can('schedule.edit') && <Link className="btn-ghost btn-md" to={`/schedule/${a.id}`}>{t('edit')}</Link>}
-        {can('schedule.edit') && ['scheduled', 'requested'].includes(a.status) && <button type="button" className="btn-danger btn-md" onClick={() => setStatus('cancelled')}><X size={16} />{t('cancel_visit')}</button>}
+        {can('schedule.edit') && ['scheduled', 'requested'].includes(a.status) && <ConfirmButton className="btn-danger btn-md" message={t('cancel_visit_confirm')} onConfirm={() => setStatus('cancelled')}><X size={16} />{t('cancel_visit')}</ConfirmButton>}
       </div>
+      {a.status === 'completed' && can('billing.view') && (
+        <div className="mt-4 pt-4 border-t line">
+          <div className="text-label title mb-2">{t('checkout')}</div>
+          {billed ? <span className="chip chip-ok">{t('visit_billed')}</span> : canBill ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {activePkg && <button type="button" className="btn-primary btn-md" onClick={() => { recordPackageSession(activePkg, a.id); toast(t('sessions_left', { n: activePkg.sessions_total - activePkg.sessions_used - 1 })); onClose(); }}>
+                {t('use_package_session', { n: activePkg.sessions_total - activePkg.sessions_used })}</button>}
+              <button type="button" className={activePkg ? 'btn-secondary btn-md' : 'btn-primary btn-md'} onClick={() => nav(`/billing/invoice/new?patient=${a.patient_id}&appointment=${a.id}${a.service_id ? `&service=${a.service_id}` : ''}`)}>{t('new_invoice')}</button>
+            </div>
+          ) : <span className="chip chip-warn">{t('visit_not_billed')}</span>}
+        </div>
+      )}
     </Modal>
   );
 }
@@ -272,13 +292,14 @@ export function BookVisit() {
     e.preventDefault();
     const er = {};
     if (!f.patient_id) er.patient = t('required');
-    if (!f.minutes || f.minutes < 5 || f.minutes > 480) er.minutes = t('required');
+    if (!f.minutes || f.minutes < 5 || f.minutes > 480) er.minutes = t('minutes_range');
+    if (overlap && !f.allow_overlap) er.overlap = t('overlap_blocked');
     setErrors(er);
     if (Object.keys(er).length) return;
     const starts = toTimestamp(f.date, f.time);
     const ends = new Date(new Date(starts).getTime() + Number(f.minutes) * 60000).toISOString();
     const row = { patient_id: f.patient_id, therapist_id: f.therapist_id || null, service_id: f.service_id || null, kind: f.kind,
-      starts_at: starts, ends_at: ends, notes: f.notes.trim() || null };
+      starts_at: starts, ends_at: ends, notes: f.notes.trim() || null, allow_overlap: !!(overlap && f.allow_overlap) };
     if (existing) {
       const patch = { ...row };
       if (existing.starts_at !== starts) patch.reminder_sent_at = null;
@@ -327,7 +348,13 @@ export function BookVisit() {
           <Input label={t('duration_minutes')} type="number" min="5" max="480" step="5" value={f.minutes} onChange={(e) => setF({ ...f, minutes: Number(e.target.value) })} error={errors.minutes} />
           <Select label={t('visit_kind')} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} options={VISIT_KINDS.map((k) => ({ value: k, label: t(`kind_${k}`) }))} />
         </div>
-        {overlap && <p className="chip chip-warn whitespace-normal">{t('overlap_warning', { name: personName(staffById[f.therapist_id]) })} <span className="ltr">{fmtTime(overlap.starts_at)}</span></p>}
+        {overlap && (
+          <div className="space-y-2">
+            <p className="chip chip-warn whitespace-normal">{t('overlap_warning', { name: personName(staffById[f.therapist_id]) })} <span className="ltr">{fmtTime(overlap.starts_at)}</span></p>
+            <Checkbox label={t('allow_overlap')} checked={!!f.allow_overlap} onChange={(c) => setF({ ...f, allow_overlap: c })} />
+            {errors.overlap && <div className="error-text" role="alert">{errors.overlap}</div>}
+          </div>
+        )}
         <TextArea label={t('notes')} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} rows={2} />
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-secondary btn-md" onClick={() => nav(-1)}>{t('cancel')}</button>

@@ -1,9 +1,10 @@
+import { unbilledVisits } from '../lib/billing.js';
 import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Users, CalendarCheck, PenLine, Wallet, UserPlus, CalendarDays, ListChecks, BarChart3, PackageOpen, Receipt } from 'lucide-react';
 import { useApp, useTable, useLookups } from '../lib/app.jsx';
 import { t, L } from '../lib/i18n.js';
-import { money, fmtTime, today, monthStart, relDay, patientName, personName, localDateOf, fmtDate } from '../lib/format.js';
+import { money, fmtTime, today, monthStart, relDay, patientName, personName, localDateOf, fmtDate, addDays } from '../lib/format.js';
 import { APPT_STATUS, label, tone } from '../lib/labels.js';
 import { PageHead, Panel, Stat, Empty, StatusChip, Avatar } from '../components/ui.jsx';
 
@@ -26,8 +27,8 @@ export function VisitRow({ a, showTherapist = true }) {
         </div>
       </div>
       <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>
-      {can('clinical.edit') && (a.status === 'checked_in' || a.status === 'completed') && (
-        <button type="button" className="btn-primary btn-sm hidden sm:inline-flex" onClick={() => nav(`/patients/${a.patient_id}/session/new?appt=${a.id}`)}>{t('write_note')}</button>
+      {can('clinical.edit') && ['scheduled', 'checked_in', 'completed'].includes(a.status) && a.starts_at <= new Date(Date.now() + 3600000).toISOString() && (
+        <button type="button" className="btn-primary btn-sm" onClick={() => nav(`/patients/${a.patient_id}/session/new?appt=${a.id}`)}>{t('write_note')}</button>
       )}
     </li>
   );
@@ -41,13 +42,15 @@ export default function Dashboard() {
   const payments = useTable('payments');
   const invoices = useTable('invoices');
   const items = useTable('inventory_items');
+  const usages = useTable('package_usages');
+  const { patientById } = useLookups();
   const nav = useNavigate();
   const cur = clinic?.currency || 'EGP';
   const d = today();
 
   const data = useMemo(() => {
     const todays = appts.filter((a) => localDateOf(a.starts_at) === d && a.status !== 'cancelled').sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-    const collected = payments.filter((p) => localDateOf(p.paid_at) >= monthStart(d)).reduce((s, p) => s + Number(p.amount), 0);
+    const collected = payments.filter((p) => localDateOf(p.paid_at) >= monthStart(d)).reduce((s, p) => s + (p.kind === 'refund' ? -Number(p.amount) : Number(p.amount)), 0);
     const unpaid = invoices.filter((i) => i.status === 'issued' || i.status === 'partially_paid');
     return {
       todays,
@@ -56,9 +59,10 @@ export default function Dashboard() {
       collected,
       unpaid,
       low: items.filter((i) => Number(i.quantity) <= Number(i.reorder_level)),
+      unbilled: unbilledVisits(appts, invoices, usages, addDays(d, -30)),
       newest: [...patients].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '')).slice(0, 5),
     };
-  }, [appts, payments, invoices, patients, sessions, items, d]);
+  }, [appts, payments, invoices, patients, sessions, items, usages, d]);
 
   const hour = new Date().getHours();
   const greet = t(hour < 12 ? 'greeting_morning' : 'greeting_evening', { name: personName(me)?.replace(/^(Dr\.|د\.)\s*/, '').split(' ')[0] });
@@ -100,6 +104,18 @@ export default function Dashboard() {
                   <li key={i.id} className="flex items-center justify-between gap-2 text-body-s">
                     <span className="flex items-center gap-2 min-w-0"><PackageOpen size={16} className="text-warn-600 flex-shrink-0" /><span className="truncate">{L(i)}</span></span>
                     <span className="chip chip-warn tabular">{Number(i.quantity)} {i.unit}</span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+          {can('billing.view') && data.unbilled.length > 0 && (
+            <Panel title={t('unbilled_visits')} actions={<span className="chip chip-warn tabular">{data.unbilled.length}</span>}>
+              <ul className="space-y-2">
+                {data.unbilled.slice(0, 6).map((a) => (
+                  <li key={a.id} className="flex items-center justify-between gap-2 text-body-s">
+                    <span className="min-w-0 truncate">{patientName(patientById[a.patient_id])} · <span className="muted">{fmtDate(a.starts_at)}</span></span>
+                    {can('billing.edit') && <Link className="btn-secondary btn-sm" to={`/billing/invoice/new?patient=${a.patient_id}&appointment=${a.id}${a.service_id ? `&service=${a.service_id}` : ''}`}>{t('bill')}</Link>}
                   </li>
                 ))}
               </ul>

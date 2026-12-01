@@ -6,6 +6,7 @@ import {
   Moon, Languages, LogOut, ClipboardCheck, Menu, X, Building2, User, Banknote,
 } from 'lucide-react';
 import { useApp, useSyncState, useTable } from '../lib/app.jsx';
+import { SignOutButton } from './SignOut.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L } from '../lib/i18n.js';
 import { fmtDateTime, patientName, patientOtherName, personName } from '../lib/format.js';
@@ -108,7 +109,7 @@ function PatientSearch({ onClose }) {
 }
 
 function UserMenu() {
-  const { me, user, prefs, setPrefs, signOut, memberships, setClinic, clinicId } = useApp();
+  const { me, user, prefs, setPrefs, memberships, setClinic, clinicId } = useApp();
   const [open, setOpen] = useState(false);
   const nav = useNavigate();
   const name = personName(me) || user?.email;
@@ -140,7 +141,7 @@ function UserMenu() {
               </div>
             )}
             <div className="border-t line mt-1.5 pt-1.5">
-              <button type="button" className="navlink w-full" onClick={signOut}><LogOut size={16} />{t('sign_out')}</button>
+              <SignOutButton className="navlink w-full" onDone={() => setOpen(false)} />
             </div>
           </div>
         </>

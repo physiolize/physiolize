@@ -118,6 +118,8 @@ const EMPTY = {
   emergency_contact_name: '', emergency_contact_phone: '', condition_group: '', diagnosis: '', status: 'active', primary_therapist_id: '',
 };
 
+const PRECAUTIONS = ['pacemaker', 'pregnancy', 'metal_implant', 'anticoagulants', 'cancer', 'dvt', 'osteoporosis', 'epilepsy', 'skin'];
+
 export function PatientForm() {
   const { id } = useParams();
   const existing = useRow('patients', id);
@@ -130,7 +132,7 @@ export function PatientForm() {
     if (existing) return { ...EMPTY, ...Object.fromEntries(Object.entries(existing).map(([k, v]) => [k, v ?? ''])) };
     return { ...EMPTY, primary_therapist_id: can('patients.view_all') ? '' : me?.id || '' };
   });
-  const [h, setH] = useState(() => ({ chronic_conditions: '', past_surgeries: '', medications: '', allergies: '', ...(history || {}) }));
+  const [h, setH] = useState(() => ({ chronic_conditions: '', past_surgeries: '', medications: '', allergies: '', precautions: '', ...(history || {}), precaution_flags: history?.precaution_flags || [] }));
   const [consent, setConsent] = useState(!!existing?.consent_given_at);
   const [errors, setErrors] = useState({});
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -166,12 +168,14 @@ export function PatientForm() {
       pid = row.id;
     }
     if (can('clinical.edit')) {
-      const hv = { chronic_conditions: h.chronic_conditions?.trim() || null, past_surgeries: h.past_surgeries?.trim() || null, medications: h.medications?.trim() || null, allergies: h.allergies?.trim() || null };
+      const hv = { chronic_conditions: h.chronic_conditions?.trim() || null, past_surgeries: h.past_surgeries?.trim() || null, medications: h.medications?.trim() || null, allergies: h.allergies?.trim() || null, precautions: h.precautions?.trim() || null };
+      const flagsChanged = JSON.stringify([...(history?.precaution_flags || [])].sort()) !== JSON.stringify([...h.precaution_flags].sort());
       if (history) {
         const patch = Object.fromEntries(Object.entries(hv).filter(([k, v]) => (history[k] ?? null) !== v));
+        if (flagsChanged) patch.precaution_flags = h.precaution_flags;
         if (Object.keys(patch).length) sync.update('medical_history', pid, patch);
-      } else if (Object.values(hv).some(Boolean)) {
-        sync.insert('medical_history', { patient_id: pid, ...hv });
+      } else if (Object.values(hv).some(Boolean) || h.precaution_flags.length) {
+        sync.insert('medical_history', { patient_id: pid, ...hv, precaution_flags: h.precaution_flags });
       }
     }
     toast(t('patient_saved'));
@@ -229,6 +233,16 @@ export function PatientForm() {
               <TextArea label={t('medications')} value={h.medications || ''} onChange={setHist('medications')} rows={2} />
               <TextArea label={t('allergies')} value={h.allergies || ''} onChange={setHist('allergies')} rows={2} />
             </div>
+            <fieldset className="mt-4">
+              <legend className="label">{t('precautions')}</legend>
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
+                {PRECAUTIONS.map((k) => (
+                  <Checkbox key={k} label={t(`prec_${k}`)} checked={h.precaution_flags.includes(k)}
+                    onChange={(c) => setH((x) => ({ ...x, precaution_flags: c ? [...x.precaution_flags, k] : x.precaution_flags.filter((y) => y !== k) }))} />
+                ))}
+              </div>
+            </fieldset>
+            <TextArea className="mt-4" label={t('precautions_other')} value={h.precautions || ''} onChange={setHist('precautions')} rows={2} />
           </section>
         )}
         {!existing?.consent_given_at && (

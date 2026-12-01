@@ -131,10 +131,10 @@ export default function Settings() {
       {tab === 'clinic' && <ClinicProfile key={clinic?.updated_at} />}
       {tab === 'services' && <CatalogEditor table="services" title={t('services')} columns={[...nameCols,
         { key: 'price', label: t('price'), type: 'number', render: (r) => money(r.price, cur) }, { key: 'default_minutes', label: t('default_minutes'), type: 'number' },
-        { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
+        { key: 'taxable', label: t('taxable'), type: 'bool', default: false }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
       {tab === 'packages' && <CatalogEditor table="packages" title={t('packages')} columns={[...nameCols,
         { key: 'sessions_count', label: t('sessions_count'), type: 'number' }, { key: 'price', label: t('price'), type: 'number', render: (r) => money(r.price, cur) },
-        { key: 'valid_days', label: t('valid_days'), type: 'number' }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
+        { key: 'valid_days', label: t('valid_days'), type: 'number' }, { key: 'taxable', label: t('taxable'), type: 'bool', default: false }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
       {tab === 'modalities' && <CatalogEditor table="modalities" title={t('modalities')} columns={[...nameCols, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
       {tab === 'insurers' && <CatalogEditor table="insurers" title={t('insurers')} columns={[...nameCols,
         { key: 'coverage_percent', label: t('coverage_percent'), type: 'number' }, { key: 'contact_email', label: t('email'), dir: 'ltr' },

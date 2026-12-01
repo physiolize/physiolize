@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, MailCheck, Languages, Building2, FlaskConical } from 'lucide-react';
 import { supabase } from '../lib/supabase.js';
 import { useApp } from '../lib/app.jsx';
+import { SignOutButton } from '../components/SignOut.jsx';
 import { t, getLang } from '../lib/i18n.js';
 import { asset, Input, Select } from '../components/ui.jsx';
 import { COUNTRIES } from '../lib/labels.js';
@@ -177,7 +178,7 @@ export function ResetPassword() {
 }
 
 export function Onboarding() {
-  const { loadMemberships, setClinic, memberships, signOut, user } = useApp();
+  const { loadMemberships, setClinic, memberships, user } = useApp();
   const [mode, setMode] = useState(null);
   const [form, setForm] = useState({ name_en: '', name_ar: '', country: 'EG', currency: 'EGP', me_en: '', me_ar: '' });
   const [busy, setBusy] = useState(false);
@@ -252,7 +253,7 @@ export function Onboarding() {
       {error && <div className="error-text mt-3" role="alert">{error}</div>}
       <div className="mt-6 pt-4 border-t line flex items-center justify-between text-caption muted">
         <span className="ltr">{user?.email}</span>
-        <button type="button" className="hover:underline" onClick={signOut}>{t('sign_out')}</button>
+        <SignOutButton className="hover:underline" icon={false} />
       </div>
     </AuthFrame>
   );

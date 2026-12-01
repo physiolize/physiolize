@@ -65,15 +65,15 @@ export default function Reports() {
       const next = addMonths(m, 1);
       return {
         label: new Intl.DateTimeFormat(document.documentElement.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'short' }).format(new Date(`${m}T12:00:00`)),
-        revenue: payments.filter((p) => { const d = localDateOf(p.paid_at); return d >= m && d < next; }).reduce((s, p) => s + Number(p.amount), 0),
+        revenue: payments.filter((p) => { const d = localDateOf(p.paid_at); return d >= m && d < next; }).reduce((s, p) => s + (p.kind === 'refund' ? -1 : 1) * Number(p.amount), 0),
         expenses: expenses.filter((e) => e.spent_on >= m && e.spent_on < next).reduce((s, e) => s + Number(e.amount), 0),
       };
     });
     const P = payments.filter((p) => inRange(localDateOf(p.paid_at)));
-    const revenue = P.reduce((s, p) => s + Number(p.amount), 0);
+    const revenue = P.reduce((s, p) => s + (p.kind === 'refund' ? -1 : 1) * Number(p.amount), 0);
     const spent = expenses.filter((e) => inRange(e.spent_on)).reduce((s, e) => s + Number(e.amount), 0);
     const methods = {};
-    for (const p of P) methods[p.method] = (methods[p.method] || 0) + Number(p.amount);
+    for (const p of P) methods[p.method] = (methods[p.method] || 0) + (p.kind === 'refund' ? -1 : 1) * Number(p.amount);
     const methodParts = Object.entries(methods).sort((a, b) => b[1] - a[1]).map(([k, v], i) => ({ label: t(`pm_${k}`), value: Math.round(v), color: CHART_COLORS[i % CHART_COLORS.length] }));
     const recv = {};
     for (const c of claims.filter((x) => !['paid', 'rejected'].includes(x.status))) recv[c.insurer_id] = (recv[c.insurer_id] || 0) + Number(c.amount);

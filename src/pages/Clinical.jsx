@@ -1,14 +1,78 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Plus, Trash2, Lock, CheckCircle2 } from 'lucide-react';
+import { Plus, Trash2, Lock, CheckCircle2, Undo2, AlertTriangle, MessageSquare } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
 import { patientName, personName, fmtDate, fmtTime, today, localDateOf } from '../lib/format.js';
 import { NOTE_STATUS, CONDITION_TYPES, label, tone, conditionTypeLabel } from '../lib/labels.js';
-import { PageHead, Empty, StatusChip, Input, Select, TextArea, PainScale, Checkbox, ConfirmButton, useToast } from '../components/ui.jsx';
+import { PageHead, Empty, StatusChip, Input, Select, TextArea, PainScale, NeutralScale, Checkbox, ConfirmButton, Modal, useToast } from '../components/ui.jsx';
 
 const FUNCTIONAL_SCALES = ['Oswestry (ODI)', 'Neck Disability Index', 'DASH', 'QuickDASH', 'LEFS', 'KOOS', 'WOMAC', 'Berg balance', 'Timed Up and Go (s)', 'SPADI', 'VISA-A', 'Other'];
+
+// Keeps an unfinished note on this device every few seconds, so a call or a locked screen loses nothing.
+export const DRAFT_PREFIX = 'physiolize:draft:';
+function useAutosave(key, value, enabled) {
+  const first = useRef(true);
+  useEffect(() => {
+    if (!enabled || !key) return undefined;
+    if (first.current) { first.current = false; return undefined; }
+    const id = setTimeout(() => {
+      try { localStorage.setItem(DRAFT_PREFIX + key, JSON.stringify({ at: Date.now(), value })); } catch { /* storage full or private mode */ }
+    }, 1500);
+    return () => clearTimeout(id);
+  }, [key, value, enabled]);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const warn = (e) => { if (localStorage.getItem(DRAFT_PREFIX + key)) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [key, enabled]);
+}
+function readAutosave(key, since) {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_PREFIX + key));
+    if (d && (!since || d.at > Date.parse(since))) return d.value;
+  } catch { /* ignore */ }
+  return null;
+}
+function clearAutosave(key) { try { localStorage.removeItem(DRAFT_PREFIX + key); } catch { /* ignore */ } }
+
+// Allergies, precautions and red flags, shown wherever treatment is written.
+function SafetyBanner({ patientId }) {
+  const history = useRow('medical_history', patientId);
+  const assessments = useTable('assessments');
+  const latest = useMemo(() => assessments.filter((a) => a.patient_id === patientId && a.status !== 'draft')
+    .sort((a, b) => (b.assessed_on || '').localeCompare(a.assessed_on || ''))[0], [assessments, patientId]);
+  const flags = (latest?.answers?.red_flags || []).filter((x) => x !== 'none');
+  const prec = history?.precaution_flags || [];
+  const items = [
+    ...prec.map((k) => t(`prec_${k}`)),
+    history?.precautions,
+    history?.allergies && `${t('allergies')}: ${history.allergies}`,
+    flags.length ? `${t('red_flags')}: ${flags.map((k) => t(`rf_${k}`)).join('، ')}` : null,
+  ].filter(Boolean);
+  if (!items.length) return null;
+  return (
+    <div role="note" className="panel panel-pad mb-4 border-bad-600 bg-bad-50 dark:bg-[#3a1620] flex gap-3">
+      <AlertTriangle size={20} className="text-bad-600 shrink-0 mt-0.5" />
+      <div>
+        <div className="text-label text-bad-700 dark:text-bad-100 mb-1">{t('precautions')}</div>
+        <ul className="text-body-s space-y-0.5">{items.map((x, i) => <li key={i} dir="auto">{x}</li>)}</ul>
+      </div>
+    </div>
+  );
+}
+
+function ReviewComment({ note }) {
+  if (note?.status !== 'draft' || !note.review_comment) return null;
+  return (
+    <div className="panel panel-pad mb-4 border-warn-400 bg-warn-50 dark:bg-[#3a2e12] flex gap-3">
+      <MessageSquare size={18} className="text-warn-700 shrink-0 mt-0.5" />
+      <div><div className="text-label text-warn-700 dark:text-warn-400">{t('returned_with_comment')}</div><p className="text-body-s mt-1" dir="auto">{note.review_comment}</p></div>
+    </div>
+  );
+}
 
 function NoteHeader({ patient, status, author, date, onPrint }) {
   return (
@@ -26,14 +90,30 @@ function NoteHeader({ patient, status, author, date, onPrint }) {
 function CosignBar({ table, note }) {
   const { can, me } = useApp();
   const toast = useToast();
+  const [returning, setReturning] = useState(false);
+  const [comment, setComment] = useState('');
   if (note.status !== 'awaiting_cosign' || !can('sessions.cosign') || note.author_id === me?.id) return null;
   return (
     <div className="panel panel-pad flex flex-wrap items-center justify-between gap-3 border-warn-400 bg-warn-50 dark:bg-[#3a2e12] mb-4">
       <span className="text-label text-warn-700 dark:text-warn-400">{t('awaiting_cosign')}</span>
-      <button type="button" className="btn-primary btn-md" onClick={() => {
-        sync.rpc('cosign_note', { p_table: table, p_id: note.id }, { table, id: note.id, local: { status: 'cosigned', cosigned_by: me.id, cosigned_at: new Date().toISOString() } });
-        toast(t('cosign_done'));
-      }}><CheckCircle2 size={18} />{t('cosign')}</button>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-secondary btn-md" onClick={() => setReturning(true)}><Undo2 size={18} />{t('return_note')}</button>
+        <button type="button" className="btn-primary btn-md" onClick={() => {
+          sync.rpc('cosign_note', { p_table: table, p_id: note.id }, { table, id: note.id, local: { status: 'cosigned', cosigned_by: me.id, cosigned_at: new Date().toISOString() } });
+          toast(t('cosign_done'));
+        }}><CheckCircle2 size={18} />{t('cosign')}</button>
+      </div>
+      {returning && (
+        <Modal title={t('return_note')} onClose={() => setReturning(false)}
+          footer={<><button type="button" className="btn-secondary btn-md" onClick={() => setReturning(false)}>{t('cancel')}</button>
+            <button type="button" className="btn-primary btn-md" disabled={!comment.trim()} onClick={() => {
+              sync.rpc('return_note', { p_table: table, p_id: note.id, p_comment: comment.trim() }, { table, id: note.id, local: { status: 'draft', review_comment: comment.trim(), signed_at: null } });
+              toast(t('note_returned'));
+              setReturning(false);
+            }}>{t('send')}</button></>}>
+          <TextArea label={t('comment_for_therapist')} rows={4} value={comment} onChange={(e) => setComment(e.target.value)} />
+        </Modal>
+      )}
     </div>
   );
 }
@@ -85,7 +165,7 @@ function TemplateFields({ schema, answers, setAnswers, disabled }) {
           const v = answers[f.key];
           if (f.type === 'longtext') return <TextArea key={f.key} label={lb} value={v || ''} disabled={disabled} onChange={(e) => set(f.key, e.target.value)} className="sm:col-span-2" rows={2} />;
           if (f.type === 'number') return <Input key={f.key} label={lb} type="number" value={v ?? ''} disabled={disabled} onChange={(e) => set(f.key, e.target.value === '' ? null : Number(e.target.value))} />;
-          if (f.type === 'scale10') return <div key={f.key} className="sm:col-span-2"><PainScale label={lb} value={v ?? null} onChange={(n) => !disabled && set(f.key, n)} /></div>;
+          if (f.type === 'scale10') return <div key={f.key} className="sm:col-span-2"><NeutralScale label={lb} value={v ?? null} onChange={(n) => !disabled && set(f.key, n)} /></div>;
           if (f.type === 'yesno') return <Select key={f.key} label={lb} value={v == null ? '' : v ? 'yes' : 'no'} disabled={disabled} placeholder="—" options={[{ value: 'yes', label: t('yes') }, { value: 'no', label: t('no') }]} onChange={(e) => set(f.key, e.target.value === '' ? null : e.target.value === 'yes')} />;
           if (f.type === 'select') return <Select key={f.key} label={lb} value={v || ''} disabled={disabled} placeholder="—" options={f.options.map((o) => ({ value: o[0], label: ar ? o[2] : o[1] }))} onChange={(e) => set(f.key, e.target.value || null)} />;
           if (f.type === 'multiselect') {
@@ -96,7 +176,8 @@ function TemplateFields({ schema, answers, setAnswers, disabled }) {
                 <div className="flex flex-wrap gap-x-5 gap-y-2">
                   {f.options.map((o) => (
                     <Checkbox key={o[0]} label={ar ? o[2] : o[1]} checked={vals.includes(o[0])} disabled={disabled}
-                      onChange={(c) => set(f.key, c ? [...vals, o[0]] : vals.filter((x) => x !== o[0]))} />
+                      onChange={(c) => set(f.key, !c ? vals.filter((x) => x !== o[0])
+                        : f.exclusive === o[0] ? [o[0]] : [...vals.filter((x) => x !== f.exclusive), o[0]])} />
                   ))}
                 </div>
               </fieldset>
@@ -128,16 +209,23 @@ export function AssessmentForm() {
     if (g.includes('women')) return 'womens_health';
     return 'musculoskeletal';
   };
-  const [f, setF] = useState(() => existing ? { ...existing } : {
+  const draftKey = `${me?.id}:assessment:${noteId || patientId}`;
+  const [f, setF] = useState(() => readAutosave(draftKey, existing?.updated_at) || (existing ? { ...existing } : {
     condition_type: guessType(), assessed_on: today(), pain_score: null, answers: {}, rom: [], strength: [], functional_scores: [], goals: '', plan: '',
-  });
+  }));
   const editable = !existing || (existing.status === 'draft' && existing.author_id === me?.id);
   const disabled = !editable || !can('clinical.edit');
+  const [error, setError] = useState('');
+  useAutosave(draftKey, f, !disabled);
   const template = useMemo(() => templates.find((x) => x.condition_type === f.condition_type && x.clinic_id) || templates.find((x) => x.condition_type === f.condition_type), [templates, f.condition_type]);
 
   if (!patient) return <Empty title={t('not_found')} />;
 
   const save = (status) => {
+    const flags = (f.answers?.red_flags || []).filter((x) => x !== 'none');
+    if (status === 'signed' && !(f.answers?.red_flags || []).length) return setError(t('screening_required'));
+    if (status === 'signed' && flags.length && !f.answers?.red_flag_action?.trim()) return setError(t('red_flag_action_required'));
+    clearAutosave(draftKey);
     const row = {
       patient_id: patient.id, template_id: template?.id || null, condition_type: f.condition_type, assessed_on: f.assessed_on,
       pain_score: f.pain_score, answers: f.answers, rom: f.rom.filter((r) => r.joint || r.movement),
@@ -155,10 +243,14 @@ export function AssessmentForm() {
       <PageHead title={existing ? t('assessment') : t('new_assessment')} back={`/patients/${patient.id}?tab=assessments`} />
       <NoteHeader patient={patient} status={existing?.status} author={existing && personName(staffById[existing.author_id])} date={existing?.assessed_on} />
       {existing && <CosignBar table="assessments" note={existing} />}
+      <ReviewComment note={existing} />
       {!editable && <p className="chip chip-grey mb-4 whitespace-normal"><Lock size={14} />{t('signed_locked')}</p>}
       <div className="space-y-4">
         <section className="panel panel-pad grid sm:grid-cols-2 gap-4">
-          <Select label={t('template')} value={f.condition_type} disabled={disabled} onChange={(e) => setF({ ...f, condition_type: e.target.value, answers: {} })}
+          <Select label={t('template')} value={f.condition_type} disabled={disabled} onChange={(e) => {
+            if (Object.keys(f.answers || {}).length && !window.confirm(t('template_switch_warning'))) return;
+            setF({ ...f, condition_type: e.target.value, answers: {} });
+          }}
             options={CONDITION_TYPES.map((c) => ({ value: c[0], label: conditionTypeLabel(c[0]) }))} />
           <Input label={t('date')} type="date" value={f.assessed_on} disabled={disabled} onChange={(e) => setF({ ...f, assessed_on: e.target.value })} />
           <div className="sm:col-span-2"><PainScale label={t('pain_score')} value={f.pain_score} onChange={(n) => !disabled && setF({ ...f, pain_score: n })} /></div>
@@ -178,6 +270,7 @@ export function AssessmentForm() {
           <TextArea label={t('goals')} value={f.goals || ''} disabled={disabled} onChange={(e) => setF({ ...f, goals: e.target.value })} />
           <TextArea label={t('plan')} value={f.plan || ''} disabled={disabled} onChange={(e) => setF({ ...f, plan: e.target.value })} />
         </section>
+        {error && <div className="error-text" role="alert">{error}</div>}
         {!disabled && (
           <div className="flex flex-wrap items-center justify-end gap-2 sticky bottom-0 py-3 bg-surface/95 dark:bg-night-bg/95">
             {me?.needs_cosign && <span className="text-caption muted me-auto">{t('will_need_cosign')}</span>}
@@ -204,19 +297,22 @@ export function SessionForm() {
 
   const myAppts = useMemo(() => appts.filter((a) => a.patient_id === patientId && ['checked_in', 'completed', 'scheduled'].includes(a.status))
     .sort((a, b) => b.starts_at.localeCompare(a.starts_at)).slice(0, 20), [appts, patientId]);
-  const [f, setF] = useState(() => existing ? { ...existing } : {
+  const draftKey = `${me?.id}:session:${noteId || `${patientId}:${params.get('appt') || ''}`}`;
+  const [f, setF] = useState(() => readAutosave(draftKey, existing?.updated_at) || (existing ? { ...existing } : {
     appointment_id: params.get('appt') || '', session_date: params.get('appt') ? localDateOf(appts.find((a) => a.id === params.get('appt'))?.starts_at || new Date()) : today(),
     note_format: 'soap', subjective: '', objective: '', assessment: '', plan: '', free_text: '', pain_before: null, pain_after: null, modality_ids: [],
-  });
+  }));
   const editable = !existing || (existing.status === 'draft' && existing.author_id === me?.id);
   const disabled = !editable || !can('clinical.edit');
   const [error, setError] = useState('');
+  useAutosave(draftKey, f, !disabled);
 
   if (!patient) return <Empty title={t('not_found')} />;
 
   const save = (status) => {
     const filled = f.note_format === 'free' ? f.free_text?.trim() : [f.subjective, f.objective, f.assessment, f.plan].some((x) => x?.trim());
     if (status === 'signed' && !filled) return setError(t('required'));
+    clearAutosave(draftKey);
     const row = {
       patient_id: patient.id, appointment_id: f.appointment_id || null, session_date: f.session_date, note_format: f.note_format,
       subjective: f.subjective?.trim() || null, objective: f.objective?.trim() || null, assessment: f.assessment?.trim() || null, plan: f.plan?.trim() || null,
@@ -237,7 +333,9 @@ export function SessionForm() {
     <div className="rise max-w-3xl">
       <PageHead title={existing ? t('session_note') : t('new_session')} back={`/patients/${patient.id}?tab=sessions`} />
       <NoteHeader patient={patient} status={existing?.status} author={existing && personName(staffById[existing.author_id])} date={existing?.session_date} />
+      <SafetyBanner patientId={patient.id} />
       {existing && <CosignBar table="treatment_sessions" note={existing} />}
+      <ReviewComment note={existing} />
       {!editable && <p className="chip chip-grey mb-4 whitespace-normal"><Lock size={14} />{t('signed_locked')}</p>}
       <div className="space-y-4">
         <section className="panel panel-pad grid sm:grid-cols-2 gap-4">
@@ -301,11 +399,14 @@ export function CosignQueue() {
   const { me } = useApp();
   const sessions = useTable('treatment_sessions');
   const assessments = useTable('assessments');
+  const discharges = useTable('discharges');
+  const toast = useToast();
   const { patientById, staffById } = useLookups();
   const items = useMemo(() => [
+    ...discharges.filter((s) => s.status === 'awaiting_cosign' && s.author_id !== me?.id).map((s) => ({ ...s, _kind: 'discharge', _date: s.discharged_on })),
     ...sessions.filter((s) => s.status === 'awaiting_cosign' && s.author_id !== me?.id).map((s) => ({ ...s, _kind: 'session', _date: s.session_date })),
     ...assessments.filter((s) => s.status === 'awaiting_cosign' && s.author_id !== me?.id).map((s) => ({ ...s, _kind: 'assessment', _date: s.assessed_on })),
-  ].sort((a, b) => a._date.localeCompare(b._date)), [sessions, assessments, me]);
+  ].sort((a, b) => a._date.localeCompare(b._date)), [sessions, assessments, discharges, me]);
   return (
     <div className="rise">
       <PageHead title={t('notes_to_cosign')} subtitle={`${items.length}`} />
@@ -318,8 +419,13 @@ export function CosignQueue() {
                 <td className="tabular">{fmtDate(s._date)}</td>
                 <td>{patientName(patientById[s.patient_id])}</td>
                 <td>{personName(staffById[s.author_id])}</td>
-                <td className="max-w-[320px] truncate">{s._kind === 'session' ? (s.subjective || s.free_text) : t('assessment')}</td>
-                <td><Link className="btn-secondary btn-sm" to={s._kind === 'session' ? `/sessions/${s.id}` : `/assessments/${s.id}`}>{t('open')}</Link></td>
+                <td className="max-w-[320px] truncate" dir="auto">{s._kind === 'session' ? (s.subjective || s.free_text) : s._kind === 'discharge' ? t('discharge_letter') : t('assessment')}</td>
+                <td>{s._kind === 'discharge' ? (
+                  <span className="flex gap-2">
+                    <a className="btn-secondary btn-sm" href={`${import.meta.env.BASE_URL}print/discharge/${s.id}`} target="_blank" rel="noopener noreferrer">{t('open')}</a>
+                    <button type="button" className="btn-primary btn-sm" onClick={() => { sync.rpc('cosign_note', { p_table: 'discharges', p_id: s.id }, { table: 'discharges', id: s.id, local: { status: 'cosigned' } }); toast(t('cosign_done')); }}>{t('cosign')}</button>
+                  </span>
+                ) : <Link className="btn-secondary btn-sm" to={s._kind === 'session' ? `/sessions/${s.id}` : `/assessments/${s.id}`}>{t('open')}</Link>}</td>
               </tr>))}
             </tbody>
           </table>
@@ -332,7 +438,7 @@ export function CosignQueue() {
 export function DischargeForm() {
   const { id } = useParams();
   const patient = useRow('patients', id);
-  const { me, can } = useApp();
+  const { me } = useApp();
   const nav = useNavigate();
   const toast = useToast();
   const [f, setF] = useState({ discharged_on: today(), reason: 'goals_met', outcome_summary: '', recommendations: '' });
@@ -340,7 +446,9 @@ export function DischargeForm() {
   const save = () => {
     const reasonText = t(`reason_${f.reason}`);
     sync.insert('discharges', { patient_id: id, discharged_on: f.discharged_on, reason: reasonText, outcome_summary: f.outcome_summary.trim() || null, recommendations: f.recommendations.trim() || null, author_id: me?.id });
-    if (can('patients.edit')) sync.update('patients', id, { status: 'discharged' });
+    // The server marks the patient discharged; mirror it on this device straight away.
+    const p = sync.row('patients', id);
+    if (p) { sync.maps.patients[id] = { ...p, status: 'discharged' }; sync.emit(['patients']); }
     toast(t('saved'));
     nav(`/patients/${id}`);
   };
@@ -358,7 +466,8 @@ export function DischargeForm() {
         <TextArea label={t('recommendations')} rows={4} value={f.recommendations} onChange={(e) => setF({ ...f, recommendations: e.target.value })} />
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-secondary btn-md" onClick={() => nav(-1)}>{t('cancel')}</button>
-          <button type="button" className="btn-primary btn-md" onClick={save}>{t('discharge')}</button>
+          {me?.needs_cosign && <span className="text-caption muted me-auto self-center">{t('will_need_cosign')}</span>}
+          <ConfirmButton className="btn-primary btn-md" message={t('discharge_confirm')} onConfirm={save}>{t('discharge')}</ConfirmButton>
         </div>
       </section>
     </div>

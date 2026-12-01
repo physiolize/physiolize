@@ -1,8 +1,10 @@
-import React, { lazy, Suspense } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
+import { registerSW } from 'virtual:pwa-register';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import './index.css';
 import { AppProvider, useApp, useSyncState } from './lib/app.jsx';
+import { sync as syncEngine } from './lib/sync.js';
 import { ToastProvider, Guard } from './components/ui.jsx';
 import Shell from './components/Shell.jsx';
 import { Login, SignUp, ForgotPassword, ResetPassword, Onboarding } from './pages/Auth.jsx';
@@ -37,6 +39,42 @@ function Loading() {
   return <div className="p-10 text-center muted" role="status">{t('loading')}</div>;
 }
 
+// A new version waits until the person chooses to reload, so a half-written note is never cut off.
+const updates = { ready: false, listeners: new Set(), apply: null };
+updates.apply = registerSW({
+  onNeedRefresh() { updates.ready = true; updates.listeners.forEach((f) => f()); },
+});
+
+function UpdateBanner() {
+  const [ready, setReady] = useState(updates.ready);
+  useEffect(() => { const f = () => setReady(true); updates.listeners.add(f); return () => updates.listeners.delete(f); }, []);
+  if (!ready) return null;
+  return (
+    <div role="status" className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:end-4 z-50 panel panel-pad flex items-center gap-3 shadow-lifted">
+      <span className="text-body-s">{t('update_ready')}</span>
+      <button type="button" className="btn-primary btn-sm" onClick={() => updates.apply(true)}>{t('reload')}</button>
+    </div>
+  );
+}
+
+class ErrorBoundary extends React.Component {
+  constructor(props) { super(props); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error) { console.error(error); }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="panel panel-pad max-w-sm text-center space-y-3" role="alert">
+          <h1 className="text-title-3 title">{t('app_crashed')}</h1>
+          <p className="muted text-body-s">{t('app_crashed_body')}</p>
+          <button type="button" className="btn-primary btn-md" onClick={() => (updates.ready ? updates.apply(true) : window.location.reload())}>{t('reload')}</button>
+        </div>
+      </div>
+    );
+  }
+}
+
 function Home() {
   const { me } = useApp();
   return <Navigate to={me?.home_route || '/dashboard'} replace />;
@@ -51,7 +89,17 @@ function Gate() {
   if (!session) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
   if (!membershipsLoaded && !memberships.length) return <Loading />;
   if (!clinicId) return <Navigate to="/onboarding" replace />;
-  if (!sync.ready || !me) return <div className="min-h-screen flex items-center justify-center"><div className="text-center muted">{t('sync_first_load')}</div></div>;
+  if (sync.loadError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="panel panel-pad max-w-sm text-center space-y-3" role="alert">
+          <p className="text-body">{t('sync_load_failed')}</p>
+          <button type="button" className="btn-primary btn-md" onClick={() => syncEngine.retryOpen()}>{t('try_again')}</button>
+        </div>
+      </div>
+    );
+  }
+  if (!sync.ready || !me) return <div className="min-h-screen flex items-center justify-center"><div className="text-center muted" role="status">{t('sync_first_load')}</div></div>;
   return <Shell />;
 }
 
@@ -62,7 +110,10 @@ function GuestOnly({ children }) {
 }
 
 function App() {
+  const loc = useLocation();
   return (
+    <ErrorBoundary key={loc.pathname}>
+    <UpdateBanner />
     <Suspense fallback={<Loading />}>
       <Routes>
         <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
@@ -105,6 +156,7 @@ function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>
+    </ErrorBoundary>
   );
 }
 

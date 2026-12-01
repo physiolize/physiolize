@@ -1,0 +1,39 @@
+# Changelog
+
+## 1.1.0 · 2026-12-01
+
+Fixes for the 16 problems the team review found before the pilot, plus VAT per line.
+
+**Clinical records**
+- Signed notes can no longer be rewritten, including by deleting and restoring them. Only a manager can remove a signed note.
+- A junior therapist can no longer skip the co-sign or credit a note to someone else.
+- A senior can return a note to the therapist with a comment; the therapist sees the comment, fixes the note and signs again.
+- Discharges are final once saved, juniors' discharges go to the co-sign queue, and the server marks the patient discharged.
+- Red-flag screening is now the first section of every assessment template. "None" is exclusive, and a ticked flag needs an action before signing.
+- Precautions (pacemaker, pregnancy, metal implant, blood thinners and others) are recorded on the medical history and shown in a red banner on the session screen with allergies and red flags.
+- The balance scale no longer uses the pain colours and "pain above 6" warning.
+- Notes save to the device every few seconds while you write, and come back if the page closes.
+- Changing the assessment template asks before clearing the answers.
+
+**Schedule and reception**
+- The server refuses double-booking a therapist unless the booking says two patients at once is intended.
+- Bookings appear on the other reception computers within seconds.
+- After "Mark done", reception can take a package session or open an invoice for that visit. The dashboard lists visits from the last 30 days that were never billed.
+- Cancelling a visit asks first.
+
+**Money**
+- The server computes every invoice total, VAT, discount and insurance share, and checks coupons and discount permission.
+- VAT applies per line: services and packages are exempt unless marked taxable in Settings.
+- Issued invoices and payments cannot be edited. Corrections are refunds with a reason, by the accountant or a manager.
+- Voiding an invoice requires a full refund first and cancels its unused packages and open claims.
+- An insurance claim can only be recorded as paid once.
+- Instalments are paid with the real method (cash, InstaPay and so on).
+- New Daily close tab: expected amounts by method, counted cash, difference. A closed day takes no more payments.
+
+**Reliability and devices**
+- Signing out with changes not yet uploaded asks first: upload now, or delete them and sign out.
+- Each person's offline copy is separate. A different person on the same device never sees the last person's data, and a clinic the person was removed from is wiped from the device.
+- A failed first load shows a message and a Try again button instead of an empty clinic.
+- A crashed page shows a Reload button instead of a white screen, and a new version waits for you to reload instead of interrupting.
+- Dialogs focus their first field, so search and the Settings price lists accept typing again.
+- On phones, "Write note" shows on My day.

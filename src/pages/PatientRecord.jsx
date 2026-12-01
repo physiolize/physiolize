@@ -102,7 +102,7 @@ export default function PatientRecord() {
 
   if (!p) return <Empty title={t('not_found')} />;
   const balance = mine.invoices.filter((i) => i.status !== 'void').reduce((s, i) => s + Number(i.patient_share), 0)
-    - mine.payments.filter((x) => x.method !== 'insurance').reduce((s, x) => s + Number(x.amount), 0);
+    - mine.payments.filter((x) => x.method !== 'insurance').reduce((s, x) => s + (x.kind === 'refund' ? -1 : 1) * Number(x.amount), 0);
   const next = mine.appts.filter((a) => ['scheduled', 'requested'].includes(a.status) && new Date(a.starts_at) >= new Date()).pop();
   const setTab = (v) => setParams({ tab: v }, { replace: true });
 

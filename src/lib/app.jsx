@@ -7,6 +7,10 @@ const Ctx = createContext(null);
 const PREFS = 'physiolize:prefs';
 const MEMBERSHIPS = 'physiolize:memberships';
 
+function readCachedMemberships() {
+  try { return JSON.parse(localStorage.getItem(MEMBERSHIPS)) || []; } catch { return []; }
+}
+
 function readPrefs() {
   try { return JSON.parse(localStorage.getItem(PREFS)) || {}; } catch { return {}; }
 }
@@ -17,9 +21,7 @@ function writePrefs(p) {
 export function AppProvider({ children }) {
   const [prefs, setPrefsState] = useState(() => ({ lang: 'ar', theme: 'light', clinicId: null, ...readPrefs() }));
   const [session, setSession] = useState(undefined); // undefined = still checking
-  const [memberships, setMemberships] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(MEMBERSHIPS)) || []; } catch { return []; }
-  });
+  const [memberships, setMemberships] = useState(readCachedMemberships);
   const [membershipsLoaded, setMembershipsLoaded] = useState(false);
   const [recovery, setRecovery] = useState(false);
 
@@ -59,6 +61,9 @@ export function AppProvider({ children }) {
       .eq('user_id', session.user.id)
       .eq('active', true);
     if (!error) {
+      // Clinics this person no longer belongs to are removed from the device.
+      const kept = new Set(data.map((m) => m.clinic_id));
+      for (const m of readCachedMemberships()) if (!kept.has(m.clinic_id)) await sync.forget(m.clinic_id);
       setMemberships(data);
       try { localStorage.setItem(MEMBERSHIPS, JSON.stringify(data)); } catch { /* ignore */ }
     }
@@ -78,7 +83,7 @@ export function AppProvider({ children }) {
   }, [memberships, prefs.clinicId]);
 
   useEffect(() => {
-    if (session && clinicId) sync.open(clinicId);
+    if (session && clinicId) sync.open(clinicId, session.user.id);
   }, [session, clinicId]);
 
   const version = useSyncExternalStore((fn) => sync.subscribe(fn), sync.getVersion);
@@ -97,12 +102,14 @@ export function AppProvider({ children }) {
     return (me.permissions || []).includes(perm);
   }, [me]);
 
-  const signOut = useCallback(async () => {
-    await sync.wipe();
+  // Returns false when there are changes not yet uploaded and the person has not chosen to discard them.
+  const signOut = useCallback(async ({ discard = false } = {}) => {
+    if (!(await sync.wipeSafe({ discard }))) return false;
     try { localStorage.removeItem(MEMBERSHIPS); } catch { /* ignore */ }
     setMemberships([]);
     setPrefs({ clinicId: null });
     await supabase.auth.signOut();
+    return true;
   }, [setPrefs]);
 
   const value = useMemo(() => ({
@@ -133,7 +140,7 @@ export function useSyncState() {
   useSyncExternalStore((fn) => sync.subscribe(fn), sync.getVersion);
   return {
     status: sync.status, online: sync.online, pending: sync.pendingCount, failed: sync.failed,
-    lastSync: sync.lastSync, ready: sync.ready, static: sync.static,
+    lastSync: sync.lastSync, ready: sync.ready, static: sync.static, loadError: sync.loadError, unsent: sync.unsentCount,
   };
 }
 

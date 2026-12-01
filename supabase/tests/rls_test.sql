@@ -108,7 +108,7 @@ select t.expect((select count(*) from public.patients) = 2, 'reception sees ever
 select t.expect((select count(*) from public.treatment_sessions) = 0, 'reception cannot read clinical notes');
 select t.expect_error(format('insert into public.treatment_sessions (clinic_id, patient_id) values (%L, %L)', t.id('clinicA'), t.id('patC')), 'reception writes a clinical note');
 select t.expect_error(format('select public.cosign_note(''treatment_sessions'', %L)', t.id('noteC')), 'reception co-signs');
-insert into public.invoices (clinic_id, patient_id, currency, subtotal, total, patient_share) values (t.id('clinicA'), t.id('patC'), 'EGP', 500, 500, 500);
+insert into public.invoices (clinic_id, patient_id, currency, items, subtotal, total, patient_share) values (t.id('clinicA'), t.id('patC'), 'EGP', '[{"qty":1,"price":500}]', 1, 1, 1);
 insert into t.ids select 'inv', id from public.invoices limit 1;
 select t.expect((select number from public.invoices where id = t.id('inv')) like 'INV-____-00001', 'invoices get numbers');
 insert into public.payments (clinic_id, invoice_id, patient_id, amount, method) values (t.id('clinicA'), t.id('inv'), t.id('patC'), 200, 'instapay');
@@ -200,6 +200,93 @@ select t.expect_error('select backup.take_snapshot(1)', 'clinic owner runs the s
 reset role;
 set role anon;
 select t.expect_error('select count(*) from backup.snapshots', 'anonymous reads the safety copies');
+reset role;
+
+-- 11. v1.1: notes cannot be rewritten and co-sign cannot be skipped
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+set role authenticated;
+insert into public.treatment_sessions (clinic_id, patient_id, subjective, status) values (t.id('clinicA'), t.id('patC'), 'v11 junior signed', 'signed');
+insert into t.ids select 'n11a', id from public.treatment_sessions where subjective = 'v11 junior signed';
+select t.expect_error(format('update public.treatment_sessions set status = ''signed'' where id = %L', t.id('n11a')), 'junior moves own note from awaiting to signed');
+insert into public.treatment_sessions (clinic_id, patient_id, subjective, cosigned_by) values (t.id('clinicA'), t.id('patC'), 'v11 junior draft', t.id('memE'));
+insert into t.ids select 'n11b', id from public.treatment_sessions where subjective = 'v11 junior draft';
+select t.expect((select cosigned_by from public.treatment_sessions where id = t.id('n11b')) is null, 'a forged co-signer is dropped on insert');
+select t.expect_error(format('update public.treatment_sessions set author_id = %L where id = %L', t.id('memE'), t.id('n11b')), 'junior credits a draft to a senior');
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+set role authenticated;
+select t.expect_error(format('select public.return_note(''treatment_sessions'', %L, '''')', t.id('n11a')), 'senior returns a note without a comment');
+select public.return_note('treatment_sessions', t.id('n11a'), 'Add the knee flexion range');
+select t.expect((select status from public.treatment_sessions where id = t.id('n11a')) = 'draft', 'senior sends a note back to draft');
+select t.expect_error(format('update public.treatment_sessions set subjective = ''senior edit'' where id = %L', t.id('n11a')), 'senior edits the junior draft');
+insert into public.treatment_sessions (clinic_id, patient_id, subjective, status) values (t.id('clinicA'), t.id('patE'), 'v11 senior signed', 'signed');
+insert into t.ids select 'n11c', id from public.treatment_sessions where subjective = 'v11 senior signed';
+select t.expect_error(format('update public.treatment_sessions set deleted_at = now(), subjective = ''REWRITTEN'' where id = %L', t.id('n11c')), 'rewrite a signed note while deleting it');
+select t.expect_error(format('update public.treatment_sessions set deleted_at = now() where id = %L', t.id('n11c')), 'non-manager removes a signed note');
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+set role authenticated;
+update public.treatment_sessions set subjective = 'v11 fixed', status = 'signed' where id = t.id('n11a');
+select t.expect((select status from public.treatment_sessions where id = t.id('n11a')) = 'awaiting_cosign', 'returned note goes back to co-sign after the fix');
+-- discharge
+insert into public.discharges (clinic_id, patient_id, reason) values (t.id('clinicA'), t.id('patC'), 'goals met');
+insert into t.ids select 'dis', id from public.discharges where patient_id = t.id('patC');
+select t.expect((select status from public.discharges where id = t.id('dis')) = 'awaiting_cosign', 'junior discharge waits for co-sign');
+select t.expect((select status from public.patients where id = t.id('patC')) = 'discharged', 'discharge sets the patient status on the server');
+select t.expect_error(format('insert into public.discharges (clinic_id, patient_id) values (%L, %L)', t.id('clinicA'), t.id('patC')), 'discharge the same patient twice');
+select t.expect_error(format('update public.discharges set reason = ''changed'' where id = %L', t.id('dis')), 'edit a saved discharge');
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+set role authenticated;
+select public.cosign_note('discharges', t.id('dis'));
+select t.expect((select status from public.discharges where id = t.id('dis')) = 'cosigned', 'senior co-signs the discharge');
+reset role;
+
+-- 12. v1.1: no double booking
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', false);
+set role authenticated;
+insert into public.appointments (clinic_id, patient_id, therapist_id, starts_at, ends_at) values (t.id('clinicA'), t.id('patE'), t.id('memE'), '2027-01-10 10:00+02', '2027-01-10 10:45+02');
+select t.expect_error(format('insert into public.appointments (clinic_id, patient_id, therapist_id, starts_at, ends_at) values (%L, %L, %L, ''2027-01-10 10:30+02'', ''2027-01-10 11:15+02'')', t.id('clinicA'), t.id('patE'), t.id('memE')), 'double-book a therapist');
+insert into public.appointments (clinic_id, patient_id, therapist_id, starts_at, ends_at, allow_overlap) values (t.id('clinicA'), t.id('patE'), t.id('memE'), '2027-01-10 10:30+02', '2027-01-10 11:15+02', true);
+select t.expect((select count(*) from public.appointments where therapist_id = t.id('memE') and starts_at >= '2027-01-10' and starts_at < '2027-01-11') = 2, 'an overlap is allowed when the booking says so');
+
+-- 13. v1.1: package sessions are used once per record
+insert into public.patient_packages (clinic_id, patient_id, sessions_total) values (t.id('clinicA'), t.id('patE'), 1);
+insert into t.ids select 'pp', id from public.patient_packages where patient_id = t.id('patE') limit 1;
+insert into public.package_usages (id, clinic_id, patient_package_id) values ('11111111-0000-0000-0000-000000000001', t.id('clinicA'), t.id('pp'));
+select t.expect((select sessions_used from public.patient_packages where id = t.id('pp')) = 1, 'using a package session counts it');
+select t.expect_error(format('insert into public.package_usages (id, clinic_id, patient_package_id) values (''11111111-0000-0000-0000-000000000001'', %L, %L)', t.id('clinicA'), t.id('pp')), 'a replayed package use counts twice');
+
+-- 14. v1.1: money controls
+select t.expect_error(format('insert into public.invoices (clinic_id, patient_id, currency, items, discount_kind, discount_value) values (%L, %L, ''EGP'', ''[{"qty":1,"price":400}]'', ''amount'', 100)', t.id('clinicA'), t.id('patE')), 'reception gives a discount without permission');
+insert into public.invoices (clinic_id, patient_id, currency, items, total) values (t.id('clinicA'), t.id('patE'), 'EGP', '[{"qty":2,"price":300}]', 5);
+insert into t.ids select 'inv2', id from public.invoices where patient_id = t.id('patE') order by created_at desc limit 1;
+select t.expect((select total from public.invoices where id = t.id('inv2')) = 600, 'the server computes the invoice total');
+select t.expect_error(format('update public.invoices set total = 1 where id = %L', t.id('inv2')), 'change an issued invoice total');
+insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, paid_at) values (t.id('clinicA'), t.id('inv2'), t.id('patE'), 600, 'cash', '2027-01-05 12:00+02');
+insert into t.ids select 'pay2', id from public.payments where invoice_id = t.id('inv2');
+select t.expect_error(format('update public.payments set amount = 1 where id = %L', t.id('pay2')), 'reception shrinks a payment');
+select t.expect_error(format('update public.payments set deleted_at = now() where id = %L', t.id('pay2')), 'reception deletes a payment');
+select t.expect_error(format('insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, kind, reason) values (%L, %L, %L, 100, ''cash'', ''refund'', ''x'')', t.id('clinicA'), t.id('inv2'), t.id('patE')), 'reception refunds without permission');
+select t.expect_error(format('update public.invoices set status = ''void'' where id = %L', t.id('inv2')), 'void a paid invoice');
+insert into public.cash_closings (clinic_id, closed_on, counted_cash) values (t.id('clinicA'), '2027-01-05', 600);
+select t.expect_error(format('insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, paid_at) values (%L, %L, %L, 1, ''cash'', ''2027-01-05 15:00+02'')', t.id('clinicA'), t.id('inv'), t.id('patC')), 'add a payment to a closed day');
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+select t.expect_error(format('insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, kind) values (%L, %L, %L, 100, ''cash'', ''refund'')', t.id('clinicA'), t.id('inv2'), t.id('patE')), 'refund with no reason');
+select t.expect_error(format('insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, kind, reason) values (%L, %L, %L, 700, ''cash'', ''refund'', ''x'')', t.id('clinicA'), t.id('inv2'), t.id('patE')), 'refund more than was paid');
+insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, kind, reason) values (t.id('clinicA'), t.id('inv2'), t.id('patE'), 600, 'cash', 'refund', 'Package cancelled');
+update public.invoices set status = 'void' where id = t.id('inv2');
+select t.expect((select status from public.invoices where id = t.id('inv2')) = 'void', 'void after a full refund');
+insert into public.insurers (clinic_id, name_en, coverage_percent) values (t.id('clinicA'), 'Test Insurer', 50);
+insert into public.invoices (clinic_id, patient_id, currency, items, insurer_id) select t.id('clinicA'), t.id('patE'), 'EGP', '[{"qty":1,"price":400}]', id from public.insurers where name_en = 'Test Insurer';
+insert into t.ids select 'inv3', id from public.invoices where patient_id = t.id('patE') order by created_at desc limit 1;
+select t.expect((select insurer_share from public.invoices where id = t.id('inv3')) = 200, 'insurer share comes from the insurer coverage');
+insert into public.insurance_claims (clinic_id, insurer_id, invoice_id, patient_id, amount) select t.id('clinicA'), insurer_id, id, patient_id, insurer_share from public.invoices where id = t.id('inv3');
+insert into t.ids select 'claim', id from public.insurance_claims where invoice_id = t.id('inv3');
+insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, claim_id) values (t.id('clinicA'), t.id('inv3'), t.id('patE'), 200, 'insurance', t.id('claim'));
+select t.expect_error(format('insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, claim_id) values (%L, %L, %L, 200, ''insurance'', %L)', t.id('clinicA'), t.id('inv3'), t.id('patE'), t.id('claim')), 'a claim paid twice');
 reset role;
 
 \echo ALL SECURITY TESTS PASSED

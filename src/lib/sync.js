@@ -28,6 +28,7 @@ export const TABLES = [
   { name: 'treatment_sessions' },
   { name: 'discharges' },
   { name: 'patient_packages' },
+  { name: 'package_usages' },
   { name: 'invoices' },
   { name: 'payments' },
   { name: 'installments' },
@@ -37,11 +38,13 @@ export const TABLES = [
   { name: 'expense_categories' },
   { name: 'expenses' },
   { name: 'payroll_entries' },
+  { name: 'cash_closings' },
 ];
 const KEY = Object.fromEntries(TABLES.map((t) => [t.name, t.key || 'id']));
 const COLS = Object.fromEntries(TABLES.map((t) => [t.name, t.columns || '*']));
 const PAGE = 1000;
-const QUEUED_RPCS = new Set(['cosign_note', 'use_package_session']);
+const QUEUED_RPCS = new Set(['cosign_note', 'return_note', 'use_package_session']);
+const OVERLAP_MS = 2 * 60 * 1000; // re-read rows committed late by slow transactions
 
 let dbPromise;
 const idb = () => {
@@ -69,6 +72,9 @@ export const newId = uuid;
 class SyncEngine {
   constructor() {
     this.clinicId = null;
+    this.userId = null;
+    this.loadError = false;
+    this.channel = null;
     this.maps = {};          // table -> { key: row }
     this.cursors = {};       // table -> last updated_at seen
     this.outbox = [];        // pending and failed operations, oldest first
@@ -110,19 +116,27 @@ class SyncEngine {
   row(table, id) { return id ? (this.maps[table] || {})[id] : undefined; }
 
   get pendingCount() { return this.outbox.filter((o) => !o.error).length; }
+  get unsentCount() { return this.outbox.length; }
+  snapKey(clinicId = this.clinicId) { return `${this.userId || 'anon'}|${clinicId}`; }
   get failed() { return this.outbox.filter((o) => o.error); }
 
-  async open(clinicId) {
-    if (this.clinicId === clinicId && this.ready) return;
+  async open(clinicId, userId) {
+    if (this.clinicId === clinicId && this.userId === userId && this.ready) return;
     this.clinicId = clinicId;
+    this.userId = userId;
     this.ready = false;
+    this.loadError = false;
     this.maps = {};
     this.cursors = {};
     this.cache = {};
     this.status = 'loading';
     this.emit();
     const db = await idb();
-    const snap = await db.get('snapshots', clinicId);
+    // A different person on this device never sees the last person's copy.
+    const lastUser = await db.get('meta', 'lastUser');
+    if (lastUser && lastUser !== userId) await db.clear('snapshots');
+    await db.put('meta', userId, 'lastUser');
+    const snap = await db.get('snapshots', this.snapKey());
     if (snap) {
       this.maps = snap.maps || {};
       this.cursors = snap.cursors || {};
@@ -130,20 +144,53 @@ class SyncEngine {
     }
     const meta = await db.get('meta', 'static');
     if (meta) this.static = meta;
-    this.outbox = await db.getAllFromIndex('outbox', 'clinic', clinicId);
+    this.outbox = (await db.getAllFromIndex('outbox', 'clinic', clinicId)).filter((o) => !o.userId || o.userId === userId);
     this.outbox.sort((a, b) => a.seq - b.seq);
     for (const op of this.outbox) this.applyLocal(op);
     this.ready = !!snap;
     this.emit();
     clearInterval(this.timer);
     this.timer = setInterval(() => this.syncNow(), 30000);
-    await this.syncNow();
+    this.listen();
+    const ok = await this.syncNow();
+    if (!snap && !ok) {
+      // First load failed: say so instead of showing an empty clinic.
+      this.loadError = true;
+      this.emit();
+      return;
+    }
     this.ready = true;
     this.emit();
   }
 
+  retryOpen() {
+    const { clinicId, userId } = this;
+    this.clinicId = null;
+    return this.open(clinicId, userId);
+  }
+
+  // Bookings show up on the other reception PCs within seconds.
+  listen() {
+    if (this.channel) supabase.removeChannel(this.channel);
+    this.channel = null;
+    if (!this.clinicId || !supabase.channel) return;
+    let t;
+    this.channel = supabase.channel(`appointments-${this.clinicId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments', filter: `clinic_id=eq.${this.clinicId}` },
+        () => { clearTimeout(t); t = setTimeout(() => this.syncNow(), 1500); })
+      .subscribe();
+  }
+
+  // Drop this device's copy of a clinic the person no longer belongs to.
+  async forget(clinicId) {
+    const db = await idb();
+    await db.delete('snapshots', this.snapKey(clinicId));
+    if (this.clinicId === clinicId) await this.close();
+  }
+
   async close() {
     clearInterval(this.timer);
+    if (this.channel) { supabase.removeChannel(this.channel); this.channel = null; }
     this.clinicId = null;
     this.ready = false;
     this.maps = {};
@@ -158,16 +205,27 @@ class SyncEngine {
     await db.clear('snapshots');
     await db.clear('outbox');
     await db.clear('meta');
+    try {
+      for (const k of Object.keys(localStorage)) if (k.startsWith('physiolize:draft:')) localStorage.removeItem(k);
+    } catch { /* ignore */ }
+  }
+
+  // Sign-out keeps unsent changes unless the person chose to discard them.
+  async wipeSafe({ discard = false } = {}) {
+    if (this.outbox.length && !discard) return false;
+    await this.wipe();
+    return true;
   }
 
   async persist() {
     const db = await idb();
-    await db.put('snapshots', { maps: this.maps, cursors: this.cursors, lastSync: this.lastSync }, this.clinicId);
+    await db.put('snapshots', { maps: this.maps, cursors: this.cursors, lastSync: this.lastSync }, this.snapKey());
   }
 
   async syncNow({ full = false } = {}) {
-    if (!this.clinicId || this.busy) return;
-    if (!navigator.onLine) { this.online = false; this.status = 'offline'; this.emit(); return; }
+    if (!this.clinicId || this.busy) return false;
+    if (!navigator.onLine) { this.online = false; this.status = 'offline'; this.emit(); return false; }
+    let ok = false;
     this.busy = true;
     this.status = 'syncing';
     this.emit();
@@ -178,6 +236,7 @@ class SyncEngine {
       this.status = this.failed.length ? 'error' : 'idle';
       this.lastSync = new Date().toISOString();
       await this.persist();
+      ok = true;
     } catch (e) {
       if (isNetworkError(e)) { this.online = false; this.status = 'offline'; }
       else { this.status = 'error'; console.error(e); }
@@ -185,6 +244,7 @@ class SyncEngine {
       this.busy = false;
       this.emit();
     }
+    return ok;
   }
 
   async refreshAll() {
@@ -200,7 +260,8 @@ class SyncEngine {
     const touched = [];
     const results = await Promise.all(TABLES.map(async (t) => {
       const all = [];
-      const since = full ? null : this.cursors[t.name];
+      const cur = full ? null : this.cursors[t.name];
+      const since = cur ? new Date(Date.parse(cur) - OVERLAP_MS).toISOString() : null;
       for (let from = 0; ; from += PAGE) {
         let q = supabase.from(t.name).select(COLS[t.name]).order('updated_at', { ascending: true }).range(from, from + PAGE - 1);
         if (t.scope === 'self') q = q.eq('id', c);
@@ -310,6 +371,7 @@ class SyncEngine {
   async enqueue(op) {
     const db = await idb();
     op.clinicId = this.clinicId;
+    op.userId = this.userId;
     op.at = new Date().toISOString();
     op.seq = await db.add('outbox', op);
     this.outbox.push(op);
