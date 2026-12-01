@@ -1,0 +1,154 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Readex Pro: one family for Arabic and Latin (SIL Open Font License, public/fonts). */
+@font-face {
+  font-family: "Readex Pro";
+  src: url("/fonts/ReadexPro-Latin.woff2") format("woff2");
+  font-weight: 160 700; font-style: normal; font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2190-2199, U+2212, U+2215;
+}
+@font-face {
+  font-family: "Readex Pro";
+  src: url("/fonts/ReadexPro-Arabic.woff2") format("woff2");
+  font-weight: 160 700; font-style: normal; font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+@font-face {
+  font-family: "Readex Pro";
+  src: url("/fonts/ReadexPro-LatinExt.woff2") format("woff2");
+  font-weight: 160 700; font-style: normal; font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  --surface: #fffffa; --surface-raised: #ffffff; --surface-soft: #e5f0ef;
+  --ink: #0f2433; --ink-muted: #4a5d6a; --ink-subtle: #5e6f7b;
+  --line: #d9e0e4; --line-strong: #6b7c88;
+  --primary: #0b3954; --on-primary: #fffffa;
+  --accent: #93032e; --on-accent: #fffffa; --accent-text: #93032e;
+  --teal: #5da399; --teal-strong: #41726b;
+  --success: #2f7a55; --warning: #9a5b00; --error: #c2271f;
+  --focus-ring: #0b3954;
+  color-scheme: light;
+}
+.dark {
+  --surface: #06202f; --surface-raised: #0d2c3e; --surface-soft: #123a50;
+  --ink: #f4f6f2; --ink-muted: #afc0ca; --ink-subtle: #8499a6;
+  --line: #1e4459; --line-strong: #6f8fa1;
+  --primary: #aed1cc; --on-primary: #06202f;
+  --accent-text: #c98196; --teal-strong: #86bab2;
+  --success: #5cc191; --warning: #f0b34a; --error: #f2726b;
+  --focus-ring: #aed1cc;
+  color-scheme: dark;
+}
+
+html, body { margin: 0; }
+body {
+  font-family: "Readex Pro", Tahoma, Arial, sans-serif;
+  font-size: 15px; line-height: 22px;
+  color: var(--ink);
+  background: var(--surface);
+  -webkit-font-smoothing: antialiased;
+}
+/* Arabic gets taller lines so diacritics never clip. */
+html[lang="ar"] body { line-height: 26px; }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* Numbers, codes and phone numbers read left to right inside Arabic text. */
+.ltr { direction: ltr; unicode-bidi: embed; }
+.tabular { font-variant-numeric: tabular-nums; }
+
+@layer components {
+  .field {
+    @apply w-full min-h-11 rounded-field border bg-white px-3.5 text-body outline-none transition-colors duration-100;
+    color: var(--ink); border-color: var(--line-strong);
+  }
+  .field::placeholder { color: var(--ink-subtle); }
+  .field:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(11, 57, 84, .15); }
+  .field:disabled { opacity: .6; }
+  .field[aria-invalid="true"] { border-color: var(--error); }
+  textarea.field { padding-top: 10px; padding-bottom: 10px; min-height: 88px; }
+  select.field { padding-inline-end: 32px; }
+  .dark .field { background: #123a50; border-color: #1e4459; }
+
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-field font-medium cursor-pointer select-none transition-colors duration-100 whitespace-nowrap; }
+  .btn:disabled, .btn[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+  .btn-primary { @apply btn; background: var(--primary); color: var(--on-primary); }
+  .btn-primary:hover:not(:disabled) { background: #093047; }
+  .dark .btn-primary:hover:not(:disabled) { background: #cbe2de; }
+  .btn-accent { @apply btn; background: var(--accent); color: var(--on-accent); }
+  .btn-accent:hover:not(:disabled) { background: #7d0327; }
+  .btn-secondary { @apply btn border bg-white; border-color: var(--line-strong); color: var(--primary); }
+  .btn-secondary:hover:not(:disabled) { background: #f2f8f7; }
+  .dark .btn-secondary { background: #0d2c3e; border-color: #1e4459; }
+  .dark .btn-secondary:hover:not(:disabled) { background: #123a50; }
+  .btn-ghost { @apply btn bg-transparent; color: var(--primary); }
+  .btn-ghost:hover:not(:disabled) { background: #f2f8f7; }
+  .dark .btn-ghost:hover:not(:disabled) { background: #123a50; }
+  .btn-danger { @apply btn border bg-white; border-color: var(--error); color: var(--error); }
+  .dark .btn-danger { background: transparent; }
+  .btn-lg { @apply h-12 px-6 text-body-l; }
+  .btn-md { @apply h-11 px-5 text-label; }
+  .btn-sm { @apply h-9 px-3 text-label-s; }
+  .btn-icon { @apply h-9 w-9 p-0; }
+
+  .panel { @apply rounded-panel border bg-white; border-color: var(--line); }
+  .dark .panel { background: #0d2c3e; }
+  .panel-pad { @apply p-4 sm:p-5; }
+
+  .chip { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-label-s whitespace-nowrap; }
+  .chip-ok { @apply bg-ok-50 text-ok-600; }
+  .chip-warn { @apply bg-warn-50 text-warn-600; }
+  .chip-bad { @apply bg-bad-50 text-bad-600; }
+  .chip-brand { @apply bg-brand-100 text-brand-600; }
+  .chip-grey { @apply bg-ink-100 text-ink-600; }
+  .chip-accent { @apply bg-accent-50 text-accent-600; }
+  .dark .chip-ok { background: #10392d; color: #5cc191; }
+  .dark .chip-warn { background: #3a2e12; color: #f0b34a; }
+  .dark .chip-bad { background: #3d1a1c; color: #f2726b; }
+  .dark .chip-brand { background: #123a50; color: #aed1cc; }
+  .dark .chip-grey { background: #123a50; color: #afc0ca; }
+  .dark .chip-accent { background: #3b0112; color: #c98196; }
+
+  .navlink { @apply flex items-center gap-3 rounded-field px-3 py-2.5 text-label transition-colors; color: var(--ink-muted); }
+  .navlink:hover { background: #ebeff1; color: var(--ink); }
+  .navlink-on, .navlink-on:hover { background: #e5f0ef; color: #0b3954; }
+  .dark .navlink:hover { background: #123a50; }
+  .dark .navlink-on, .dark .navlink-on:hover { background: #123a50; color: #aed1cc; }
+
+  .label { @apply block text-label mb-1.5; color: var(--ink); }
+  .hint { @apply text-caption mt-1; color: var(--ink-muted); }
+  .error-text { @apply text-caption mt-1; color: var(--error); }
+  .muted { color: var(--ink-muted); }
+  .subtle { color: var(--ink-subtle); }
+  .title { color: var(--ink); }
+  .line { border-color: var(--line); }
+
+  .table { @apply w-full text-body-s; }
+  .table th { @apply text-start text-label-s px-3 py-2.5 whitespace-nowrap; color: var(--ink-muted); background: #f5f7f8; }
+  .dark .table th { background: #123a50; }
+  .table td { @apply px-3 py-3 border-t align-middle; border-color: var(--line); }
+  .table tr.row-link { cursor: pointer; }
+  .table tr.row-link:hover td { background: #f2f8f7; }
+  .dark .table tr.row-link:hover td { background: #123a50; }
+
+  .tab { @apply px-3 py-2 text-label-s rounded-field transition-colors whitespace-nowrap; color: var(--ink-muted); }
+  .tab:hover { background: #ebeff1; }
+  .tab-on, .tab-on:hover { background: #fff; color: #0b3954; box-shadow: 0 1px 2px rgba(11,57,84,.08); }
+  .dark .tab:hover { background: #123a50; }
+  .dark .tab-on, .dark .tab-on:hover { background: #0d2c3e; color: #aed1cc; }
+}
+
+@keyframes pz-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.rise { animation: pz-rise .18s cubic-bezier(.4, 0, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+
+/* Printing: only the document, on white, with the clinic letterhead. */
+@media print {
+  @page { margin: 14mm; }
+  body { background: #fff !important; color: #000; }
+  .no-print, .print\:hidden { display: none !important; }
+  .print-sheet { box-shadow: none !important; border: none !important; padding: 0 !important; max-width: none !important; }
+  .dark { --ink: #0f2433; }
+}

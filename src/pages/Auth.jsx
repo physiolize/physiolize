@@ -1,0 +1,259 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Eye, EyeOff, MailCheck, Languages, Building2, FlaskConical } from 'lucide-react';
+import { supabase } from '../lib/supabase.js';
+import { useApp } from '../lib/app.jsx';
+import { t, getLang } from '../lib/i18n.js';
+import { asset, Input, Select } from '../components/ui.jsx';
+import { COUNTRIES } from '../lib/labels.js';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const appUrl = (path = '') => `${window.location.origin}${import.meta.env.BASE_URL}${path.replace(/^\//, '')}`;
+
+export function AuthFrame({ children, after, wide }) {
+  const { prefs, setPrefs } = useApp();
+  return (
+    <div className="min-h-screen bg-brand-600 flex items-center justify-center p-4">
+      <button type="button" onClick={() => setPrefs({ lang: prefs.lang === 'ar' ? 'en' : 'ar' })}
+        className="absolute top-4 end-4 inline-flex items-center gap-1.5 text-label-s text-brand-200 hover:text-white">
+        <Languages size={16} />{t('switch_language')}
+      </button>
+      <div className={`w-full ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
+        <div className="text-center mb-7 flex flex-col items-center">
+          <h1 className="sr-only">{t('app_name')}</h1>
+          <img src={asset('brand/physiolize-lockup-ivory.svg')} alt="" style={{ height: 96 }} />
+          <p className="text-brand-300 text-body mt-3">{t('tagline')}</p>
+        </div>
+        <div className="bg-white dark:bg-night-surface rounded-xl2 shadow-lifted p-6 sm:p-8">{children}</div>
+        {after}
+        <p className="text-center text-caption text-brand-300 mt-6">© {new Date().getFullYear()} Physiolize</p>
+      </div>
+    </div>
+  );
+}
+
+function PasswordInput({ label, value, onChange, autoComplete, error, hint }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div>
+      <label className="label" htmlFor={`pw-${autoComplete}`}>{label}</label>
+      <div className="relative">
+        <input id={`pw-${autoComplete}`} dir="ltr" type={show ? 'text' : 'password'} className="field pe-11" value={value} onChange={(e) => onChange(e.target.value)}
+          autoComplete={autoComplete} aria-invalid={error ? 'true' : undefined} />
+        <button type="button" className="absolute inset-y-0 end-0 px-3 muted" onClick={() => setShow(!show)} aria-label={show ? 'Hide' : 'Show'}>
+          {show ? <EyeOff size={18} /> : <Eye size={18} />}
+        </button>
+      </div>
+      {error ? <div className="error-text">{error}</div> : hint ? <div className="hint">{hint}</div> : null}
+    </div>
+  );
+}
+
+export function Login() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!EMAIL_RE.test(email.trim())) return setError(t('enter_valid_email'));
+    setBusy(true);
+    setError('');
+    const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    setBusy(false);
+    if (err) setError(/network|fetch/i.test(err.message) ? t('online_only') : t('bad_login'));
+  };
+  return (
+    <AuthFrame after={<p className="text-center text-body text-brand-200 mt-5">{t('no_account')} <Link to="/signup" className="text-white underline">{t('sign_up')}</Link></p>}>
+      <h2 className="text-title-3 title mb-5">{t('sign_in_title')}</h2>
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <Input label={t('email')} type="email" autoComplete="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <PasswordInput label={t('password')} value={password} onChange={setPassword} autoComplete="current-password" />
+        <div className="text-end -mt-2"><Link to="/forgot-password" className="text-label-s text-teal-strong hover:underline">{t('forgot_password')}</Link></div>
+        {error && <div className="error-text" role="alert">{error}</div>}
+        <button type="submit" className="btn-primary btn-lg w-full" disabled={busy}>{busy ? t('loading') : t('sign_in')}</button>
+        <p className="text-caption muted text-center">{t('terms_note')}</p>
+      </form>
+    </AuthFrame>
+  );
+}
+
+export function SignUp() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    const er = {};
+    if (!EMAIL_RE.test(email.trim())) er.email = t('enter_valid_email');
+    if (password.length < 10) er.password = t('password_short');
+    setErrors(er);
+    if (Object.keys(er).length) return;
+    setBusy(true);
+    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: appUrl('') } });
+    setBusy(false);
+    if (error) return setErrors({ form: error.message });
+    if (!data.session) setSent(true);
+  };
+  if (sent) {
+    return (
+      <AuthFrame>
+        <div className="text-center">
+          <MailCheck size={36} className="mx-auto text-teal-strong" />
+          <h2 className="text-title-3 title mt-3">{t('check_email')}</h2>
+          <p className="muted mt-2">{t('check_email_body', { email })}</p>
+          <Link to="/login" className="btn-secondary btn-md mt-5">{t('back_to_sign_in')}</Link>
+        </div>
+      </AuthFrame>
+    );
+  }
+  return (
+    <AuthFrame after={<p className="text-center text-body text-brand-200 mt-5">{t('have_account')} <Link to="/login" className="text-white underline">{t('sign_in')}</Link></p>}>
+      <h2 className="text-title-3 title mb-5">{t('sign_up_title')}</h2>
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <Input label={t('email')} type="email" autoComplete="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} />
+        <PasswordInput label={t('password')} value={password} onChange={setPassword} autoComplete="new-password" error={errors.password} hint={t('password_hint')} />
+        {errors.form && <div className="error-text" role="alert">{errors.form}</div>}
+        <button type="submit" className="btn-primary btn-lg w-full" disabled={busy}>{busy ? t('creating') : t('sign_up')}</button>
+      </form>
+    </AuthFrame>
+  );
+}
+
+export function ForgotPassword() {
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!EMAIL_RE.test(email.trim())) return setError(t('enter_valid_email'));
+    await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: appUrl('reset-password') });
+    setSent(true);
+  };
+  return (
+    <AuthFrame after={<p className="text-center mt-5"><Link to="/login" className="text-body text-brand-200 hover:text-white">{t('back_to_sign_in')}</Link></p>}>
+      <h2 className="text-title-3 title mb-4">{t('reset_title')}</h2>
+      {sent ? <p className="text-body">{t('reset_sent', { email })}</p> : (
+        <form onSubmit={submit} className="space-y-4" noValidate>
+          <Input label={t('email')} type="email" autoComplete="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} error={error} />
+          <button type="submit" className="btn-primary btn-lg w-full">{t('reset_send')}</button>
+        </form>
+      )}
+    </AuthFrame>
+  );
+}
+
+// Reached from the reset email, or from a staff invitation.
+export function ResetPassword() {
+  const { session, setRecovery } = useApp();
+  const nav = useNavigate();
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const invited = /type=invite/.test(window.location.hash + window.location.search);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (password.length < 10) return setError(t('password_short'));
+    setBusy(true);
+    const { error: err } = await supabase.auth.updateUser({ password });
+    setBusy(false);
+    if (err) return setError(err.message);
+    setRecovery(false);
+    nav('/', { replace: true });
+  };
+  return (
+    <AuthFrame>
+      <h2 className="text-title-3 title mb-4">{invited ? t('invited_title') : t('set_password')}</h2>
+      {!session ? <p className="muted">{t('loading')}</p> : (
+        <form onSubmit={submit} className="space-y-4" noValidate>
+          <PasswordInput label={t('new_password')} value={password} onChange={setPassword} autoComplete="new-password" error={error} hint={t('password_hint')} />
+          <button type="submit" className="btn-primary btn-lg w-full" disabled={busy}>{t('set_password')}</button>
+        </form>
+      )}
+    </AuthFrame>
+  );
+}
+
+export function Onboarding() {
+  const { loadMemberships, setClinic, memberships, signOut, user } = useApp();
+  const [mode, setMode] = useState(null);
+  const [form, setForm] = useState({ name_en: '', name_ar: '', country: 'EG', currency: 'EGP', me_en: '', me_ar: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const nav = useNavigate();
+  const set = (k) => (e) => {
+    const v = e.target.value;
+    setForm((f) => ({ ...f, [k]: v, ...(k === 'country' ? { currency: COUNTRIES.find((c) => c[0] === v)?.[3] || f.currency } : {}) }));
+  };
+  const finish = async (id) => {
+    await loadMemberships();
+    setClinic(id);
+    nav('/', { replace: true });
+  };
+  const create = async (e) => {
+    e.preventDefault();
+    if (!form.name_en.trim() && !form.name_ar.trim()) return setError(t('required'));
+    setBusy(true); setError('');
+    const { data, error: err } = await supabase.rpc('create_clinic', {
+      p_name_en: form.name_en.trim() || form.name_ar.trim(), p_name_ar: form.name_ar.trim(), p_currency: form.currency,
+      p_country: form.country, p_full_name_en: form.me_en.trim(), p_full_name_ar: form.me_ar.trim(),
+    });
+    setBusy(false);
+    if (err) return setError(err.message);
+    finish(data);
+  };
+  const demo = async () => {
+    setBusy(true); setError('');
+    const { data, error: err } = await supabase.rpc('create_demo_clinic');
+    setBusy(false);
+    if (err) {
+      if (/already have the sample/i.test(err.message)) {
+        const m = memberships.find((x) => x.clinics?.is_demo);
+        if (m) return finish(m.clinic_id);
+      }
+      return setError(err.message);
+    }
+    finish(data);
+  };
+  const ar = getLang() === 'ar';
+  return (
+    <AuthFrame wide>
+      <h2 className="text-title-2 title">{t('onboarding_title')}</h2>
+      <p className="muted mt-1 mb-5">{memberships.length ? t('onboarding_body') : t('no_clinic_yet')}</p>
+      {!mode && (
+        <div className="grid sm:grid-cols-2 gap-3">
+          <button type="button" className="panel p-5 text-start hover:border-brand-600" onClick={() => setMode('create')}>
+            <Building2 className="text-brand-600 dark:text-brand-300" />
+            <div className="text-title-3 title mt-2">{t('create_clinic')}</div>
+          </button>
+          <button type="button" className="panel p-5 text-start hover:border-brand-600" onClick={demo} disabled={busy}>
+            <FlaskConical className="text-teal-strong" />
+            <div className="text-title-3 title mt-2">{busy ? t('creating') : t('try_demo')}</div>
+            <div className="text-caption muted mt-1">{t('demo_note')}</div>
+          </button>
+        </div>
+      )}
+      {mode === 'create' && (
+        <form onSubmit={create} className="grid sm:grid-cols-2 gap-4" noValidate>
+          <Input label={t('clinic_name_ar')} value={form.name_ar} onChange={set('name_ar')} dir="rtl" />
+          <Input label={t('clinic_name_en')} value={form.name_en} onChange={set('name_en')} dir="ltr" />
+          <Select label={t('country')} value={form.country} onChange={set('country')} options={COUNTRIES.map((c) => ({ value: c[0], label: ar ? c[2] : c[1] }))} />
+          <Select label={t('currency')} value={form.currency} onChange={set('currency')} options={['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'USD'].map((c) => ({ value: c, label: c }))} />
+          <Input label={t('your_name_ar')} value={form.me_ar} onChange={set('me_ar')} dir="rtl" />
+          <Input label={t('your_name_en')} value={form.me_en} onChange={set('me_en')} dir="ltr" />
+          <div className="sm:col-span-2 flex flex-wrap gap-2 justify-end">
+            <button type="button" className="btn-secondary btn-md" onClick={() => setMode(null)}>{t('back')}</button>
+            <button type="submit" className="btn-primary btn-md" disabled={busy}>{busy ? t('creating') : t('create_clinic')}</button>
+          </div>
+        </form>
+      )}
+      {error && <div className="error-text mt-3" role="alert">{error}</div>}
+      <div className="mt-6 pt-4 border-t line flex items-center justify-between text-caption muted">
+        <span className="ltr">{user?.email}</span>
+        <button type="button" className="hover:underline" onClick={signOut}>{t('sign_out')}</button>
+      </div>
+    </AuthFrame>
+  );
+}

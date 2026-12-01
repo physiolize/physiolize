@@ -1,0 +1,166 @@
+import { useMemo, useState } from 'react';
+import { Users, CalendarCheck, TrendingDown, Wallet, UserX, Download } from 'lucide-react';
+import { useApp, useTable, useLookups } from '../lib/app.jsx';
+import { t, L } from '../lib/i18n.js';
+import { money, num, pct, today, addDays, monthStart, addMonths, fmtDate, localDateOf, personName, downloadCsv } from '../lib/format.js';
+import { conditionGroupLabel } from '../lib/labels.js';
+import { PageHead, Panel, Stat, BarChart, Donut, CHART_COLORS, Empty } from '../components/ui.jsx';
+
+export default function Reports() {
+  const { can, clinic, me } = useApp();
+  const appts = useTable('appointments');
+  const sessions = useTable('treatment_sessions');
+  const patients = useTable('patients');
+  const payments = useTable('payments');
+  const expenses = useTable('expenses');
+  const claims = useTable('insurance_claims');
+  const { therapists, insurerById, serviceById } = useLookups();
+  const [period, setPeriod] = useState('90');
+  const [scope, setScope] = useState('clinic');
+  const cur = clinic?.currency || 'EGP';
+  const from = period === 'year' ? `${today().slice(0, 4)}-01-01` : addDays(today(), -Number(period));
+  const financial = can('reports.financial');
+
+  const r = useMemo(() => {
+    const inRange = (d) => d >= from && d <= today();
+    const mineOnly = scope === 'mine';
+    const A = appts.filter((a) => inRange(localDateOf(a.starts_at)) && (!mineOnly || a.therapist_id === me?.id));
+    const S = sessions.filter((s) => inRange(s.session_date) && ['signed', 'cosigned', 'awaiting_cosign'].includes(s.status) && (!mineOnly || s.author_id === me?.id));
+    const attended = A.filter((a) => a.status === 'completed').length;
+    const missed = A.filter((a) => a.status === 'no_show').length;
+
+    // Pain drop: first vs latest recorded pain per patient in the period.
+    const byPatient = {};
+    for (const s of [...S].sort((a, b) => a.session_date.localeCompare(b.session_date))) {
+      if (s.pain_before == null) continue;
+      (byPatient[s.patient_id] ||= []).push(s.pain_after ?? s.pain_before);
+    }
+    const drops = Object.values(byPatient).filter((v) => v.length >= 2).map((v) => v[0] - v[v.length - 1]);
+    const avgDrop = drops.length ? drops.reduce((x, y) => x + y, 0) / drops.length : 0;
+
+    // Sessions per week (last 8 weeks of the period)
+    const weeks = Array.from({ length: 8 }, (_, i) => addDays(today(), -7 * (7 - i)));
+    const perWeek = weeks.map((w) => ({ label: fmtDate(w, 'short'), value: S.filter((s) => s.session_date > addDays(w, -7) && s.session_date <= w).length }));
+
+    const groups = {};
+    for (const p of patients.filter((x) => !mineOnly || x.primary_therapist_id === me?.id)) groups[p.condition_group || 'Other'] = (groups[p.condition_group || 'Other'] || 0) + 1;
+    const conditionParts = Object.entries(groups).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v], i) => ({ label: conditionGroupLabel(k), value: v, color: CHART_COLORS[i % CHART_COLORS.length] }));
+
+    const perf = therapists.map((th) => {
+      const ts = S.filter((s) => s.author_id === th.id);
+      const ta = A.filter((a) => a.therapist_id === th.id);
+      const billed = ta.filter((a) => a.status === 'completed').reduce((s, a) => s + Number(serviceById[a.service_id]?.price || 0), 0);
+      const pd = {};
+      for (const s of [...ts].sort((a, b) => a.session_date.localeCompare(b.session_date))) if (s.pain_before != null) (pd[s.patient_id] ||= []).push(s.pain_after ?? s.pain_before);
+      const dd = Object.values(pd).filter((v) => v.length >= 2).map((v) => v[0] - v[v.length - 1]);
+      return {
+        th, sessions: ts.length, patients: new Set(ts.map((s) => s.patient_id)).size, billed,
+        noShow: ta.length ? (ta.filter((a) => a.status === 'no_show').length / ta.length) * 100 : 0,
+        drop: dd.length ? dd.reduce((x, y) => x + y, 0) / dd.length : null,
+      };
+    }).filter((x) => x.sessions || x.billed).sort((a, b) => b.sessions - a.sessions);
+
+    // Money
+    const months = Array.from({ length: 6 }, (_, i) => addMonths(monthStart(), i - 5));
+    const money6 = months.map((m) => {
+      const next = addMonths(m, 1);
+      return {
+        label: new Intl.DateTimeFormat(document.documentElement.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'short' }).format(new Date(`${m}T12:00:00`)),
+        revenue: payments.filter((p) => { const d = localDateOf(p.paid_at); return d >= m && d < next; }).reduce((s, p) => s + Number(p.amount), 0),
+        expenses: expenses.filter((e) => e.spent_on >= m && e.spent_on < next).reduce((s, e) => s + Number(e.amount), 0),
+      };
+    });
+    const P = payments.filter((p) => inRange(localDateOf(p.paid_at)));
+    const revenue = P.reduce((s, p) => s + Number(p.amount), 0);
+    const spent = expenses.filter((e) => inRange(e.spent_on)).reduce((s, e) => s + Number(e.amount), 0);
+    const methods = {};
+    for (const p of P) methods[p.method] = (methods[p.method] || 0) + Number(p.amount);
+    const methodParts = Object.entries(methods).sort((a, b) => b[1] - a[1]).map(([k, v], i) => ({ label: t(`pm_${k}`), value: Math.round(v), color: CHART_COLORS[i % CHART_COLORS.length] }));
+    const recv = {};
+    for (const c of claims.filter((x) => !['paid', 'rejected'].includes(x.status))) recv[c.insurer_id] = (recv[c.insurer_id] || 0) + Number(c.amount);
+
+    return {
+      activePatients: patients.filter((p) => p.status === 'active' && (!mineOnly || p.primary_therapist_id === me?.id)).length,
+      sessionsDone: S.length, attended, missed,
+      attendance: attended + missed ? (attended / (attended + missed)) * 100 : 0,
+      avgDrop, perWeek, conditionParts, perf, money6, revenue, spent, methodParts, recv,
+    };
+  }, [appts, sessions, patients, payments, expenses, claims, therapists, serviceById, from, scope, me]);
+
+  const exportPerf = () => downloadCsv('therapist-performance.csv', [
+    ['Therapist', 'Sessions', 'Patients', 'Missed %', 'Avg pain drop', 'Billed'],
+    ...r.perf.map((x) => [personName(x.th, 'en'), x.sessions, x.patients, Math.round(x.noShow), x.drop?.toFixed(1) ?? '', x.billed]),
+  ]);
+
+  return (
+    <div className="rise">
+      <PageHead title={t('reports')}
+        actions={<>
+          <select className="field w-auto" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label={t('date')}>
+            <option value="30">{t('last_30')}</option><option value="90">{t('last_90')}</option><option value="year">{t('this_year')}</option>
+          </select>
+          {can('clinical.edit') && <select className="field w-auto" value={scope} onChange={(e) => setScope(e.target.value)} aria-label={t('filter')}>
+            <option value="clinic">{L(clinic)}</option><option value="mine">{t('my_patients')}</option>
+          </select>}
+        </>} />
+
+      {can('reports.view') && (
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5">
+            <Stat icon={Users} label={t('patients_in_care')} value={r.activePatients} />
+            <Stat icon={CalendarCheck} label={t('attendance')} value={pct(r.attendance)} hint={`${r.attended} · ${t('appt_no_show')} ${r.missed}`} />
+            <Stat icon={TrendingDown} label={t('avg_pain_drop')} value={t('pts', { n: num(r.avgDrop, 1) })} hint={t('first_vs_latest')} />
+            <Stat icon={UserX} label={t('no_show_rate')} value={pct(100 - r.attendance)} tone={100 - r.attendance > 15 ? 'text-bad-600' : ''} />
+          </div>
+          <div className="grid lg:grid-cols-3 gap-4 mb-4">
+            <Panel title={t('sessions_by_week')} className="lg:col-span-2"><BarChart data={r.perWeek} /></Panel>
+            <Panel title={t('by_condition')}>{r.conditionParts.length ? <Donut parts={r.conditionParts} /> : <Empty />}</Panel>
+          </div>
+          <Panel title={t('therapist_performance')} className="mb-4" pad={false}
+            actions={<button type="button" className="btn-ghost btn-sm" onClick={exportPerf}><Download size={16} />{t('export_csv')}</button>}>
+            <div className="overflow-x-auto">
+              {r.perf.length ? (
+                <table className="table">
+                  <thead><tr><th>{t('therapist')}</th><th>{t('sessions')}</th><th>{t('patients_count')}</th><th>{t('no_show_rate')}</th><th>{t('avg_pain_drop')}</th>{financial && <th>{t('billed')}</th>}</tr></thead>
+                  <tbody>{r.perf.map((x) => (
+                    <tr key={x.th.id}>
+                      <td>{personName(x.th)}</td><td className="tabular">{x.sessions}</td><td className="tabular">{x.patients}</td>
+                      <td className="tabular">{pct(x.noShow)}</td><td className="tabular">{x.drop == null ? '—' : t('pts', { n: num(x.drop, 1) })}</td>
+                      {financial && <td className="tabular">{money(x.billed, cur)}</td>}
+                    </tr>))}
+                  </tbody>
+                </table>
+              ) : <Empty />}
+            </div>
+          </Panel>
+        </>
+      )}
+
+      {financial && (
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-5">
+            <Stat icon={Wallet} label={t('revenue')} value={money(r.revenue, cur)} />
+            <Stat label={t('expenses')} value={money(r.spent, cur)} />
+            <Stat label={t('net')} value={money(r.revenue - r.spent, cur)} tone={r.revenue - r.spent < 0 ? 'text-bad-600' : 'text-ok-600'} />
+          </div>
+          <div className="grid lg:grid-cols-3 gap-4">
+            <Panel title={t('revenue_by_month')} className="lg:col-span-2">
+              <BarChart data={r.money6} format={(v) => money(v, cur)} series={[
+                { key: 'revenue', color: '#0b3954', label: t('revenue') }, { key: 'expenses', color: '#5da399', label: t('expenses') }]} />
+            </Panel>
+            <div className="space-y-4">
+              <Panel title={t('by_method')}>{r.methodParts.length ? <Donut parts={r.methodParts} size={120} /> : <Empty />}</Panel>
+              <Panel title={t('insurance_receivable')}>
+                {Object.keys(r.recv).length ? (
+                  <ul className="space-y-1.5">{Object.entries(r.recv).map(([k, v]) => (
+                    <li key={k} className="flex justify-between text-body-s"><span>{L(insurerById[k])}</span><span className="tabular title">{money(v, cur)}</span></li>
+                  ))}</ul>
+                ) : <Empty />}
+              </Panel>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

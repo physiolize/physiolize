@@ -1,0 +1,334 @@
+import { useEffect, useId, useRef, useState, createContext, useContext, useCallback } from 'react';
+import { Link } from 'react-router-dom';
+import { X, Inbox, ShieldAlert, ChevronLeft, ChevronRight } from 'lucide-react';
+import { t, getLang } from '../lib/i18n.js';
+import { useApp } from '../lib/app.jsx';
+
+export const asset = (p) => `${import.meta.env.BASE_URL}${p.replace(/^\//, '')}`;
+
+// Arrow that points "back" in the reading direction.
+export function BackIcon(props) {
+  return getLang() === 'ar' ? <ChevronRight {...props} /> : <ChevronLeft {...props} />;
+}
+export function ForwardIcon(props) {
+  return getLang() === 'ar' ? <ChevronLeft {...props} /> : <ChevronRight {...props} />;
+}
+
+export function PageHead({ title, subtitle, actions, back }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
+      <div className="min-w-0">
+        {back && (
+          <Link to={back} className="inline-flex items-center gap-1 text-label-s muted hover:underline mb-1 no-print">
+            <BackIcon size={16} aria-hidden="true" />{t('back')}
+          </Link>
+        )}
+        <h1 className="text-title-1 title break-words">{title}</h1>
+        {subtitle && <div className="text-body muted mt-0.5">{subtitle}</div>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2 no-print">{actions}</div>}
+    </div>
+  );
+}
+
+export function Panel({ title, actions, children, className = '', pad = true }) {
+  return (
+    <section className={`panel ${className}`}>
+      {(title || actions) && (
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-4">
+          {title && <h2 className="text-title-3 title">{title}</h2>}
+          {actions && <div className="flex items-center gap-2">{actions}</div>}
+        </div>
+      )}
+      <div className={pad ? 'panel-pad' : ''}>{children}</div>
+    </section>
+  );
+}
+
+export function Stat({ icon: Icon, label, value, hint, tone = '', to }) {
+  const body = (
+    <div className="panel panel-pad h-full">
+      <div className="flex items-start justify-between gap-2">
+        <div className="text-label-s muted">{label}</div>
+        {Icon && <Icon size={18} className="muted flex-shrink-0" aria-hidden="true" />}
+      </div>
+      <div className={`text-title-1 mt-2 tabular ${tone || 'title'}`} style={{ fontWeight: 700 }}>{value}</div>
+      {hint && <div className="text-caption muted mt-1">{hint}</div>}
+    </div>
+  );
+  return to ? <Link to={to} className="block hover:opacity-90">{body}</Link> : body;
+}
+
+export function Empty({ icon: Icon = Inbox, title, children }) {
+  return (
+    <div className="text-center py-10 px-4">
+      <Icon size={28} className="mx-auto subtle" aria-hidden="true" />
+      <div className="text-label mt-2 muted">{title || t('nothing_yet')}</div>
+      {children && <div className="mt-3">{children}</div>}
+    </div>
+  );
+}
+
+export function NotAllowed() {
+  return (
+    <div className="panel panel-pad max-w-lg mx-auto mt-10 text-center">
+      <ShieldAlert size={32} className="mx-auto subtle" aria-hidden="true" />
+      <h1 className="text-title-3 mt-3 title">{t('not_allowed')}</h1>
+      <p className="muted mt-1">{t('not_allowed_hint')}</p>
+    </div>
+  );
+}
+
+export function Field({ label, hint, error, required, children, className = '' }) {
+  const id = useId();
+  const child = typeof children === 'function' ? children(id) : children;
+  return (
+    <div className={className}>
+      {label && (
+        <label htmlFor={id} className="label">
+          {label}{required && <span className="text-bad-600" aria-hidden="true"> *</span>}
+        </label>
+      )}
+      {typeof children === 'function' ? child : <div id={id}>{child}</div>}
+      {error ? <div className="error-text" role="alert">{error}</div> : hint ? <div className="hint">{hint}</div> : null}
+    </div>
+  );
+}
+
+export function Input({ label, hint, error, required, className = '', ...props }) {
+  return (
+    <Field label={label} hint={hint} error={error} required={required} className={className}>
+      {(id) => <input id={id} className="field" aria-invalid={error ? 'true' : undefined} required={required} {...props} />}
+    </Field>
+  );
+}
+
+export function TextArea({ label, hint, error, required, className = '', rows = 3, ...props }) {
+  return (
+    <Field label={label} hint={hint} error={error} required={required} className={className}>
+      {(id) => <textarea id={id} rows={rows} className="field" aria-invalid={error ? 'true' : undefined} {...props} />}
+    </Field>
+  );
+}
+
+export function Select({ label, hint, error, required, className = '', options, placeholder, ...props }) {
+  return (
+    <Field label={label} hint={hint} error={error} required={required} className={className}>
+      {(id) => (
+        <select id={id} className="field" aria-invalid={error ? 'true' : undefined} {...props}>
+          {placeholder !== undefined && <option value="">{placeholder}</option>}
+          {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      )}
+    </Field>
+  );
+}
+
+export function Checkbox({ label, hint, checked, onChange, disabled }) {
+  const id = useId();
+  return (
+    <div className="flex items-start gap-2.5">
+      <input id={id} type="checkbox" className="mt-1 h-4 w-4 accent-[#0b3954]" checked={!!checked} disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)} />
+      <label htmlFor={id} className="text-body">
+        {label}
+        {hint && <span className="block text-caption muted">{hint}</span>}
+      </label>
+    </div>
+  );
+}
+
+// 0-10 pain scale. Colour plus words, never colour alone.
+export function PainScale({ label, value, onChange, name }) {
+  const tone = (n) => (n >= 7 ? 'bg-bad-600 text-white border-bad-600' : n >= 4 ? 'bg-warn-600 text-white border-warn-600' : 'bg-ok-600 text-white border-ok-600');
+  return (
+    <fieldset>
+      {label && <legend className="label">{label}</legend>}
+      <div className="flex flex-wrap gap-1.5 ltr" role="radiogroup" aria-label={label}>
+        {Array.from({ length: 11 }, (_, n) => (
+          <button key={n} type="button" role="radio" aria-checked={value === n} name={name}
+            onClick={() => onChange(value === n ? null : n)}
+            className={`h-11 w-11 rounded-field border text-label tabular ${value === n ? tone(n) : 'line bg-white dark:bg-night-elevated title'}`}>
+            {n}
+          </button>
+        ))}
+      </div>
+      {value != null && value > 6 && <div className="error-text">{t('pain_high')}</div>}
+    </fieldset>
+  );
+}
+
+export function Tabs({ tabs, value, onChange }) {
+  return (
+    <div className="inline-flex flex-wrap gap-1 p-1 rounded-field bg-ink-100 dark:bg-night-elevated mb-4" role="tablist">
+      {tabs.map((tb) => (
+        <button key={tb.value} type="button" role="tab" aria-selected={value === tb.value}
+          className={`tab ${value === tb.value ? 'tab-on' : ''}`} onClick={() => onChange(tb.value)}>
+          {tb.label}{tb.count != null && <span className="ms-1.5 subtle tabular">{tb.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Modal({ title, onClose, children, footer, wide }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const prev = document.activeElement;
+    ref.current?.querySelector('input, select, textarea, button')?.focus();
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); prev?.focus?.(); };
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={title}
+        className={`rise w-full ${wide ? 'sm:max-w-2xl' : 'sm:max-w-md'} max-h-[92vh] overflow-y-auto rounded-t-xl2 sm:rounded-xl2 bg-white dark:bg-night-surface shadow-lifted`}>
+        <div className="flex items-center justify-between px-5 pt-4 pb-2">
+          <h2 className="text-title-3 title">{title}</h2>
+          <button type="button" className="btn-ghost btn-icon" onClick={onClose} aria-label={t('close')}><X size={18} /></button>
+        </div>
+        <div className="px-5 pb-4">{children}</div>
+        {footer && <div className="flex flex-wrap justify-end gap-2 px-5 py-3 border-t line">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+const ToastCtx = createContext(() => {});
+export function ToastProvider({ children }) {
+  const [items, setItems] = useState([]);
+  const push = useCallback((text, tone = 'ok') => {
+    const id = Math.random();
+    setItems((x) => [...x, { id, text, tone }]);
+    setTimeout(() => setItems((x) => x.filter((i) => i.id !== id)), 3500);
+  }, []);
+  return (
+    <ToastCtx.Provider value={push}>
+      {children}
+      <div className="fixed bottom-4 inset-x-0 z-[60] flex flex-col items-center gap-2 pointer-events-none px-4 no-print" aria-live="polite">
+        {items.map((i) => (
+          <div key={i.id} className={`rise pointer-events-auto rounded-field px-4 py-2.5 text-label shadow-lifted ${i.tone === 'bad' ? 'bg-bad-600 text-white' : 'bg-brand-600 text-white'}`}>
+            {i.text}
+          </div>
+        ))}
+      </div>
+    </ToastCtx.Provider>
+  );
+}
+export const useToast = () => useContext(ToastCtx);
+
+export function Avatar({ name, size = 36 }) {
+  const initials = (name || '').replace(/^(Dr\.|د\.)\s*/, '').split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2);
+  return (
+    <span className="inline-flex items-center justify-center rounded-full bg-brand-100 text-brand-600 dark:bg-night-elevated dark:text-brand-300 text-label-s flex-shrink-0"
+      style={{ width: size, height: size }} aria-hidden="true">{initials}</span>
+  );
+}
+
+export function Guard({ perm, children }) {
+  const { can } = useApp();
+  const ok = Array.isArray(perm) ? perm.some(can) : can(perm);
+  return ok ? children : <NotAllowed />;
+}
+
+/* Small SVG charts, no chart library. */
+export function BarChart({ data, height = 180, series = [{ key: 'value', color: '#5da399', label: '' }], format = (v) => v }) {
+  const max = Math.max(1, ...data.flatMap((d) => series.map((s) => d[s.key] || 0)));
+  const groupW = 100 / Math.max(1, data.length);
+  const barW = (groupW * 0.7) / series.length;
+  const H = height / 2;
+  return (
+    <div className="ltr">
+      <svg viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" className="w-full" style={{ height }} role="img">
+        {[0.25, 0.5, 0.75, 1].map((g) => <line key={g} x1="0" x2="100" y1={H * (1 - g)} y2={H * (1 - g)} stroke="var(--line)" strokeWidth="0.2" />)}
+        {data.map((d, i) => series.map((s, j) => {
+          const h = ((d[s.key] || 0) / max) * (H - 2);
+          return (
+            <rect key={`${i}-${j}`} x={i * groupW + groupW * 0.15 + j * barW} width={barW * 0.9} y={H - h} height={h} rx="0.6" fill={s.color}>
+              <title>{`${d.label}${s.label ? ` · ${s.label}` : ''}: ${format(d[s.key] || 0)}`}</title>
+            </rect>
+          );
+        }))}
+      </svg>
+      <div className="flex mt-1.5">
+        {data.map((d, i) => <div key={i} className="text-center text-caption muted truncate" style={{ width: `${groupW}%` }}>{d.label}</div>)}
+      </div>
+      {series.length > 1 && (
+        <div className="flex flex-wrap gap-4 mt-2 justify-center">
+          {series.map((s) => <span key={s.key} className="inline-flex items-center gap-1.5 text-caption muted"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: s.color }} />{s.label}</span>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function LineChart({ points, height = 150, max = 10, color = '#0b3954' }) {
+  if (points.length < 2) return <Empty title="—" />;
+  const W = 300; const H = 100;
+  const step = W / (points.length - 1);
+  const xy = points.map((p, i) => [i * step, H - (p.value / max) * (H - 10) - 5]);
+  const d = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  return (
+    <div className="ltr">
+      <svg viewBox={`-6 0 ${W + 12} ${H}`} className="w-full" style={{ height }} role="img">
+        {[0, 0.5, 1].map((g) => <line key={g} x1="0" x2={W} y1={5 + (H - 10) * g} y2={5 + (H - 10) * g} stroke="var(--line)" strokeWidth="0.6" />)}
+        <path d={d} fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" />
+        {xy.map(([x, y], i) => (
+          <circle key={i} cx={x} cy={y} r="3.4" fill="var(--surface)" stroke={color} strokeWidth="2"><title>{`${points[i].label}: ${points[i].value}/${max}`}</title></circle>
+        ))}
+      </svg>
+      <div className="flex justify-between text-caption muted mt-1"><span>{points[0].label}</span><span>{points[points.length - 1].label}</span></div>
+    </div>
+  );
+}
+
+export function Donut({ parts, size = 140 }) {
+  const total = parts.reduce((s, p) => s + p.value, 0) || 1;
+  let acc = 0;
+  const r = 15.9155;
+  return (
+    <div className="flex items-center gap-5 flex-wrap">
+      <svg viewBox="0 0 42 42" style={{ width: size, height: size }} role="img">
+        <circle cx="21" cy="21" r={r} fill="none" stroke="var(--line)" strokeWidth="6" />
+        {parts.map((p, i) => {
+          const pctV = (p.value / total) * 100;
+          const el = <circle key={i} cx="21" cy="21" r={r} fill="none" stroke={p.color} strokeWidth="6" strokeDasharray={`${pctV} ${100 - pctV}`} strokeDashoffset={25 - acc}><title>{`${p.label}: ${p.value}`}</title></circle>;
+          acc += pctV;
+          return el;
+        })}
+      </svg>
+      <ul className="space-y-1.5">
+        {parts.map((p) => (
+          <li key={p.label} className="flex items-center gap-2 text-body-s muted">
+            <span className="w-2.5 h-2.5 rounded-sm flex-shrink-0" style={{ background: p.color }} />{p.label} <span className="tabular">({p.value})</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export const CHART_COLORS = ['#0b3954', '#5da399', '#93032e', '#9a5b00', '#41726b', '#aed1cc', '#486a7f', '#c98196', '#859caa', '#2f7a55'];
+
+export function StatusChip({ tone, children }) {
+  return <span className={`chip chip-${tone}`}>{children}</span>;
+}
+
+export function ConfirmButton({ children, message, onConfirm, className = 'btn-secondary btn-md', disabled }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className={className} disabled={disabled} onClick={() => setOpen(true)}>{children}</button>
+      {open && (
+        <Modal title={t('confirm')} onClose={() => setOpen(false)}
+          footer={<>
+            <button type="button" className="btn-secondary btn-md" onClick={() => setOpen(false)}>{t('cancel')}</button>
+            <button type="button" className="btn-primary btn-md" onClick={() => { setOpen(false); onConfirm(); }}>{t('confirm')}</button>
+          </>}>
+          <p className="text-body">{message}</p>
+        </Modal>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,159 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { supabase } from './supabase.js';
+import { sync } from './sync.js';
+import { setLang as setI18nLang, t } from './i18n.js';
+
+const Ctx = createContext(null);
+const PREFS = 'physiolize:prefs';
+const MEMBERSHIPS = 'physiolize:memberships';
+
+function readPrefs() {
+  try { return JSON.parse(localStorage.getItem(PREFS)) || {}; } catch { return {}; }
+}
+function writePrefs(p) {
+  try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch { /* private mode */ }
+}
+
+export function AppProvider({ children }) {
+  const [prefs, setPrefsState] = useState(() => ({ lang: 'ar', theme: 'light', clinicId: null, ...readPrefs() }));
+  const [session, setSession] = useState(undefined); // undefined = still checking
+  const [memberships, setMemberships] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(MEMBERSHIPS)) || []; } catch { return []; }
+  });
+  const [membershipsLoaded, setMembershipsLoaded] = useState(false);
+  const [recovery, setRecovery] = useState(false);
+
+  // Keep a consistent set of local preferences.
+  const setPrefs = useCallback((patch) => {
+    setPrefsState((p) => {
+      const next = { ...p, ...patch };
+      writePrefs(next);
+      return next;
+    });
+  }, []);
+
+  setI18nLang(prefs.lang);
+  useEffect(() => {
+    document.documentElement.lang = prefs.lang;
+    document.documentElement.dir = prefs.lang === 'ar' ? 'rtl' : 'ltr';
+    document.title = t('app_name');
+  }, [prefs.lang]);
+  useEffect(() => {
+    const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.classList.toggle('dark', dark);
+  }, [prefs.theme]);
+
+  // Session
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session || null));
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
+      setSession(s || null);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const loadMemberships = useCallback(async () => {
+    if (!session) return;
+    const { data, error } = await supabase
+      .from('memberships')
+      .select('id, clinic_id, role_key, is_owner, active, home_route, full_name_en, full_name_ar, clinics(id, name_en, name_ar, is_demo, currency)')
+      .eq('user_id', session.user.id)
+      .eq('active', true);
+    if (!error) {
+      setMemberships(data);
+      try { localStorage.setItem(MEMBERSHIPS, JSON.stringify(data)); } catch { /* ignore */ }
+    }
+    setMembershipsLoaded(true);
+  }, [session]);
+
+  useEffect(() => {
+    if (session) loadMemberships();
+    else if (session === null) setMembershipsLoaded(true);
+  }, [session, loadMemberships]);
+
+  // Choose a clinic: the last one used, else the first membership.
+  const clinicId = useMemo(() => {
+    if (!memberships.length) return null;
+    if (prefs.clinicId && memberships.some((m) => m.clinic_id === prefs.clinicId)) return prefs.clinicId;
+    return memberships[0].clinic_id;
+  }, [memberships, prefs.clinicId]);
+
+  useEffect(() => {
+    if (session && clinicId) sync.open(clinicId);
+  }, [session, clinicId]);
+
+  const version = useSyncExternalStore((fn) => sync.subscribe(fn), sync.getVersion);
+
+  const me = useMemo(() => {
+    if (!session || !clinicId) return null;
+    return sync.rows('memberships').find((m) => m.user_id === session.user.id && m.clinic_id === clinicId)
+      || null;
+  }, [session, clinicId, version]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const clinic = clinicId ? sync.row('clinics', clinicId) : null;
+
+  const can = useCallback((perm) => {
+    if (!me) return false;
+    if (me.is_owner) return true;
+    return (me.permissions || []).includes(perm);
+  }, [me]);
+
+  const signOut = useCallback(async () => {
+    await sync.wipe();
+    try { localStorage.removeItem(MEMBERSHIPS); } catch { /* ignore */ }
+    setMemberships([]);
+    setPrefs({ clinicId: null });
+    await supabase.auth.signOut();
+  }, [setPrefs]);
+
+  const value = useMemo(() => ({
+    session, user: session?.user || null, memberships, membershipsLoaded, loadMemberships,
+    clinicId, clinic, me, can, prefs, setPrefs, signOut, recovery, setRecovery,
+    lang: prefs.lang, dir: prefs.lang === 'ar' ? 'rtl' : 'ltr',
+    setClinic: (id) => setPrefs({ clinicId: id }),
+    version,
+  }), [session, memberships, membershipsLoaded, loadMemberships, clinicId, clinic, me, can, prefs, setPrefs, signOut, recovery, version]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export const useApp = () => useContext(Ctx);
+
+// Live rows of a table (soft-deleted rows hidden).
+export function useTable(table) {
+  useSyncExternalStore((fn) => sync.subscribe(fn), () => sync.tableVersion[table] || 0);
+  return sync.rows(table);
+}
+
+export function useRow(table, id) {
+  useSyncExternalStore((fn) => sync.subscribe(fn), () => sync.tableVersion[table] || 0);
+  return sync.row(table, id);
+}
+
+export function useSyncState() {
+  useSyncExternalStore((fn) => sync.subscribe(fn), sync.getVersion);
+  return {
+    status: sync.status, online: sync.online, pending: sync.pendingCount, failed: sync.failed,
+    lastSync: sync.lastSync, ready: sync.ready, static: sync.static,
+  };
+}
+
+// Lookups used across many screens.
+export function useLookups() {
+  const staff = useTable('memberships');
+  const services = useTable('services');
+  const insurers = useTable('insurers');
+  const modalities = useTable('modalities');
+  const packages = useTable('packages');
+  const patients = useTable('patients');
+  return useMemo(() => {
+    const byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]));
+    return {
+      staff, services, insurers, modalities, packages, patients,
+      staffById: byId(staff), serviceById: byId(services), insurerById: byId(insurers),
+      modalityById: byId(modalities), packageById: byId(packages), patientById: byId(patients),
+      therapists: staff.filter((s) => s.active && (s.permissions || []).includes('clinical.edit')),
+    };
+  }, [staff, services, insurers, modalities, packages, patients]);
+}

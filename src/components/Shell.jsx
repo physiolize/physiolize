@@ -1,0 +1,256 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import {
+  LayoutDashboard, Sun as SunIcon, Users, CalendarDays, BarChart3, Receipt, Package, UserCog, Wallet,
+  Settings, History, PanelLeftClose, PanelLeftOpen, Search, Cloud, CloudOff, RefreshCw, AlertTriangle,
+  Moon, Languages, LogOut, ClipboardCheck, Menu, X, Building2, User, Banknote,
+} from 'lucide-react';
+import { useApp, useSyncState, useTable } from '../lib/app.jsx';
+import { sync } from '../lib/sync.js';
+import { t, L } from '../lib/i18n.js';
+import { fmtDateTime, patientName, patientOtherName, personName } from '../lib/format.js';
+import { asset, Modal, Avatar } from './ui.jsx';
+
+export function useNav() {
+  const { can, me } = useApp();
+  return useMemo(() => [
+    { to: '/dashboard', label: t('nav_dashboard'), icon: LayoutDashboard, show: can('reports.view') || can('reports.financial') || me?.is_owner },
+    { to: '/today', label: t('nav_today'), icon: SunIcon, show: can('clinical.edit') },
+    { to: '/patients', label: t('nav_patients'), icon: Users, show: can('patients.view') },
+    { to: '/schedule', label: t('nav_schedule'), icon: CalendarDays, show: can('schedule.view') },
+    { to: '/cosign', label: t('nav_cosign'), icon: ClipboardCheck, show: can('sessions.cosign') },
+    { to: '/billing', label: t('nav_billing'), icon: Receipt, show: can('billing.view') },
+    { to: '/reports', label: t('nav_reports'), icon: BarChart3, show: can('reports.view') || can('reports.financial') },
+    { to: '/inventory', label: t('nav_inventory'), icon: Package, show: can('inventory.view') },
+    { to: '/expenses', label: t('nav_expenses'), icon: Wallet, show: can('expenses.view') },
+    { to: '/staff', label: t('nav_staff'), icon: UserCog, show: can('staff.view') || can('staff.manage') },
+    { to: '/payroll', label: t('nav_payroll'), icon: Banknote, show: can('payroll.view') },
+    { to: '/settings', label: t('nav_settings'), icon: Settings, show: can('settings.manage') },
+    { to: '/activity', label: t('nav_activity'), icon: History, show: can('audit.view') },
+  ].filter((i) => i.show), [can, me]);
+}
+
+function SyncBadge() {
+  const s = useSyncState();
+  const [open, setOpen] = useState(false);
+  const failed = s.failed.length;
+  let icon = Cloud; let text = t('sync_online'); let cls = 'text-ok-600';
+  if (failed) { icon = AlertTriangle; text = t('sync_failed', { n: failed }); cls = 'text-bad-600'; }
+  else if (!s.online || s.status === 'offline') { icon = CloudOff; text = s.pending ? t('sync_pending', { n: s.pending }) : t('sync_offline'); cls = 'text-warn-600'; }
+  else if (s.status === 'syncing') { icon = RefreshCw; text = t('sync_syncing'); cls = 'muted'; }
+  else if (s.pending) { icon = RefreshCw; text = t('sync_pending', { n: s.pending }); cls = 'text-warn-600'; }
+  const Icon = icon;
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className={`inline-flex items-center gap-1.5 h-9 px-2.5 rounded-field hover:bg-ink-100 dark:hover:bg-night-elevated text-label-s ${cls}`}
+        title={s.lastSync ? t('sync_last', { time: fmtDateTime(s.lastSync) }) : ''}>
+        <Icon size={16} className={s.status === 'syncing' ? 'animate-spin' : ''} aria-hidden="true" />
+        <span className="hidden md:inline">{text}</span>
+      </button>
+      {open && (
+        <Modal title={failed ? t('sync_failed_title') : text} onClose={() => setOpen(false)} wide={!!failed}
+          footer={<button type="button" className="btn-primary btn-md" onClick={() => sync.syncNow()}><RefreshCw size={16} />{t('sync_now')}</button>}>
+          {s.lastSync && <p className="text-body-s muted mb-3">{t('sync_last', { time: fmtDateTime(s.lastSync) })}</p>}
+          {!s.online && <p className="text-body mb-3">{t('sync_offline')}</p>}
+          {failed > 0 && (
+            <>
+              <p className="text-body mb-3">{t('sync_failed_body')}</p>
+              <ul className="space-y-2">
+                {s.failed.map((op) => (
+                  <li key={op.seq} className="panel p-3">
+                    <div className="text-label-s title">{op.table || op.fn} · {op.op}</div>
+                    <div className="text-caption text-bad-600 mt-0.5 break-words">{op.error === 'not_allowed' ? t('not_allowed') : op.error}</div>
+                    <div className="flex gap-2 mt-2">
+                      <button type="button" className="btn-secondary btn-sm" onClick={() => sync.retry(op.seq)}>{t('sync_retry')}</button>
+                      <button type="button" className="btn-danger btn-sm" onClick={() => sync.discard(op.seq)}>{t('sync_discard')}</button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function PatientSearch({ onClose }) {
+  const patients = useTable('patients');
+  const nav = useNavigate();
+  const [q, setQ] = useState('');
+  const hits = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    if (!s) return patients.slice(0, 8);
+    return patients.filter((p) => [p.first_name_en, p.last_name_en, p.first_name_ar, p.last_name_ar, p.file_number, p.phone, p.national_id]
+      .some((v) => v && String(v).toLowerCase().includes(s))).slice(0, 12);
+  }, [q, patients]);
+  return (
+    <Modal title={t('find_patient')} onClose={onClose}>
+      <input autoFocus className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('find_patient')} aria-label={t('search')} />
+      <ul className="mt-3 divide-y line">
+        {hits.map((p) => (
+          <li key={p.id}>
+            <button type="button" className="w-full text-start py-2.5 px-1 hover:bg-brand-50 dark:hover:bg-night-elevated rounded-field flex items-center gap-3"
+              onClick={() => { nav(`/patients/${p.id}`); onClose(); }}>
+              <Avatar name={patientName(p)} size={32} />
+              <span className="min-w-0">
+                <span className="block text-label title truncate">{patientName(p)}</span>
+                <span className="block text-caption muted truncate"><span className="ltr">{p.file_number}</span> · {patientOtherName(p)}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+        {!hits.length && <li className="py-6 text-center muted">{t('no_results')}</li>}
+      </ul>
+    </Modal>
+  );
+}
+
+function UserMenu() {
+  const { me, user, prefs, setPrefs, signOut, memberships, setClinic, clinicId } = useApp();
+  const [open, setOpen] = useState(false);
+  const nav = useNavigate();
+  const name = personName(me) || user?.email;
+  return (
+    <div className="relative">
+      <button type="button" className="flex items-center gap-2 h-10 ps-1 pe-2 rounded-field hover:bg-ink-100 dark:hover:bg-night-elevated" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <Avatar name={name} size={32} />
+        <span className="hidden sm:block text-label title max-w-[160px] truncate">{name}</span>
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute end-0 mt-2 w-64 z-50 panel shadow-lifted p-1.5 rise">
+            <div className="px-3 py-2 text-caption muted truncate ltr text-start">{user?.email}</div>
+            <button type="button" className="navlink w-full" onClick={() => { setOpen(false); nav('/profile'); }}><User size={16} />{t('my_profile')}</button>
+            <button type="button" className="navlink w-full" onClick={() => setPrefs({ lang: prefs.lang === 'ar' ? 'en' : 'ar' })}><Languages size={16} />{t('switch_language')}</button>
+            <button type="button" className="navlink w-full" onClick={() => setPrefs({ theme: prefs.theme === 'dark' ? 'light' : 'dark' })}>
+              {prefs.theme === 'dark' ? <SunIcon size={16} /> : <Moon size={16} />}{prefs.theme === 'dark' ? t('theme_light') : t('theme_dark')}
+            </button>
+            {memberships.length > 1 && (
+              <div className="border-t line mt-1.5 pt-1.5">
+                <div className="px-3 py-1 text-caption muted">{t('switch_clinic')}</div>
+                {memberships.map((m) => (
+                  <button key={m.id} type="button" className={`navlink w-full ${m.clinic_id === clinicId ? 'navlink-on' : ''}`}
+                    onClick={() => { setOpen(false); setClinic(m.clinic_id); nav('/'); }}>
+                    <Building2 size={16} /><span className="truncate">{L(m.clinics)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="border-t line mt-1.5 pt-1.5">
+              <button type="button" className="navlink w-full" onClick={signOut}><LogOut size={16} />{t('sign_out')}</button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function Shell() {
+  const { clinic, prefs, setPrefs } = useApp();
+  const items = useNav();
+  const loc = useLocation();
+  const [search, setSearch] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const collapsed = !!prefs.sidebarCollapsed;
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === '/' && !/input|textarea|select/i.test(e.target.tagName)) { e.preventDefault(); setSearch(true); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+  useEffect(() => { setMobileOpen(false); }, [loc.pathname]);
+
+  const isActive = (to) => loc.pathname === to || loc.pathname.startsWith(`${to}/`);
+  const logo = (h) => (
+    <>
+      <img src={asset('brand/physiolize-horizontal-crimson-navy.svg')} alt={t('app_name')} className="dark:hidden" style={{ height: h }} />
+      <img src={asset('brand/physiolize-horizontal-ivory.svg')} alt={t('app_name')} className="hidden dark:block" style={{ height: h }} />
+    </>
+  );
+
+  const nav = (
+    <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto" aria-label={t('app_name')}>
+      {items.map(({ to, label: lb, icon: Icon }) => (
+        <NavLink key={to} to={to} title={collapsed ? lb : undefined}
+          className={`navlink ${isActive(to) ? 'navlink-on' : ''} ${collapsed ? 'lg:justify-center lg:px-2' : ''}`}>
+          <Icon size={18} className="flex-shrink-0" aria-hidden="true" />
+          <span className={`truncate ${collapsed ? 'lg:hidden' : ''}`}>{lb}</span>
+        </NavLink>
+      ))}
+    </nav>
+  );
+
+  return (
+    <div className="min-h-screen flex">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 btn-primary btn-sm">{t('skip_to_content')}</a>
+      {/* Desktop sidebar */}
+      <aside className={`hidden lg:flex flex-col bg-white dark:bg-night-surface border-e line flex-shrink-0 sticky top-0 h-screen transition-[width] duration-200 no-print ${collapsed ? 'w-16' : 'w-64'}`}>
+        <div className="h-16 flex items-center justify-between px-3 border-b line">
+          {!collapsed && <Link to="/" className="flex items-center overflow-hidden" aria-label={t('app_name')}>{logo(30)}</Link>}
+          <button type="button" onClick={() => setPrefs({ sidebarCollapsed: !collapsed })} className="btn-ghost btn-icon ms-auto"
+            aria-label={collapsed ? t('menu_expand') : t('menu_collapse')}>
+            {collapsed ? <PanelLeftOpen size={18} className="rtl:-scale-x-100" /> : <PanelLeftClose size={18} className="rtl:-scale-x-100" />}
+          </button>
+        </div>
+        {nav}
+        {!collapsed && clinic && (
+          <div className="p-3 border-t line">
+            <div className="rounded-field bg-brand-50 dark:bg-night-elevated px-3 py-2.5">
+              <div className="text-label-s text-brand-600 dark:text-brand-300 truncate">{L(clinic)}</div>
+              {clinic.is_demo && <div className="text-caption text-accent-600 dark:text-accent-300">{t('demo_badge')}</div>}
+            </div>
+          </div>
+        )}
+      </aside>
+
+      {/* Mobile drawer */}
+      {mobileOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex no-print">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
+          <aside className="relative w-72 max-w-[85vw] h-full bg-white dark:bg-night-surface flex flex-col rise">
+            <div className="h-16 flex items-center justify-between px-3 border-b line">
+              {logo(28)}
+              <button type="button" className="btn-ghost btn-icon" onClick={() => setMobileOpen(false)} aria-label={t('close')}><X size={18} /></button>
+            </div>
+            {nav}
+          </aside>
+        </div>
+      )}
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="h-16 bg-white/95 dark:bg-night-surface/95 backdrop-blur border-b line flex items-center justify-between gap-2 px-3 lg:px-6 sticky top-0 z-30 no-print">
+          <div className="flex items-center gap-2 min-w-0">
+            <button type="button" className="lg:hidden btn-ghost btn-icon" onClick={() => setMobileOpen(true)} aria-label={t('more')}><Menu size={20} /></button>
+            <Link to="/" className="lg:hidden flex items-center" aria-label={t('app_name')}>{logo(26)}</Link>
+            <button type="button" onClick={() => setSearch(true)} className="hidden sm:flex items-center gap-2 h-10 ps-3 pe-2 rounded-field border line subtle hover:border-ink-300 w-64 lg:w-80">
+              <Search size={16} aria-hidden="true" />
+              <span className="text-body-s flex-1 text-start">{t('find_patient')}</span>
+              <kbd className="text-caption border line rounded px-1.5">/</kbd>
+            </button>
+          </div>
+          <div className="flex items-center gap-1">
+            <button type="button" onClick={() => setSearch(true)} className="sm:hidden btn-ghost btn-icon" aria-label={t('find_patient')}><Search size={18} /></button>
+            <SyncBadge />
+            <button type="button" className="btn-ghost btn-sm hidden sm:inline-flex" onClick={() => setPrefs({ lang: prefs.lang === 'ar' ? 'en' : 'ar' })} aria-label={t('language')}>
+              <Languages size={16} />{t('switch_language')}
+            </button>
+            <UserMenu />
+          </div>
+        </header>
+        {clinic?.is_demo && (
+          <div className="bg-accent-50 text-accent-600 dark:bg-[#3b0112] dark:text-accent-300 text-body-s px-4 py-2 text-center no-print">{t('demo_note')}</div>
+        )}
+        <main id="main" className="flex-1 p-4 lg:p-8 max-w-[1400px] w-full mx-auto">
+          <Outlet />
+        </main>
+      </div>
+      {search && <PatientSearch onClose={() => setSearch(false)} />}
+    </div>
+  );
+}

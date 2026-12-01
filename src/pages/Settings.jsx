@@ -1,0 +1,154 @@
+import { useState } from 'react';
+import { Plus, RefreshCw, Smartphone } from 'lucide-react';
+import { useApp, useTable } from '../lib/app.jsx';
+import { sync } from '../lib/sync.js';
+import { t, getLang } from '../lib/i18n.js';
+import { money, fmtDate } from '../lib/format.js';
+import { COUNTRIES, CURRENCIES } from '../lib/labels.js';
+import { PageHead, Panel, Input, Select, Checkbox, Tabs, Modal, Empty, useToast } from '../components/ui.jsx';
+
+// A small editor for the simple lists a clinic keeps: services, packages, insurers...
+function CatalogEditor({ table, columns, title }) {
+  const rows = useTable(table);
+  const toast = useToast();
+  const [edit, setEdit] = useState(null);
+  const blank = Object.fromEntries(columns.map((c) => [c.key, c.default ?? '']));
+  const save = () => {
+    const row = {};
+    for (const c of columns) {
+      const v = edit[c.key];
+      row[c.key] = c.type === 'number' ? (v === '' || v == null ? null : Number(v)) : c.type === 'bool' ? !!v : (typeof v === 'string' ? v.trim() || null : v);
+    }
+    if (row.name_en === null && row.name_ar) row.name_en = row.name_ar;
+    if ('name_en' in row && !row.name_en) return;
+    if (edit.id) sync.update(table, edit.id, row); else sync.insert(table, row);
+    toast(t('saved'));
+    setEdit(null);
+  };
+  return (
+    <Panel title={title} pad={false} actions={<button type="button" className="btn-primary btn-sm" onClick={() => setEdit(blank)}><Plus size={16} />{t('add')}</button>}>
+      <div className="overflow-x-auto mt-2">
+        {rows.length ? (
+          <table className="table">
+            <thead><tr>{columns.filter((c) => !c.hidden).map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
+            <tbody>{rows.map((r) => (
+              <tr key={r.id} className="row-link" onClick={() => setEdit({ ...r })}>
+                {columns.filter((c) => !c.hidden).map((c) => <td key={c.key} className={c.type === 'number' ? 'tabular' : ''}>{c.render ? c.render(r) : c.type === 'bool' ? (r[c.key] ? t('yes') : t('no')) : (r[c.key] ?? '—')}</td>)}
+              </tr>))}
+            </tbody>
+          </table>
+        ) : <Empty />}
+      </div>
+      {edit && (
+        <Modal title={edit.id ? t('edit') : t('add')} onClose={() => setEdit(null)}
+          footer={<><button type="button" className="btn-secondary btn-md" onClick={() => setEdit(null)}>{t('cancel')}</button><button type="button" className="btn-primary btn-md" onClick={save}>{t('save')}</button></>}>
+          <div className="grid grid-cols-2 gap-3">
+            {columns.map((c) => c.type === 'bool'
+              ? <div key={c.key} className="col-span-2"><Checkbox label={c.label} checked={!!edit[c.key]} onChange={(v) => setEdit({ ...edit, [c.key]: v })} /></div>
+              : c.options
+                ? <Select key={c.key} label={c.label} value={edit[c.key] || ''} onChange={(e) => setEdit({ ...edit, [c.key]: e.target.value })} options={c.options} />
+                : <Input key={c.key} label={c.label} type={c.type || 'text'} value={edit[c.key] ?? ''} dir={c.dir} onChange={(e) => setEdit({ ...edit, [c.key]: e.target.value })} />)}
+          </div>
+        </Modal>
+      )}
+    </Panel>
+  );
+}
+
+function ClinicProfile() {
+  const { clinic } = useApp();
+  const toast = useToast();
+  const [f, setF] = useState(() => ({ ...clinic }));
+  const ar = getLang() === 'ar';
+  const save = () => {
+    const keys = ['name_en', 'name_ar', 'country', 'currency', 'phone', 'email', 'address', 'tax_registration_number', 'vat_enabled', 'vat_rate', 'e_invoicing_enabled', 'default_session_minutes', 'cosign_enabled', 'timezone', 'default_locale'];
+    const patch = {};
+    for (const k of keys) if (JSON.stringify(f[k] ?? null) !== JSON.stringify(clinic[k] ?? null)) patch[k] = typeof f[k] === 'string' ? f[k].trim() || null : f[k];
+    if ('vat_rate' in patch) patch.vat_rate = Number(patch.vat_rate || 0);
+    if ('default_session_minutes' in patch) patch.default_session_minutes = Number(patch.default_session_minutes || 45);
+    if (Object.keys(patch).length) sync.update('clinics', clinic.id, patch);
+    toast(t('saved'));
+  };
+  return (
+    <div className="space-y-4">
+      <Panel title={t('clinic_profile')}>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <Input label={t('clinic_name_ar')} value={f.name_ar || ''} onChange={(e) => setF({ ...f, name_ar: e.target.value })} dir="rtl" />
+          <Input label={t('clinic_name_en')} value={f.name_en || ''} onChange={(e) => setF({ ...f, name_en: e.target.value })} dir="ltr" />
+          <Select label={t('country')} value={f.country} onChange={(e) => setF({ ...f, country: e.target.value })} options={COUNTRIES.map((c) => ({ value: c[0], label: ar ? c[2] : c[1] }))} />
+          <Select label={t('currency')} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
+          <Input label={t('phone')} value={f.phone || ''} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" />
+          <Input label={t('email')} value={f.email || ''} onChange={(e) => setF({ ...f, email: e.target.value })} dir="ltr" />
+          <Input label={t('address')} value={f.address || ''} onChange={(e) => setF({ ...f, address: e.target.value })} className="sm:col-span-2" />
+          <Select label={t('language')} value={f.default_locale} onChange={(e) => setF({ ...f, default_locale: e.target.value })} options={[{ value: 'ar', label: 'العربية' }, { value: 'en', label: 'English' }]} />
+          <Input label={t('timezone')} value={f.timezone || ''} onChange={(e) => setF({ ...f, timezone: e.target.value })} dir="ltr" />
+        </div>
+      </Panel>
+      <Panel title={t('tax_settings')}>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <Input label={t('tax_registration')} value={f.tax_registration_number || ''} onChange={(e) => setF({ ...f, tax_registration_number: e.target.value })} dir="ltr" />
+          <Input label={t('vat_rate')} type="number" min="0" max="100" value={f.vat_rate} onChange={(e) => setF({ ...f, vat_rate: e.target.value })} disabled={!f.vat_enabled} />
+          <Checkbox label={t('vat_enabled')} checked={f.vat_enabled} onChange={(v) => setF({ ...f, vat_enabled: v })} />
+          <Checkbox label={t('e_invoicing')} hint={t('e_invoicing_hint')} checked={f.e_invoicing_enabled} onChange={(v) => setF({ ...f, e_invoicing_enabled: v })} />
+        </div>
+      </Panel>
+      <Panel title={t('clinical_settings')}>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <Input label={t('default_session_minutes')} type="number" min="5" max="480" value={f.default_session_minutes} onChange={(e) => setF({ ...f, default_session_minutes: e.target.value })} />
+          <Checkbox label={t('cosign_enabled')} checked={f.cosign_enabled} onChange={(v) => setF({ ...f, cosign_enabled: v })} />
+        </div>
+      </Panel>
+      <div className="flex justify-end"><button type="button" className="btn-primary btn-md" onClick={save}>{t('save')}</button></div>
+    </div>
+  );
+}
+
+function DeviceData() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Panel title={t('data_on_device')}>
+      <p className="text-body mb-4"><Smartphone size={18} className="inline me-1" />{t('data_on_device_body')}</p>
+      <button type="button" className="btn-secondary btn-md" disabled={busy} onClick={async () => { setBusy(true); await sync.refreshAll(); setBusy(false); }}>
+        <RefreshCw size={16} className={busy ? 'animate-spin' : ''} />{t('refresh_all')}
+      </button>
+    </Panel>
+  );
+}
+
+export default function Settings() {
+  const { clinic } = useApp();
+  const [tab, setTab] = useState('clinic');
+  const cur = clinic?.currency || 'EGP';
+  const nameCols = [{ key: 'name_ar', label: t('name_ar'), dir: 'rtl' }, { key: 'name_en', label: t('name_en'), dir: 'ltr' }];
+  return (
+    <div className="rise">
+      <PageHead title={t('settings')} />
+      <Tabs value={tab} onChange={setTab} tabs={[
+        { value: 'clinic', label: t('clinic_profile') }, { value: 'services', label: t('services') }, { value: 'packages', label: t('packages') },
+        { value: 'modalities', label: t('modalities') }, { value: 'insurers', label: t('insurers') }, { value: 'coupons', label: t('coupons') },
+        { value: 'branches', label: t('branches') }, { value: 'expense_categories', label: t('expense_categories') }, { value: 'device', label: t('data_on_device') },
+      ]} />
+      {tab === 'clinic' && <ClinicProfile key={clinic?.updated_at} />}
+      {tab === 'services' && <CatalogEditor table="services" title={t('services')} columns={[...nameCols,
+        { key: 'price', label: t('price'), type: 'number', render: (r) => money(r.price, cur) }, { key: 'default_minutes', label: t('default_minutes'), type: 'number' },
+        { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
+      {tab === 'packages' && <CatalogEditor table="packages" title={t('packages')} columns={[...nameCols,
+        { key: 'sessions_count', label: t('sessions_count'), type: 'number' }, { key: 'price', label: t('price'), type: 'number', render: (r) => money(r.price, cur) },
+        { key: 'valid_days', label: t('valid_days'), type: 'number' }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
+      {tab === 'modalities' && <CatalogEditor table="modalities" title={t('modalities')} columns={[...nameCols, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
+      {tab === 'insurers' && <CatalogEditor table="insurers" title={t('insurers')} columns={[...nameCols,
+        { key: 'coverage_percent', label: t('coverage_percent'), type: 'number' }, { key: 'contact_email', label: t('email'), dir: 'ltr' },
+        { key: 'contact_phone', label: t('phone'), dir: 'ltr', hidden: true }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
+      {tab === 'coupons' && <CatalogEditor table="coupons" title={t('coupons')} columns={[
+        { key: 'code', label: t('coupon'), dir: 'ltr' }, { key: 'kind', label: t('discount'), options: [{ value: 'percent', label: t('discount_percent') }, { value: 'amount', label: t('discount_amount') }], default: 'percent', render: (r) => t(r.kind === 'percent' ? 'discount_percent' : 'discount_amount') },
+        { key: 'value', label: t('amount'), type: 'number' }, { key: 'valid_to', label: t('valid_to'), type: 'date', render: (r) => fmtDate(r.valid_to) },
+        { key: 'max_uses', label: t('max_uses'), type: 'number' }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
+      {tab === 'branches' && <CatalogEditor table="branches" title={t('branches')} columns={[...nameCols,
+        { key: 'city', label: t('city') }, { key: 'address', label: t('address'), hidden: true }, { key: 'phone', label: t('phone'), dir: 'ltr' }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
+      {tab === 'expense_categories' && <CatalogEditor table="expense_categories" title={t('expense_categories')} columns={nameCols} />}
+      {tab === 'device' && <DeviceData />}
+    </div>
+  );
+}
+
+

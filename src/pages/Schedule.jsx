@@ -1,0 +1,339 @@
+import { useMemo, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { CalendarPlus, MessageCircle, Check, LogIn, UserX, X, PenLine, Send } from 'lucide-react';
+import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
+import { sync } from '../lib/sync.js';
+import { t, L, getLang } from '../lib/i18n.js';
+import { patientName, personName, fmtDate, fmtTime, today, addDays, localDateOf, toTimestamp, hhmmOf, waLink, relDay } from '../lib/format.js';
+import { APPT_STATUS, VISIT_KINDS, label, tone } from '../lib/labels.js';
+import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, useToast, BackIcon, ForwardIcon } from '../components/ui.jsx';
+
+const DAY_START = 8; // 08:00
+const DAY_END = 22;  // 22:00
+const PX_PER_MIN = 1.1;
+
+export function reminderText(a, patient, clinic) {
+  return t('reminder_message', {
+    name: (getLang() === 'ar' ? patient?.first_name_ar : patient?.first_name_en) || patient?.first_name_en || '',
+    clinic: L(clinic), date: fmtDate(a.starts_at, 'long'), time: fmtTime(a.starts_at),
+  });
+}
+
+function ApptActions({ a, onClose }) {
+  const { can, clinic } = useApp();
+  const { patientById, staffById, serviceById } = useLookups();
+  const nav = useNavigate();
+  const toast = useToast();
+  const p = patientById[a.patient_id];
+  const setStatus = (status) => { sync.update('appointments', a.id, { status }); toast(label(APPT_STATUS, status)); onClose(); };
+  return (
+    <Modal title={patientName(p)} onClose={onClose}>
+      <div className="text-body-s muted mb-3">
+        {relDay(localDateOf(a.starts_at))} · <span className="ltr">{fmtTime(a.starts_at)}–{fmtTime(a.ends_at)}</span><br />
+        {L(serviceById[a.service_id]) || t(`kind_${a.kind}`)} · {personName(staffById[a.therapist_id])}
+      </div>
+      <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>
+      {a.notes && <p className="text-body-s mt-3 whitespace-pre-line">{a.notes}</p>}
+      <div className="grid grid-cols-2 gap-2 mt-4">
+        {can('schedule.edit') && a.status === 'requested' && <button type="button" className="btn-primary btn-md col-span-2" onClick={() => setStatus('scheduled')}><Check size={16} />{t('confirm_request')}</button>}
+        {can('schedule.edit') && a.status === 'scheduled' && <button type="button" className="btn-primary btn-md" onClick={() => setStatus('checked_in')}><LogIn size={16} />{t('check_in')}</button>}
+        {can('schedule.edit') && ['scheduled', 'checked_in'].includes(a.status) && <button type="button" className="btn-secondary btn-md" onClick={() => setStatus('completed')}><Check size={16} />{t('mark_done')}</button>}
+        {can('schedule.edit') && a.status === 'scheduled' && <button type="button" className="btn-secondary btn-md" onClick={() => setStatus('no_show')}><UserX size={16} />{t('mark_no_show')}</button>}
+        {can('clinical.edit') && ['checked_in', 'completed'].includes(a.status) && <button type="button" className="btn-primary btn-md" onClick={() => nav(`/patients/${a.patient_id}/session/new?appt=${a.id}`)}><PenLine size={16} />{t('write_note')}</button>}
+        {p?.phone && ['scheduled', 'requested'].includes(a.status) && (
+          <a className="btn-secondary btn-md" href={waLink(p.phone, reminderText(a, p, clinic))} target="_blank" rel="noopener noreferrer"
+            onClick={() => can('schedule.edit') && sync.update('appointments', a.id, { reminder_sent_at: new Date().toISOString() })}>
+            <MessageCircle size={16} />{a.reminder_sent_at ? t('reminder_sent') : t('send_reminder')}
+          </a>
+        )}
+        {can('schedule.edit') && <Link className="btn-ghost btn-md" to={`/schedule/${a.id}`}>{t('edit')}</Link>}
+        {can('schedule.edit') && ['scheduled', 'requested'].includes(a.status) && <button type="button" className="btn-danger btn-md" onClick={() => setStatus('cancelled')}><X size={16} />{t('cancel_visit')}</button>}
+      </div>
+    </Modal>
+  );
+}
+
+function RemindersModal({ list, onClose }) {
+  const { clinic, can } = useApp();
+  const { patientById } = useLookups();
+  return (
+    <Modal title={t('reminders_tomorrow')} onClose={onClose} wide>
+      {list.length ? (
+        <ul className="divide-y line">
+          {list.map((a) => {
+            const p = patientById[a.patient_id];
+            return (
+              <li key={a.id} className="flex items-center justify-between gap-3 py-2.5">
+                <span className="min-w-0"><span className="block text-label title truncate">{patientName(p)}</span>
+                  <span className="text-caption muted ltr">{fmtTime(a.starts_at)} · {p?.phone}</span></span>
+                {p?.phone ? (
+                  <a className={a.reminder_sent_at ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} href={waLink(p.phone, reminderText(a, p, clinic))} target="_blank" rel="noopener noreferrer"
+                    onClick={() => can('schedule.edit') && sync.update('appointments', a.id, { reminder_sent_at: new Date().toISOString() })}>
+                    <MessageCircle size={16} />{a.reminder_sent_at ? t('reminder_sent') : t('whatsapp')}
+                  </a>
+                ) : <span className="text-caption muted">—</span>}
+              </li>
+            );
+          })}
+        </ul>
+      ) : <Empty />}
+    </Modal>
+  );
+}
+
+export function Schedule() {
+  const { can } = useApp();
+  const appts = useTable('appointments');
+  const { staffById, therapists, patientById, serviceById } = useLookups();
+  const [params, setParams] = useSearchParams();
+  const day = params.get('date') || today();
+  const therapistFilter = params.get('therapist') || '';
+  const [open, setOpen] = useState(null);
+  const [reminders, setReminders] = useState(false);
+  const setParam = (k, v) => { const n = new URLSearchParams(params); if (v) n.set(k, v); else n.delete(k); setParams(n, { replace: true }); };
+
+  const dayAppts = useMemo(() => appts.filter((a) => localDateOf(a.starts_at) === day && (!therapistFilter || a.therapist_id === therapistFilter))
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at)), [appts, day, therapistFilter]);
+  const columns = useMemo(() => {
+    const ids = new Set(dayAppts.map((a) => a.therapist_id || 'none'));
+    const list = (therapistFilter ? therapists.filter((s) => s.id === therapistFilter) : therapists.filter((s) => s.active)).map((s) => s.id);
+    for (const id of ids) if (!list.includes(id)) list.push(id);
+    return list;
+  }, [dayAppts, therapists, therapistFilter]);
+  const week = useMemo(() => {
+    const d0 = new Date(`${day}T12:00:00`);
+    const start = addDays(day, -((d0.getDay() + 1) % 7)); // weeks start on Saturday
+    return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  }, [day]);
+  const counts = useMemo(() => {
+    const c = {};
+    for (const a of appts) if (a.status !== 'cancelled') { const d = localDateOf(a.starts_at); c[d] = (c[d] || 0) + 1; }
+    return c;
+  }, [appts]);
+  const requests = useMemo(() => appts.filter((a) => a.status === 'requested'), [appts]);
+  const tomorrowList = useMemo(() => appts.filter((a) => localDateOf(a.starts_at) === addDays(today(), 1) && a.status === 'scheduled')
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at)), [appts]);
+
+  const height = (DAY_END - DAY_START) * 60 * PX_PER_MIN;
+  const top = (ts) => {
+    const d = new Date(ts);
+    return Math.max(0, ((d.getHours() - DAY_START) * 60 + d.getMinutes()) * PX_PER_MIN);
+  };
+
+  return (
+    <div className="rise">
+      <PageHead title={t('schedule')} subtitle={relDay(day)}
+        actions={<>
+          <button type="button" className="btn-secondary btn-md" onClick={() => setReminders(true)}><Send size={16} />{t('reminders_tomorrow')} <span className="tabular">({tomorrowList.length})</span></button>
+          {can('schedule.edit') && <Link to={`/schedule/new?date=${day}`} className="btn-accent btn-md"><CalendarPlus size={18} />{t('book_visit')}</Link>}
+        </>} />
+
+      <div className="panel p-3 mb-4">
+        <div className="flex items-center gap-2 mb-3">
+          <button type="button" className="btn-ghost btn-icon" onClick={() => setParam('date', addDays(day, -7))} aria-label={t('previous')}><BackIcon size={18} /></button>
+          <div className="grid grid-cols-7 gap-1 flex-1">
+            {week.map((d) => (
+              <button key={d} type="button" onClick={() => setParam('date', d)}
+                className={`rounded-field py-2 text-center ${d === day ? 'bg-brand-600 text-white' : d === today() ? 'bg-brand-100 dark:bg-night-elevated' : 'hover:bg-ink-100 dark:hover:bg-night-elevated'}`}>
+                <div className="text-caption">{new Intl.DateTimeFormat(getLang() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'short' }).format(new Date(`${d}T12:00:00`))}</div>
+                <div className="text-label tabular">{Number(d.slice(8))}</div>
+                <div className={`text-caption ${d === day ? 'text-brand-200' : 'muted'}`}>{counts[d] || ''}</div>
+              </button>
+            ))}
+          </div>
+          <button type="button" className="btn-ghost btn-icon" onClick={() => setParam('date', addDays(day, 7))} aria-label={t('next')}><ForwardIcon size={18} /></button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-secondary btn-sm" onClick={() => setParam('date', today())}>{t('today')}</button>
+          <input type="date" className="field w-auto min-h-9 h-9" value={day} onChange={(e) => setParam('date', e.target.value)} aria-label={t('date')} />
+          <select className="field w-auto min-h-9 h-9" value={therapistFilter} onChange={(e) => setParam('therapist', e.target.value)} aria-label={t('therapist')}>
+            <option value="">{t('every_therapist')}</option>
+            {therapists.map((s) => <option key={s.id} value={s.id}>{personName(s)}</option>)}
+          </select>
+        </div>
+      </div>
+
+      {requests.length > 0 && can('schedule.edit') && (
+        <div className="panel panel-pad mb-4 border-accent-200">
+          <h2 className="text-label title mb-2">{t('visit_requests')} ({requests.length})</h2>
+          <div className="flex flex-wrap gap-2">
+            {requests.map((a) => <button key={a.id} type="button" className="chip chip-accent h-8" onClick={() => setOpen(a)}>{patientName(patientById[a.patient_id])} · {fmtDate(a.starts_at, 'short')}</button>)}
+          </div>
+        </div>
+      )}
+
+      {/* Desktop: therapists side by side */}
+      <div className="panel overflow-x-auto hidden md:block">
+        {dayAppts.length === 0 && <Empty title={t('day_off')} />}
+        <div className="flex min-w-full" style={{ minWidth: 80 + columns.length * 200 }}>
+          <div className="w-16 flex-shrink-0 border-e line">
+            <div className="h-12 border-b line" />
+            <div className="relative" style={{ height }}>
+              {Array.from({ length: DAY_END - DAY_START }, (_, i) => (
+                <div key={i} className="absolute inset-x-0 text-caption muted text-center ltr" style={{ top: i * 60 * PX_PER_MIN - 7 }}>{String(DAY_START + i).padStart(2, '0')}:00</div>
+              ))}
+            </div>
+          </div>
+          {columns.map((cid) => {
+            const list = dayAppts.filter((a) => (a.therapist_id || 'none') === cid);
+            return (
+              <div key={cid} className="flex-1 min-w-[200px] border-e line last:border-e-0">
+                <div className="h-12 border-b line px-3 flex items-center text-label title truncate">{cid === 'none' ? t('unassigned') : personName(staffById[cid])}<span className="ms-2 chip chip-grey">{list.length}</span></div>
+                <div className="relative" style={{ height }}>
+                  {Array.from({ length: DAY_END - DAY_START }, (_, i) => <div key={i} className="absolute inset-x-0 border-t line opacity-60" style={{ top: i * 60 * PX_PER_MIN }} />)}
+                  {list.map((a) => {
+                    const h = Math.max(28, ((new Date(a.ends_at) - new Date(a.starts_at)) / 60000) * PX_PER_MIN - 2);
+                    const st = a.status;
+                    const cls = st === 'completed' ? 'bg-ok-50 border-ok-600 dark:bg-[#10392d]' : st === 'checked_in' ? 'bg-warn-50 border-warn-600 dark:bg-[#3a2e12]'
+                      : st === 'no_show' ? 'bg-bad-50 border-bad-600 dark:bg-[#3d1a1c]' : st === 'cancelled' ? 'bg-ink-100 border-ink-300 opacity-60 line-through dark:bg-night-elevated'
+                      : st === 'requested' ? 'bg-accent-50 border-accent-500 dark:bg-[#3b0112]' : 'bg-brand-50 border-brand-600 dark:bg-night-elevated';
+                    return (
+                      <button key={a.id} type="button" onClick={() => setOpen(a)}
+                        className={`absolute inset-x-1 rounded-lg border-s-4 px-2 py-1 text-start overflow-hidden hover:shadow-card ${cls}`}
+                        style={{ top: top(a.starts_at) + 1, height: h }}>
+                        <div className="text-label-s title truncate">{patientName(patientById[a.patient_id])}</div>
+                        <div className="text-caption muted truncate"><span className="ltr">{fmtTime(a.starts_at)}</span> · {L(serviceById[a.service_id]) || t(`kind_${a.kind}`)}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Mobile: one list */}
+      <div className="md:hidden panel">
+        {dayAppts.length ? (
+          <ul>
+            {dayAppts.map((a) => (
+              <li key={a.id} className="border-t line first:border-t-0">
+                <button type="button" className="w-full text-start flex items-center gap-3 px-4 py-3" onClick={() => setOpen(a)}>
+                  <span className="w-14 text-label tabular ltr text-start">{fmtTime(a.starts_at)}</span>
+                  <span className="flex-1 min-w-0"><span className="block text-label title truncate">{patientName(patientById[a.patient_id])}</span>
+                    <span className="block text-caption muted truncate">{personName(staffById[a.therapist_id])}</span></span>
+                  <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : <Empty title={t('day_off')} />}
+      </div>
+
+      {open && <ApptActions a={appts.find((x) => x.id === open.id) || open} onClose={() => setOpen(null)} />}
+      {reminders && <RemindersModal list={tomorrowList} onClose={() => setReminders(false)} />}
+    </div>
+  );
+}
+
+export function BookVisit() {
+  const { apptId } = useParams();
+  const existing = useRow('appointments', apptId);
+  const [params] = useSearchParams();
+  const { clinic, me } = useApp();
+  const appts = useTable('appointments');
+  const { patients, therapists, services, staffById } = useLookups();
+  const nav = useNavigate();
+  const toast = useToast();
+  const initialPatient = existing?.patient_id || params.get('patient') || '';
+  const patientRow = patients.find((p) => p.id === initialPatient);
+  const [f, setF] = useState(() => existing ? {
+    patient_id: existing.patient_id, therapist_id: existing.therapist_id || '', service_id: existing.service_id || '', kind: existing.kind,
+    date: localDateOf(existing.starts_at), time: hhmmOf(existing.starts_at),
+    minutes: Math.round((new Date(existing.ends_at) - new Date(existing.starts_at)) / 60000), notes: existing.notes || '', status: existing.status,
+  } : {
+    patient_id: initialPatient, therapist_id: patientRow?.primary_therapist_id || (me && therapists.some((s) => s.id === me.id) ? me.id : ''),
+    service_id: '', kind: 'treatment', date: params.get('date') || today(), time: '10:00', minutes: clinic?.default_session_minutes || 45, notes: '', status: 'scheduled',
+  });
+  const [q, setQ] = useState('');
+  const [errors, setErrors] = useState({});
+
+  const matches = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    if (!s) return [];
+    return patients.filter((p) => [p.first_name_en, p.last_name_en, p.first_name_ar, p.last_name_ar, p.file_number, p.phone]
+      .some((v) => v && String(v).toLowerCase().includes(s))).slice(0, 8);
+  }, [q, patients]);
+
+  const overlap = useMemo(() => {
+    if (!f.therapist_id || !f.date || !f.time) return null;
+    const s = new Date(toTimestamp(f.date, f.time)); const e = new Date(s.getTime() + f.minutes * 60000);
+    return appts.find((a) => a.id !== apptId && a.therapist_id === f.therapist_id && !['cancelled', 'no_show'].includes(a.status)
+      && new Date(a.starts_at) < e && new Date(a.ends_at) > s);
+  }, [f, appts, apptId]);
+
+  const pickService = (id) => {
+    const sv = services.find((s) => s.id === id);
+    setF({ ...f, service_id: id, minutes: sv?.default_minutes || f.minutes });
+  };
+
+  const save = (e) => {
+    e.preventDefault();
+    const er = {};
+    if (!f.patient_id) er.patient = t('required');
+    if (!f.minutes || f.minutes < 5 || f.minutes > 480) er.minutes = t('required');
+    setErrors(er);
+    if (Object.keys(er).length) return;
+    const starts = toTimestamp(f.date, f.time);
+    const ends = new Date(new Date(starts).getTime() + Number(f.minutes) * 60000).toISOString();
+    const row = { patient_id: f.patient_id, therapist_id: f.therapist_id || null, service_id: f.service_id || null, kind: f.kind,
+      starts_at: starts, ends_at: ends, notes: f.notes.trim() || null };
+    if (existing) {
+      const patch = { ...row };
+      if (existing.starts_at !== starts) patch.reminder_sent_at = null;
+      sync.update('appointments', existing.id, patch);
+    } else sync.insert('appointments', { ...row, status: 'scheduled' });
+    toast(t('visit_booked'));
+    nav(`/schedule?date=${f.date}`);
+  };
+
+  const selected = patients.find((p) => p.id === f.patient_id);
+  return (
+    <div className="rise max-w-2xl">
+      <PageHead title={existing ? t('edit') : t('book_visit')} back="/schedule" />
+      <form onSubmit={save} className="panel panel-pad space-y-4" noValidate>
+        <div>
+          <span className="label">{t('patient')} <span className="text-bad-600">*</span></span>
+          {selected ? (
+            <div className="flex items-center justify-between gap-2 field min-h-11 py-2">
+              <span className="truncate">{patientName(selected)} <span className="muted ltr">{selected.file_number}</span></span>
+              {!existing && <button type="button" className="btn-ghost btn-sm" onClick={() => setF({ ...f, patient_id: '' })}>{t('edit')}</button>}
+            </div>
+          ) : (
+            <>
+              <input className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('find_patient')} aria-invalid={errors.patient ? 'true' : undefined} />
+              {matches.length > 0 && (
+                <ul className="panel mt-1 divide-y line max-h-64 overflow-y-auto">
+                  {matches.map((p) => (
+                    <li key={p.id}><button type="button" className="w-full text-start px-3 py-2 hover:bg-brand-50 dark:hover:bg-night-elevated"
+                      onClick={() => { setF({ ...f, patient_id: p.id, therapist_id: f.therapist_id || p.primary_therapist_id || '' }); setQ(''); }}>
+                      {patientName(p)} <span className="muted ltr text-caption">{p.file_number} · {p.phone}</span></button></li>
+                  ))}
+                </ul>
+              )}
+              {errors.patient && <div className="error-text">{errors.patient}</div>}
+              <Link to="/patients/new" className="text-label-s text-teal-strong hover:underline mt-1 inline-block">+ {t('new_patient')}</Link>
+            </>
+          )}
+        </div>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <Select label={t('therapist')} value={f.therapist_id} onChange={(e) => setF({ ...f, therapist_id: e.target.value })} placeholder={t('unassigned')}
+            options={therapists.map((s) => ({ value: s.id, label: personName(s) }))} />
+          <Select label={t('service')} value={f.service_id} onChange={(e) => pickService(e.target.value)} placeholder="—"
+            options={services.filter((s) => s.active).map((s) => ({ value: s.id, label: L(s) }))} />
+          <Input label={t('date')} type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required />
+          <Input label={t('start_time')} type="time" step="300" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} required />
+          <Input label={t('duration_minutes')} type="number" min="5" max="480" step="5" value={f.minutes} onChange={(e) => setF({ ...f, minutes: Number(e.target.value) })} error={errors.minutes} />
+          <Select label={t('visit_kind')} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} options={VISIT_KINDS.map((k) => ({ value: k, label: t(`kind_${k}`) }))} />
+        </div>
+        {overlap && <p className="chip chip-warn whitespace-normal">{t('overlap_warning', { name: personName(staffById[f.therapist_id]) })} <span className="ltr">{fmtTime(overlap.starts_at)}</span></p>}
+        <TextArea label={t('notes')} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} rows={2} />
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-secondary btn-md" onClick={() => nav(-1)}>{t('cancel')}</button>
+          <button type="submit" className="btn-primary btn-md">{t('save')}</button>
+        </div>
+      </form>
+    </div>
+  );
+}

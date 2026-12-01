@@ -1,0 +1,381 @@
+// Offline-first data layer.
+//
+// Every table the signed-in user may read is copied to IndexedDB on this device, so the app
+// opens and works without internet. Changes are applied on the device straight away and put
+// in an outbox; the outbox is sent to Supabase in order whenever there is a connection.
+// Row level security on the server stays the final judge: a change the server refuses is
+// kept aside as "failed" so the person can fix or discard it.
+
+import { openDB } from 'idb';
+import { supabase } from './supabase.js';
+
+export const TABLES = [
+  { name: 'clinics', scope: 'self' },
+  // Pay columns are private; they are read through the staff_pay() function instead.
+  { name: 'memberships', columns: 'id,clinic_id,user_id,full_name_en,full_name_ar,email,phone,role_key,permissions,is_owner,needs_cosign,branch_ids,home_route,active,created_at,updated_at' },
+  { name: 'branches' },
+  { name: 'insurers' },
+  { name: 'services' },
+  { name: 'packages' },
+  { name: 'modalities' },
+  { name: 'coupons' },
+  { name: 'assessment_templates', scope: 'templates' },
+  { name: 'patients' },
+  { name: 'medical_history', key: 'patient_id' },
+  { name: 'patient_files' },
+  { name: 'assessments' },
+  { name: 'appointments' },
+  { name: 'treatment_sessions' },
+  { name: 'discharges' },
+  { name: 'patient_packages' },
+  { name: 'invoices' },
+  { name: 'payments' },
+  { name: 'installments' },
+  { name: 'insurance_claims' },
+  { name: 'inventory_items' },
+  { name: 'inventory_movements' },
+  { name: 'expense_categories' },
+  { name: 'expenses' },
+  { name: 'payroll_entries' },
+];
+const KEY = Object.fromEntries(TABLES.map((t) => [t.name, t.key || 'id']));
+const COLS = Object.fromEntries(TABLES.map((t) => [t.name, t.columns || '*']));
+const PAGE = 1000;
+const QUEUED_RPCS = new Set(['cosign_note', 'use_package_session']);
+
+let dbPromise;
+const idb = () => {
+  dbPromise ||= openDB('physiolize', 1, {
+    upgrade(db) {
+      db.createObjectStore('snapshots');
+      const ob = db.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true });
+      ob.createIndex('clinic', 'clinicId');
+      db.createObjectStore('meta');
+    },
+  });
+  return dbPromise;
+};
+
+const isNetworkError = (e) =>
+  !e || e.name === 'TypeError' || /fetch|network|Failed to fetch|Load failed|NetworkError/i.test(e.message || '') || e.status === 0;
+
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
+  : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (crypto.getRandomValues(new Uint8Array(1))[0] & 15);
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  }));
+export const newId = uuid;
+
+class SyncEngine {
+  constructor() {
+    this.clinicId = null;
+    this.maps = {};          // table -> { key: row }
+    this.cursors = {};       // table -> last updated_at seen
+    this.outbox = [];        // pending and failed operations, oldest first
+    this.static = { permission_catalog: [], role_templates: [] };
+    this.status = 'idle';    // idle | loading | syncing | offline | error
+    this.online = typeof navigator === 'undefined' ? true : navigator.onLine;
+    this.lastSync = null;
+    this.ready = false;
+    this.version = 0;
+    this.tableVersion = {};
+    this.listeners = new Set();
+    this.cache = {};
+    this.busy = false;
+    this.timer = null;
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => { this.online = true; this.emit(); this.syncNow(); });
+      window.addEventListener('offline', () => { this.online = false; this.status = 'offline'; this.emit(); });
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.syncNow(); });
+    }
+  }
+
+  subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  emit(tables) {
+    this.version++;
+    for (const t of tables || Object.keys(this.maps)) this.tableVersion[t] = (this.tableVersion[t] || 0) + 1;
+    for (const fn of this.listeners) fn();
+  }
+  getVersion = () => this.version;
+
+  // Rows of a table as an array, hiding soft-deleted rows. Cached per table version.
+  rows(table) {
+    const v = this.tableVersion[table] || 0;
+    const c = this.cache[table];
+    if (c && c.v === v) return c.rows;
+    const rows = Object.values(this.maps[table] || {}).filter((r) => !r.deleted_at);
+    this.cache[table] = { v, rows };
+    return rows;
+  }
+  row(table, id) { return id ? (this.maps[table] || {})[id] : undefined; }
+
+  get pendingCount() { return this.outbox.filter((o) => !o.error).length; }
+  get failed() { return this.outbox.filter((o) => o.error); }
+
+  // ------------------------------------------------------------------ lifecycle
+  async open(clinicId) {
+    if (this.clinicId === clinicId && this.ready) return;
+    this.clinicId = clinicId;
+    this.ready = false;
+    this.maps = {};
+    this.cursors = {};
+    this.cache = {};
+    this.status = 'loading';
+    this.emit();
+    const db = await idb();
+    const snap = await db.get('snapshots', clinicId);
+    if (snap) {
+      this.maps = snap.maps || {};
+      this.cursors = snap.cursors || {};
+      this.lastSync = snap.lastSync || null;
+    }
+    const meta = await db.get('meta', 'static');
+    if (meta) this.static = meta;
+    this.outbox = await db.getAllFromIndex('outbox', 'clinic', clinicId);
+    this.outbox.sort((a, b) => a.seq - b.seq);
+    for (const op of this.outbox) this.applyLocal(op);
+    this.ready = !!snap;
+    this.emit();
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.syncNow(), 30000);
+    await this.syncNow();
+    this.ready = true;
+    this.emit();
+  }
+
+  async close() {
+    clearInterval(this.timer);
+    this.clinicId = null;
+    this.ready = false;
+    this.maps = {};
+    this.outbox = [];
+    this.emit();
+  }
+
+  // Remove every copy of clinic data from this device (sign out).
+  async wipe() {
+    await this.close();
+    const db = await idb();
+    await db.clear('snapshots');
+    await db.clear('outbox');
+    await db.clear('meta');
+  }
+
+  async persist() {
+    const db = await idb();
+    await db.put('snapshots', { maps: this.maps, cursors: this.cursors, lastSync: this.lastSync }, this.clinicId);
+  }
+
+  // ------------------------------------------------------------------ sync
+  async syncNow({ full = false } = {}) {
+    if (!this.clinicId || this.busy) return;
+    if (!navigator.onLine) { this.online = false; this.status = 'offline'; this.emit(); return; }
+    this.busy = true;
+    this.status = 'syncing';
+    this.emit();
+    try {
+      await this.push();
+      await this.pull(full);
+      this.online = true;
+      this.status = this.failed.length ? 'error' : 'idle';
+      this.lastSync = new Date().toISOString();
+      await this.persist();
+    } catch (e) {
+      if (isNetworkError(e)) { this.online = false; this.status = 'offline'; }
+      else { this.status = 'error'; console.error(e); }
+    } finally {
+      this.busy = false;
+      this.emit();
+    }
+  }
+
+  async refreshAll() {
+    this.maps = {};
+    this.cursors = {};
+    this.cache = {};
+    for (const op of this.outbox) this.applyLocal(op);
+    await this.syncNow({ full: true });
+  }
+
+  async pull(full) {
+    const c = this.clinicId;
+    const touched = [];
+    const results = await Promise.all(TABLES.map(async (t) => {
+      const all = [];
+      const since = full ? null : this.cursors[t.name];
+      for (let from = 0; ; from += PAGE) {
+        let q = supabase.from(t.name).select(COLS[t.name]).order('updated_at', { ascending: true }).range(from, from + PAGE - 1);
+        if (t.scope === 'self') q = q.eq('id', c);
+        else if (t.scope === 'templates') q = q.or(`clinic_id.is.null,clinic_id.eq.${c}`);
+        else q = q.eq('clinic_id', c);
+        if (since) q = q.gte('updated_at', since);
+        const { data, error } = await q;
+        if (error) {
+          if (isNetworkError(error)) throw error;
+          return { t, rows: [], error };
+        }
+        all.push(...data);
+        if (data.length < PAGE) break;
+      }
+      return { t, rows: all };
+    }));
+    for (const { t, rows } of results) {
+      if (!rows.length) continue;
+      const key = KEY[t.name];
+      const map = (this.maps[t.name] ||= {});
+      for (const r of rows) {
+        map[r[key]] = r;
+        if (!this.cursors[t.name] || r.updated_at > this.cursors[t.name]) this.cursors[t.name] = r.updated_at;
+      }
+      touched.push(t.name);
+    }
+    if (!this.static.role_templates.length || full) {
+      const [pc, rt] = await Promise.all([
+        supabase.from('permission_catalog').select('*'),
+        supabase.from('role_templates').select('*'),
+      ]);
+      if (!pc.error && !rt.error) {
+        this.static = { permission_catalog: pc.data, role_templates: rt.data };
+        const db = await idb();
+        await db.put('meta', this.static, 'static');
+      }
+    }
+    // Local changes not yet accepted by the server stay visible on top of server data.
+    for (const op of this.outbox) this.applyLocal(op);
+    if (touched.length) this.emit(touched);
+  }
+
+  async push() {
+    const db = await idb();
+    for (const op of [...this.outbox]) {
+      if (op.error) continue;
+      try {
+        const server = await this.send(op);
+        this.outbox = this.outbox.filter((o) => o.seq !== op.seq);
+        await db.delete('outbox', op.seq);
+        if (server && op.table) {
+          const key = KEY[op.table];
+          (this.maps[op.table] ||= {})[server[key]] = server;
+          this.emit([op.table]);
+        } else if (server === null && op.op === 'insert') {
+          // Saved, but this user may not read it back (for example a patient assigned to someone else).
+          delete (this.maps[op.table] || {})[op.row[KEY[op.table]]];
+          this.emit([op.table]);
+        }
+      } catch (e) {
+        if (isNetworkError(e)) throw e;
+        op.error = e.message || String(e);
+        await db.put('outbox', op);
+        this.emit();
+      }
+    }
+  }
+
+  async send(op) {
+    const key = KEY[op.table] || 'id';
+    if (op.op === 'insert') {
+      const { error } = await supabase.from(op.table).insert(op.row);
+      if (error && error.code !== '23505') throw error; // 23505: already saved on an earlier try
+      const { data, error: e2 } = await supabase.from(op.table).select(COLS[op.table] || '*').eq(key, op.row[key]).maybeSingle();
+      if (e2) throw e2;
+      return data;
+    }
+    if (op.op === 'update') {
+      const { error, count } = await supabase.from(op.table).update(op.patch, { count: 'exact' }).eq(key, op.id);
+      if (error) throw error;
+      if (!count) throw new Error('not_allowed');
+      const { data, error: e2 } = await supabase.from(op.table).select(COLS[op.table] || '*').eq(key, op.id).maybeSingle();
+      if (e2) throw e2;
+      return data;
+    }
+    if (op.op === 'rpc') {
+      const { error } = await supabase.rpc(op.fn, op.args);
+      if (error) throw error;
+      if (op.table && op.id) {
+        const { data } = await supabase.from(op.table).select(COLS[op.table] || '*').eq(key, op.id).maybeSingle();
+        return data;
+      }
+      return undefined;
+    }
+    return undefined;
+  }
+
+  applyLocal(op) {
+    if (!op.table) return;
+    const key = KEY[op.table];
+    const map = (this.maps[op.table] ||= {});
+    if (op.op === 'insert') map[op.row[key]] = { ...(map[op.row[key]] || {}), ...op.row, _pending: true };
+    else if (op.op === 'update' && map[op.id]) map[op.id] = { ...map[op.id], ...op.patch, _pending: true };
+    else if (op.op === 'rpc' && op.local && map[op.id]) map[op.id] = { ...map[op.id], ...op.local, _pending: true };
+  }
+
+  async enqueue(op) {
+    const db = await idb();
+    op.clinicId = this.clinicId;
+    op.at = new Date().toISOString();
+    op.seq = await db.add('outbox', op);
+    this.outbox.push(op);
+    this.applyLocal(op);
+    this.emit(op.table ? [op.table] : undefined);
+    if (navigator.onLine) this.syncNow();
+    return op;
+  }
+
+  // ------------------------------------------------------------------ public writes
+  insert(table, row) {
+    const key = KEY[table];
+    const full = { ...row };
+    if (key === 'id' && !full.id) full.id = uuid();
+    if (table !== 'clinics' && !full.clinic_id) full.clinic_id = this.clinicId;
+    const now = new Date().toISOString();
+    if (!full.created_at) full.created_at = now;
+    // Stock moves change the item's quantity on the server; mirror that on the device straight away.
+    if (table === 'inventory_movements') {
+      const item = (this.maps.inventory_items || {})[full.item_id];
+      if (item) this.maps.inventory_items[full.item_id] = { ...item, quantity: Number(item.quantity) + Number(full.change) };
+      this.emit(['inventory_items']);
+    }
+    this.enqueue({ op: 'insert', table, row: full });
+    return full;
+  }
+
+  update(table, id, patch) {
+    return this.enqueue({ op: 'update', table, id, patch });
+  }
+
+  softDelete(table, id) {
+    return this.update(table, id, { deleted_at: new Date().toISOString() });
+  }
+
+  // Server functions. Some can wait in the outbox; the rest need a connection now.
+  async rpc(fn, args, { table, id, local } = {}) {
+    if (QUEUED_RPCS.has(fn)) return this.enqueue({ op: 'rpc', fn, args, table, id, local });
+    const { data, error } = await supabase.rpc(fn, args);
+    if (error) throw error;
+    return data;
+  }
+
+  async discard(seq) {
+    const db = await idb();
+    const op = this.outbox.find((o) => o.seq === seq);
+    this.outbox = this.outbox.filter((o) => o.seq !== seq);
+    await db.delete('outbox', seq);
+    if (op?.op === 'insert') delete (this.maps[op.table] || {})[op.row[KEY[op.table]]];
+    // Bring back the server's version of anything this change touched.
+    if (op?.table) delete this.cursors[op.table];
+    this.emit(op?.table ? [op.table] : undefined);
+    await this.syncNow();
+  }
+
+  async retry(seq) {
+    const db = await idb();
+    const op = this.outbox.find((o) => o.seq === seq);
+    if (!op) return;
+    delete op.error;
+    await db.put('outbox', op);
+    this.emit();
+    await this.syncNow();
+  }
+}
+
+export const sync = new SyncEngine();

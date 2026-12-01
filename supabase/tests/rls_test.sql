@@ -165,4 +165,18 @@ select t.expect((select count(*) from public.audit_log where table_name = 'treat
 select t.expect_error('insert into public.audit_log (clinic_id, table_name, action) values (gen_random_uuid(), ''x'', ''x'')', 'write the activity log directly');
 reset role;
 
+-- 8. Pay is private
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+set role authenticated;
+select t.expect_error('select monthly_salary from public.memberships', 'junior reads colleagues salaries');
+select t.expect((select count(*) from public.staff_pay(t.id('clinicA'))) = 0, 'junior gets no pay rows');
+select t.expect((select count(*) from public.memberships) >= 4, 'junior still sees colleagues names');
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+select t.expect((select count(*) from public.staff_pay(t.id('clinicA'))) >= 4, 'owner gets pay rows');
+update public.memberships set monthly_salary = 9000 where id = t.id('memC');
+reset role;
+select t.expect((select monthly_salary from public.memberships where id = t.id('memC')) = 9000, 'owner can set pay');
+
 \echo ALL SECURITY TESTS PASSED
