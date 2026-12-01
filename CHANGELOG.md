@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 · 2026-12-01
+
+- Homepage copy edited with the unslop rules: concrete claims, no slogans, straight quotes, no dashes. Specialty list now matches the 6 shipped assessment templates.
+- Homepage layout moved onto one scale: 8px spacing grid, type sizes 12 to 56, radii 12/16/24/32/48, button heights 44/48/56, 1200px content width. Headings use balanced line breaks.
+- Pricing highlights the Basic plan as available now; Pro extras stay marked as soon.
+
 ## 1.2.0 · 2026-12-01
 
 - New public homepage at the site root for visitors who are not signed in (also at /welcome): hero, how it works, roles, features, security, pricing, FAQ. Arabic first, English toggle.

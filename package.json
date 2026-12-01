@@ -1,7 +1,7 @@
 {
   "name": "physiolize",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "description": "Physiolize: clinic management for physiotherapy clinics (Arabic and English).",
   "scripts": {
