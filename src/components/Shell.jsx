@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import {
   LayoutDashboard, Sun as SunIcon, Users, CalendarDays, BarChart3, Receipt, Package, UserCog, Wallet,
   Settings, History, PanelLeftClose, PanelLeftOpen, Search, Cloud, CloudOff, RefreshCw, AlertTriangle,
-  Moon, Languages, LogOut, ClipboardCheck, Menu, X, Building2, User, Banknote,
+  Moon, Languages, ClipboardCheck, Menu, X, Building2, User, Banknote,
 } from 'lucide-react';
 import { useApp, useSyncState, useTable } from '../lib/app.jsx';
 import { SignOutButton } from './SignOut.jsx';

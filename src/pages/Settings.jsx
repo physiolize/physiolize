@@ -154,12 +154,13 @@ function SubscriptionPanel() {
               {st.kind === 'free_life' && t('sub_free_life')}
               {st.kind === 'free_until' && t('sub_free_until', { date: fmtDate(st.until) })}
               {st.kind === 'paid_until' && t('sub_paid_until', { date: fmtDate(st.until) })}
-              {(st.kind === 'inactive' || st.kind === 'unknown') && t('sub_inactive')}
+              {st.kind === 'inactive' && t('sub_inactive')}
+              {st.kind === 'unknown' && t('sub_unavailable')}
             </div>
-            {!ok && <p className="text-body-s mt-1">{t('sub_inactive_body')}</p>}
+            {st.kind === 'inactive' && <p className="text-body-s mt-1">{t('sub_inactive_body')}</p>}
           </div>
         </div>
-        {!ok && <a href={mail} className="btn-secondary btn-md mt-4"><Mail size={16} />{t('sub_contact')}</a>}
+        {st.kind === 'inactive' && <a href={mail} className="btn-secondary btn-md mt-4"><Mail size={16} />{t('sub_contact')}</a>}
       </Panel>
       <Panel title={t('choose_plan')}>
         <div className="grid sm:grid-cols-3 gap-3" role="radiogroup" aria-label={t('choose_plan')}>

@@ -197,11 +197,12 @@ export function Onboarding() {
   };
   const create = async (e) => {
     e.preventDefault();
-    if (!form.name_en.trim() && !form.name_ar.trim()) return setError(t('required'));
+    if (!form.name_en.trim() && !form.name_ar.trim()) return setError(t('clinic_name_required'));
+    if (!form.me_en.trim() && !form.me_ar.trim()) return setError(t('your_name_required'));
     setBusy(true); setError('');
     const { data, error: err } = await supabase.rpc('create_clinic', {
       p_name_en: form.name_en.trim() || form.name_ar.trim(), p_name_ar: form.name_ar.trim(), p_currency: form.currency,
-      p_country: form.country, p_full_name_en: form.me_en.trim(), p_full_name_ar: form.me_ar.trim(),
+      p_country: form.country, p_full_name_en: form.me_en.trim() || form.me_ar.trim(), p_full_name_ar: form.me_ar.trim(),
     });
     if (err) { setBusy(false); return setError(err.message); }
     if (form.promo.trim()) {

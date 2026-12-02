@@ -638,6 +638,9 @@ const S = {
   promo_offline: ['Connect to the internet to add a promo code', 'اتصل بالإنترنت لإضافة كود الخصم'],
   promo_after_create: ['Your clinic was created, but the promo code was not applied: {why} You can add it later in Settings, Subscription.', 'تم إنشاء العيادة، لكن لم يُطبَّق كود الخصم: {why} يمكنك إضافته لاحقًا من الإعدادات، الاشتراك.'],
   continue: ['Continue', 'متابعة'],
+  clinic_name_required: ['Enter the clinic name in Arabic or English.', 'اكتب اسم العيادة بالعربية أو بالإنجليزية.'],
+  your_name_required: ['Enter your name in Arabic or English.', 'اكتب اسمك بالعربية أو بالإنجليزية.'],
+  sub_unavailable: ['The subscription could not be loaded. Check your connection and open this page again.', 'تعذّر تحميل الاشتراك. تحقق من الاتصال وافتح الصفحة مرة أخرى.'],
   sub_demo: ['This is the sample clinic. It needs no subscription; your own clinic does.', 'هذه هي العيادة التجريبية ولا تحتاج إلى اشتراك. الاشتراك مطلوب لعيادتك الحقيقية فقط.'],
 };
 

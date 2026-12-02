@@ -398,7 +398,6 @@ export function InvoiceForm() {
   const { clinic, can } = useApp();
   const { patients, services, packages, insurerById } = useLookups();
   const coupons = useTable('coupons');
-  const invoices = useTable('invoices');
   const nav = useNavigate();
   const toast = useToast();
   const [patientId, setPatientId] = useState(params.get('patient') || '');

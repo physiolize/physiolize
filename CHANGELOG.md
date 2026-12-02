@@ -7,6 +7,15 @@
 - Dashboard reminds managers when the subscription is not active. Nothing is locked yet; payment is arranged by email until online payment ships.
 - Homepage pricing rebuilt on the new plans; the free-month offer is removed.
 - 14 new database tests (103 in total).
+- Fixes from a full end-to-end test run on a local copy of the stack:
+  - Signing out now goes to the sign-in page, and signing back in opens your clinic instead of the set-up page.
+  - A failed save scrolls to the first error and focuses it (the patient consent box was easy to miss).
+  - Signing a note checks the safety screening before asking to confirm.
+  - Leaving the page while a change is still being written to the device asks first.
+  - Activity log shows readable table and field names in both languages.
+  - Staff permission groups are translated.
+  - The dashboard visit list and report charts no longer overflow on phones.
+  - Creating a clinic asks for your name; the sample clinic needs no subscription.
 
 ## 1.2.1 · 2026-12-01
 
