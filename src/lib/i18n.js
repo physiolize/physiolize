@@ -638,6 +638,27 @@ const S = {
   promo_offline: ['Connect to the internet to add a promo code', 'اتصل بالإنترنت لإضافة كود الخصم'],
   promo_after_create: ['Your clinic was created, but the promo code was not applied: {why} You can add it later in Settings, Subscription.', 'تم إنشاء العيادة، لكن لم يُطبَّق كود الخصم: {why} يمكنك إضافته لاحقًا من الإعدادات، الاشتراك.'],
   continue: ['Continue', 'متابعة'],
+  not_saved: ['Not saved', 'لم يُحفظ'],
+  name_required: ['Enter a name.', 'اكتب الاسم.'],
+  already_exists: ['This already exists.', 'هذا موجود بالفعل.'],
+  between: ['Enter a number from {min} to {max}.', 'أدخل رقمًا من {min} إلى {max}.'],
+  not_enough_stock: ['Only {n} left in stock.', 'المتاح في المخزن {n} فقط.'],
+  in_stock_now: ['In stock now: {n}', 'المتاح الآن: {n}'],
+  put_on_hold: ['Signed. Red flags were found, so the patient is now on hold.', 'تم التوقيع. توجد علامات خطر، لذلك تم إيقاف علاج المريض مؤقتًا.'],
+  clinical_hold_note: ['Clinical hold: check with the therapist before booking or treating this patient.', 'إيقاف علاجي مؤقت: راجع الأخصائي قبل حجز أو علاج هذا المريض.'],
+  patient_discharged_note: ['This patient was discharged. Reopen the case to book or write new notes.', 'أنهى هذا المريض علاجه. أعد فتح الملف لحجز زيارة أو كتابة ملاحظات جديدة.'],
+  reason: ['Reason', 'السبب'],
+  done_package_used: ['Done. One package session used ({n} left).', 'تمت الزيارة وخُصمت جلسة من الباقة (متبقٍ {n}).'],
+  refund_receipt: ['Refund receipt', 'إيصال استرداد'],
+  refunded_amount: ['Amount returned to the patient', 'المبلغ المردود للمريض'],
+  day_closed_pay: ['Today is already closed. Ask the manager to reopen it before taking or returning money.', 'تم إغلاق اليوم بالفعل. اطلب من المدير إعادة فتحه قبل تحصيل أو رد أي مبلغ.'],
+  link_expired: ['This link has expired or was already used. Ask for a new one.', 'انتهت صلاحية هذا الرابط أو تم استخدامه من قبل. اطلب رابطًا جديدًا.'],
+  send_new_link: ['Send me a new link', 'أرسل لي رابطًا جديدًا'],
+  setting_password_for: ['Setting the password for', 'تعيين كلمة المرور للحساب'],
+  invite_not_synced: ['The staff member has not reached the server yet. Check the connection and try again.', 'بيانات الموظف لم تصل إلى الخادم بعد. تحقق من الاتصال وحاول مرة أخرى.'],
+  invite_already_member: ['This email already belongs to a member of this clinic.', 'هذا البريد مسجّل لموظف آخر في العيادة.'],
+  invite_rate_limited: ['Too many emails were sent in the last hour. Try again later.', 'تم إرسال رسائل كثيرة خلال الساعة الأخيرة. حاول لاحقًا.'],
+  invite_inactive: ['This staff member is inactive. Activate them first.', 'هذا الموظف غير نشط. فعّله أولًا.'],
   clinic_name_required: ['Enter the clinic name in Arabic or English.', 'اكتب اسم العيادة بالعربية أو بالإنجليزية.'],
   your_name_required: ['Enter your name in Arabic or English.', 'اكتب اسمك بالعربية أو بالإنجليزية.'],
   sub_unavailable: ['The subscription could not be loaded. Check your connection and open this page again.', 'تعذّر تحميل الاشتراك. تحقق من الاتصال وافتح الصفحة مرة أخرى.'],
@@ -665,4 +686,31 @@ export function L(row, base = 'name') {
   const ar = row[`${base}_ar`];
   const en = row[`${base}_en`];
   return lang === 'ar' ? ar || en || '' : en || ar || '';
+}
+
+// Server refusals arrive in English; these are the ones people meet in daily work.
+const SERVER_AR = {
+  'This day is already closed': 'هذا اليوم تم إغلاقه بالفعل. سجّل الدفعة في يوم مفتوح.',
+  'This therapist is already booked at this time': 'هذا الأخصائي محجوز في هذا الموعد.',
+  'The refund is more than what was paid': 'المرتجع أكبر من المدفوع.',
+  'This invoice is void': 'هذه الفاتورة ملغاة.',
+  'Payments cannot be changed. Record a refund instead.': 'لا يمكن تعديل الدفعات. سجّل مرتجعًا بدلًا من ذلك.',
+  'The payment is more than what is due': 'الدفعة أكبر من المتبقي على الفاتورة.',
+  'This patient is discharged': 'هذا المريض أنهى علاجه. أعد فتح ملفه أولًا.',
+  'Not enough stock': 'الكمية في المخزن لا تكفي.',
+  'No sessions left on this package': 'لا توجد جلسات متبقية في هذه الباقة.',
+  'This coupon is not valid': 'كوبون الخصم غير صالح.',
+  'Signed notes cannot be edited. Add a new note instead.': 'لا يمكن تعديل ملاحظة موقّعة. أضف ملاحظة جديدة.',
+  'Patient consent is required': 'موافقة المريض مطلوبة.',
+  'This email is already used by another staff member': 'هذا البريد مستخدم لموظف آخر في العيادة.',
+  'Insurance coverage must be between 0 and 100': 'نسبة تغطية التأمين يجب أن تكون بين 0 و100.',
+  not_allowed: 'ليست لديك صلاحية لهذا التغيير.',
+};
+const SERVER_EN = { not_allowed: 'You do not have permission for this change.' };
+export function serverMessage(msg) {
+  if (!msg) return '';
+  const m = String(msg);
+  if (/duplicate key|23505/.test(m)) return getLang() === 'ar' ? 'يوجد سجل آخر بنفس القيمة (مثل كود مكرر أو يوم مغلق).' : 'Another record already has this value (for example a duplicate code or a day already closed).';
+  if (getLang() === 'ar') return SERVER_AR[m] || m;
+  return SERVER_EN[m] || m;
 }

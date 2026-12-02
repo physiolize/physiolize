@@ -196,8 +196,9 @@ function Receipt({ id }) {
   const p = useRow('patients', pay?.patient_id);
   const { staffById } = useLookups();
   if (!pay || !p) return null;
+  const refund = pay.kind === 'refund';
   return (
-    <Sheet title={t('receipt')}>
+    <Sheet title={refund ? t('refund_receipt') : t('receipt')}>
       <div className="text-body max-w-md space-y-1">
         <KV k={t('receipt_no')} v={<span className="ltr">{pay.receipt_number}</span>} />
         <KV k={t('date')} v={fmtDate(pay.paid_at)} />
@@ -205,7 +206,8 @@ function Receipt({ id }) {
         <KV k={t('invoice_no')} v={<span className="ltr">{inv?.number}</span>} />
         <KV k={t('method')} v={t(`pm_${pay.method}`)} />
         {pay.reference && <KV k={t('reference')} v={<span className="ltr">{pay.reference}</span>} />}
-        <KV k={<b>{t('amount')}</b>} v={<b>{money(pay.amount, inv?.currency)}</b>} />
+        {refund && pay.reason && <KV k={t('reason')} v={pay.reason} />}
+        <KV k={<b>{refund ? t('refunded_amount') : t('amount')}</b>} v={<b className="tabular">{refund ? '−' : ''}{money(pay.amount, inv?.currency)}</b>} />
         <KV k={t('by', { name: '' }).trim() || '—'} v={personName(staffById[pay.received_by])} />
       </div>
       <Signatures />

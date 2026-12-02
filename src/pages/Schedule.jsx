@@ -4,15 +4,40 @@ import { CalendarPlus, MessageCircle, Check, LogIn, UserX, X, PenLine, Send } fr
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
-import { patientName, personName, fmtDate, fmtTime, today, addDays, localDateOf, toTimestamp, hhmmOf, waLink, relDay } from '../lib/format.js';
+import { patientName, personName, fmtDate, fmtTime, today, addDays, localDateOf, toTimestamp, hhmmOf, waLink, relDay, searchKey } from '../lib/format.js';
 import { APPT_STATUS, VISIT_KINDS, label, tone } from '../lib/labels.js';
-import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, Checkbox, ConfirmButton, useToast, BackIcon, ForwardIcon, showFirstError } from '../components/ui.jsx';
+import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, Checkbox, ConfirmButton, useToast, BackIcon, ForwardIcon, showFirstError, firstClick } from '../components/ui.jsx';
 import { isBilled } from '../lib/billing.js';
 import { recordPackageSession } from './Billing.jsx';
 
 const DAY_START = 8; // 08:00
 const DAY_END = 22;  // 22:00
-const PX_PER_MIN = 1.1;
+const PX_PER_MIN = 1.6; // a 30-minute visit is tall enough for its two lines
+
+// Visits that overlap in one column sit side by side instead of on top of each other.
+function lanes(list) {
+  const sorted = [...list].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const out = {};
+  let group = []; let groupEnd = '';
+  const flush = () => {
+    const ends = [];
+    for (const a of group) {
+      let i = ends.findIndex((e) => e <= a.starts_at);
+      if (i < 0) { i = ends.length; ends.push(''); }
+      ends[i] = a.ends_at;
+      out[a.id] = { lane: i };
+    }
+    for (const a of group) out[a.id].of = ends.length;
+    group = [];
+  };
+  for (const a of sorted) {
+    if (group.length && a.starts_at >= groupEnd) { flush(); groupEnd = ''; }
+    group.push(a);
+    if (a.ends_at > groupEnd) groupEnd = a.ends_at;
+  }
+  if (group.length) flush();
+  return out;
+}
 
 export function reminderText(a, patient, clinic) {
   return t('reminder_message', {
@@ -34,6 +59,18 @@ function ApptActions({ a, onClose }) {
   const billed = isBilled(a.id, invoices, usages);
   const activePkg = pkgs.find((k) => k.patient_id === a.patient_id && k.sessions_used < k.sessions_total && (!k.expires_on || k.expires_on >= today()));
   const canBill = can('billing.edit') && a.status === 'completed' && !billed;
+  // A finished visit of a patient with a prepaid package uses one of its sessions straight away,
+  // so package balances never drift from the visits actually given.
+  const markDone = () => {
+    sync.update('appointments', a.id, { status: 'completed' });
+    if (activePkg && !billed && can('billing.edit')) {
+      recordPackageSession(activePkg, a.id);
+      toast(t('done_package_used', { n: activePkg.sessions_total - activePkg.sessions_used - 1 }));
+      return onClose();
+    }
+    toast(label(APPT_STATUS, 'completed'));
+    if (!can('billing.edit')) onClose();
+  };
   return (
     <Modal title={patientName(p)} onClose={onClose}>
       <div className="text-body-s muted mb-3">
@@ -41,11 +78,12 @@ function ApptActions({ a, onClose }) {
         {L(serviceById[a.service_id]) || t(`kind_${a.kind}`)} · {personName(staffById[a.therapist_id])}
       </div>
       <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>
+      {p?.status === 'on_hold' && <p role="note" className="chip chip-bad mt-3 whitespace-normal">{t('clinical_hold_note')}</p>}
       {a.notes && <p className="text-body-s mt-3 whitespace-pre-line">{a.notes}</p>}
       <div className="grid grid-cols-2 gap-2 mt-4">
         {can('schedule.edit') && a.status === 'requested' && <button type="button" className="btn-primary btn-md col-span-2" onClick={() => setStatus('scheduled')}><Check size={16} />{t('confirm_request')}</button>}
         {can('schedule.edit') && a.status === 'scheduled' && <button type="button" className="btn-primary btn-md" onClick={() => setStatus('checked_in')}><LogIn size={16} />{t('check_in')}</button>}
-        {can('schedule.edit') && ['scheduled', 'checked_in'].includes(a.status) && <button type="button" className="btn-secondary btn-md" onClick={() => setStatus('completed', can('billing.edit'))}><Check size={16} />{t('mark_done')}</button>}
+        {can('schedule.edit') && ['scheduled', 'checked_in'].includes(a.status) && <button type="button" className="btn-secondary btn-md" onClick={markDone}><Check size={16} />{t('mark_done')}</button>}
         {can('schedule.edit') && a.status === 'scheduled' && <button type="button" className="btn-secondary btn-md" onClick={() => setStatus('no_show')}><UserX size={16} />{t('mark_no_show')}</button>}
         {can('clinical.edit') && ['checked_in', 'completed'].includes(a.status) && <button type="button" className="btn-primary btn-md" onClick={() => nav(`/patients/${a.patient_id}/session/new?appt=${a.id}`)}><PenLine size={16} />{t('write_note')}</button>}
         {p?.phone && ['scheduled', 'requested'].includes(a.status) && (
@@ -155,7 +193,8 @@ export function Schedule() {
             {week.map((d) => (
               <button key={d} type="button" onClick={() => setParam('date', d)}
                 className={`rounded-field py-2 text-center ${d === day ? 'bg-brand-600 text-white' : d === today() ? 'bg-brand-100 dark:bg-night-elevated' : 'hover:bg-ink-100 dark:hover:bg-night-elevated'}`}>
-                <div className="text-caption">{new Intl.DateTimeFormat(getLang() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'short' }).format(new Date(`${d}T12:00:00`))}</div>
+                <div className="text-caption hidden sm:block">{new Intl.DateTimeFormat(getLang() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'short' }).format(new Date(`${d}T12:00:00`))}</div>
+                <div className="text-caption sm:hidden" aria-hidden="true">{new Intl.DateTimeFormat(getLang() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'narrow' }).format(new Date(`${d}T12:00:00`))}</div>
                 <div className="text-label tabular">{Number(d.slice(8))}</div>
                 <div className={`text-caption ${d === day ? 'text-brand-200' : 'muted'}`}>{counts[d] || ''}</div>
               </button>
@@ -196,23 +235,25 @@ export function Schedule() {
           </div>
           {columns.map((cid) => {
             const list = dayAppts.filter((a) => (a.therapist_id || 'none') === cid);
+            const lane = lanes(list.filter((a) => a.status !== 'cancelled'));
             return (
-              <div key={cid} className="flex-1 min-w-[200px] border-e line last:border-e-0">
+              <div key={cid} className="flex-1 min-w-[180px] border-e line last:border-e-0">
                 <div className="h-12 border-b line px-3 flex items-center text-label title truncate">{cid === 'none' ? t('unassigned') : personName(staffById[cid])}<span className="ms-2 chip chip-grey">{list.length}</span></div>
                 <div className="relative" style={{ height }}>
                   {Array.from({ length: DAY_END - DAY_START }, (_, i) => <div key={i} className="absolute inset-x-0 border-t line opacity-60" style={{ top: i * 60 * PX_PER_MIN }} />)}
                   {list.map((a) => {
-                    const h = Math.max(28, ((new Date(a.ends_at) - new Date(a.starts_at)) / 60000) * PX_PER_MIN - 2);
+                    const h = Math.max(30, ((new Date(a.ends_at) - new Date(a.starts_at)) / 60000) * PX_PER_MIN - 2);
+                    const ln = lane[a.id] || { lane: 0, of: 1 };
                     const st = a.status;
                     const cls = st === 'completed' ? 'bg-ok-50 border-ok-600 dark:bg-[#10392d]' : st === 'checked_in' ? 'bg-warn-50 border-warn-600 dark:bg-[#3a2e12]'
                       : st === 'no_show' ? 'bg-bad-50 border-bad-600 dark:bg-[#3d1a1c]' : st === 'cancelled' ? 'bg-ink-100 border-ink-300 opacity-60 line-through dark:bg-night-elevated'
                       : st === 'requested' ? 'bg-accent-50 border-accent-500 dark:bg-[#3b0112]' : 'bg-brand-50 border-brand-600 dark:bg-night-elevated';
                     return (
                       <button key={a.id} type="button" onClick={() => setOpen(a)}
-                        className={`absolute inset-x-1 rounded-lg border-s-4 px-2 py-1 text-start overflow-hidden hover:shadow-card ${cls}`}
-                        style={{ top: top(a.starts_at) + 1, height: h }}>
+                        className={`absolute rounded-lg border-s-4 px-2 py-1 text-start overflow-hidden hover:shadow-card hover:z-10 ${cls}`}
+                        style={{ top: top(a.starts_at) + 1, height: h, insetInlineStart: `calc(${(ln.lane * 100) / ln.of}% + 4px)`, width: `calc(${100 / ln.of}% - 8px)` }}>
                         <div className="text-label-s title truncate">{patientName(patientById[a.patient_id])}</div>
-                        <div className="text-caption muted truncate"><span className="ltr">{fmtTime(a.starts_at)}</span> · {L(serviceById[a.service_id]) || t(`kind_${a.kind}`)}</div>
+                        {h >= 44 && <div className="text-caption muted truncate"><span className="ltr">{fmtTime(a.starts_at)}</span> · {L(serviceById[a.service_id]) || t(`kind_${a.kind}`)}</div>}
                       </button>
                     );
                   })}
@@ -230,7 +271,7 @@ export function Schedule() {
             {dayAppts.map((a) => (
               <li key={a.id} className="border-t line first:border-t-0">
                 <button type="button" className="w-full text-start flex items-center gap-3 px-4 py-3" onClick={() => setOpen(a)}>
-                  <span className="w-14 text-label tabular ltr text-start">{fmtTime(a.starts_at)}</span>
+                  <span className="min-w-16 shrink-0 whitespace-nowrap text-label tabular ltr text-start">{fmtTime(a.starts_at)}</span>
                   <span className="flex-1 min-w-0"><span className="block text-label title truncate">{patientName(patientById[a.patient_id])}</span>
                     <span className="block text-caption muted truncate">{personName(staffById[a.therapist_id])}</span></span>
                   <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>
@@ -270,10 +311,10 @@ export function BookVisit() {
   const [errors, setErrors] = useState({});
 
   const matches = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = searchKey(q).trim();
     if (!s) return [];
-    return patients.filter((p) => [p.first_name_en, p.last_name_en, p.first_name_ar, p.last_name_ar, p.file_number, p.phone]
-      .some((v) => v && String(v).toLowerCase().includes(s))).slice(0, 8);
+    return patients.filter((p) => [p.first_name_en, p.last_name_en, p.first_name_ar, p.last_name_ar, `${p.first_name_en || ''} ${p.last_name_en || ''}`, `${p.first_name_ar || ''} ${p.last_name_ar || ''}`, p.file_number, p.phone]
+      .some((v) => v && searchKey(v).includes(s))).slice(0, 8);
   }, [q, patients]);
 
   const overlap = useMemo(() => {
@@ -292,12 +333,14 @@ export function BookVisit() {
     e.preventDefault();
     const er = {};
     if (!f.patient_id) er.patient = t('required');
+    if (!existing && patients.find((p) => p.id === f.patient_id)?.status === 'discharged') er.patient = t('patient_discharged_note');
     if (!f.minutes || f.minutes < 5 || f.minutes > 480) er.minutes = t('minutes_range');
     if (overlap && !f.allow_overlap) er.overlap = t('overlap_blocked');
     setErrors(er);
     if (Object.keys(er).length) { showFirstError(); return; }
     const starts = toTimestamp(f.date, f.time);
     const ends = new Date(new Date(starts).getTime() + Number(f.minutes) * 60000).toISOString();
+    if (!firstClick('book')) return;
     const row = { patient_id: f.patient_id, therapist_id: f.therapist_id || null, service_id: f.service_id || null, kind: f.kind,
       starts_at: starts, ends_at: ends, notes: f.notes.trim() || null, allow_overlap: !!(overlap && f.allow_overlap) };
     if (existing) {
@@ -321,7 +364,10 @@ export function BookVisit() {
               <span className="truncate">{patientName(selected)} <span className="muted ltr">{selected.file_number}</span></span>
               {!existing && <button type="button" className="btn-ghost btn-sm" onClick={() => setF({ ...f, patient_id: '' })}>{t('edit')}</button>}
             </div>
-          ) : (
+          ) : null}
+          {selected?.status === 'on_hold' && <p role="note" className="chip chip-bad mt-2 whitespace-normal">{t('clinical_hold_note')}</p>}
+          {selected?.status === 'discharged' && !existing && <div role="alert" className="error-text mt-1">{t('patient_discharged_note')}</div>}
+          {selected ? null : (
             <>
               <input className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('find_patient')} aria-invalid={errors.patient ? 'true' : undefined} />
               {matches.length > 0 && (

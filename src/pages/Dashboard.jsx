@@ -29,7 +29,7 @@ export function VisitRow({ a, showTherapist = true }) {
       </div>
       <div className="flex items-center gap-2 ms-auto">
       <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>
-      {can('clinical.edit') && ['scheduled', 'checked_in', 'completed'].includes(a.status) && a.starts_at <= new Date(Date.now() + 3600000).toISOString() && (
+      {can('clinical.edit') && ['scheduled', 'checked_in', 'completed'].includes(a.status) && (
         <button type="button" className="btn-primary btn-sm" onClick={() => nav(`/patients/${a.patient_id}/session/new?appt=${a.id}`)}>{t('write_note')}</button>
       )}
       </div>

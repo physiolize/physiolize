@@ -49,6 +49,8 @@ export function AppProvider({ children }) {
     supabase.auth.getSession().then(({ data }) => setSession(data.session || null));
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
+      // An invited person has no password yet; keep them on the password page until they set one.
+      if (s?.user?.app_metadata?.must_set_password) setRecovery(true);
       setSession(s || null);
     });
     return () => data.subscription.unsubscribe();

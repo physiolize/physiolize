@@ -4,7 +4,7 @@ import { useApp, useTable } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L } from '../lib/i18n.js';
 import { money, fmtDate, today, monthStart, addMonths, downloadCsv } from '../lib/format.js';
-import { PageHead, Stat, Empty, Modal, Input, Select, useToast } from '../components/ui.jsx';
+import { PageHead, Stat, Empty, Modal, Input, Select, useToast, firstClick } from '../components/ui.jsx';
 
 function ExpenseModal({ expense, onClose }) {
   const cats = useTable('expense_categories');
@@ -13,6 +13,7 @@ function ExpenseModal({ expense, onClose }) {
   const [error, setError] = useState('');
   const save = () => {
     if (!Number(f.amount) || Number(f.amount) <= 0) return setError(t('required'));
+    if (!firstClick('expense')) return;
     const row = { category_id: f.category_id || null, spent_on: f.spent_on, amount: Number(f.amount), description: f.description?.trim() || null, paid_to: f.paid_to?.trim() || null };
     if (expense) sync.update('expenses', expense.id, row); else sync.insert('expenses', row);
     toast(t('saved'));

@@ -16,18 +16,32 @@ function CatalogEditor({ table, columns, title }) {
   const toast = useToast();
   const [edit, setEdit] = useState(null);
   const blank = Object.fromEntries(columns.map((c) => [c.key, c.default ?? '']));
+  const [errors, setErrors] = useState({});
+  // Check each field here, with the message next to it, instead of a refusal later in the sync badge.
   const save = () => {
     const row = {};
+    const er = {};
     for (const c of columns) {
       const v = edit[c.key];
       row[c.key] = c.type === 'number' ? (v === '' || v == null ? null : Number(v)) : c.type === 'bool' ? !!v : (typeof v === 'string' ? v.trim() || null : v);
+      const n = row[c.key];
+      if (c.required && (n === null || n === '')) er[c.key] = t('required');
+      else if (c.type === 'number' && n !== null && (Number.isNaN(n) || (c.min != null && n < c.min) || (c.max != null && n > c.max))) {
+        er[c.key] = t('between', { min: c.min ?? 0, max: c.max ?? '∞' });
+      } else if (c.unique && n && rows.some((r) => r.id !== edit.id && String(r[c.key] || '').toLowerCase() === String(n).toLowerCase())) {
+        er[c.key] = t('already_exists');
+      }
     }
     if (row.name_en === null && row.name_ar) row.name_en = row.name_ar;
-    if ('name_en' in row && !row.name_en) return;
+    if ('name_en' in row && !row.name_en) er.name_ar = t('name_required');
+    if (row.kind === 'percent' && row.value > 100) er.value = t('between', { min: 0, max: 100 });
+    setErrors(er);
+    if (Object.keys(er).length) return;
     if (edit.id) sync.update(table, edit.id, row); else sync.insert(table, row);
     toast(t('saved'));
     setEdit(null);
   };
+  const close = () => { setEdit(null); setErrors({}); };
   return (
     <Panel title={title} pad={false} actions={<button type="button" className="btn-primary btn-sm" onClick={() => setEdit(blank)}><Plus size={16} />{t('add')}</button>}>
       <div className="overflow-x-auto mt-2">
@@ -43,14 +57,15 @@ function CatalogEditor({ table, columns, title }) {
         ) : <Empty />}
       </div>
       {edit && (
-        <Modal title={edit.id ? t('edit') : t('add')} onClose={() => setEdit(null)}
-          footer={<><button type="button" className="btn-secondary btn-md" onClick={() => setEdit(null)}>{t('cancel')}</button><button type="button" className="btn-primary btn-md" onClick={save}>{t('save')}</button></>}>
+        <Modal title={edit.id ? t('edit') : t('add')} onClose={close}
+          footer={<><button type="button" className="btn-secondary btn-md" onClick={close}>{t('cancel')}</button><button type="button" className="btn-primary btn-md" onClick={save}>{t('save')}</button></>}>
           <div className="grid grid-cols-2 gap-3">
             {columns.map((c) => c.type === 'bool'
               ? <div key={c.key} className="col-span-2"><Checkbox label={c.label} checked={!!edit[c.key]} onChange={(v) => setEdit({ ...edit, [c.key]: v })} /></div>
               : c.options
                 ? <Select key={c.key} label={c.label} value={edit[c.key] || ''} onChange={(e) => setEdit({ ...edit, [c.key]: e.target.value })} options={c.options} />
-                : <Input key={c.key} label={c.label} type={c.type || 'text'} value={edit[c.key] ?? ''} dir={c.dir} onChange={(e) => setEdit({ ...edit, [c.key]: e.target.value })} />)}
+                : <Input key={c.key} label={c.label} type={c.type || 'text'} value={edit[c.key] ?? ''} dir={c.dir} error={errors[c.key]} required={c.required}
+                  onChange={(e) => setEdit({ ...edit, [c.key]: e.target.value })} />)}
           </div>
         </Modal>
       )}
@@ -207,19 +222,19 @@ export default function Settings() {
       {tab === 'clinic' && <ClinicProfile key={clinic?.updated_at} />}
       {tab === 'subscription' && <SubscriptionPanel />}
       {tab === 'services' && <CatalogEditor table="services" title={t('services')} columns={[...nameCols,
-        { key: 'price', label: t('price'), type: 'number', render: (r) => money(r.price, cur) }, { key: 'default_minutes', label: t('default_minutes'), type: 'number' },
+        { key: 'price', label: t('price'), type: 'number', required: true, min: 0, render: (r) => money(r.price, cur) }, { key: 'default_minutes', label: t('default_minutes'), type: 'number', min: 5, max: 480 },
         { key: 'taxable', label: t('taxable'), type: 'bool', default: false }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
       {tab === 'packages' && <CatalogEditor table="packages" title={t('packages')} columns={[...nameCols,
-        { key: 'sessions_count', label: t('sessions_count'), type: 'number' }, { key: 'price', label: t('price'), type: 'number', render: (r) => money(r.price, cur) },
-        { key: 'valid_days', label: t('valid_days'), type: 'number' }, { key: 'taxable', label: t('taxable'), type: 'bool', default: false }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
+        { key: 'sessions_count', label: t('sessions_count'), type: 'number', required: true, min: 1, max: 200 }, { key: 'price', label: t('price'), type: 'number', required: true, min: 0, render: (r) => money(r.price, cur) },
+        { key: 'valid_days', label: t('valid_days'), type: 'number', min: 1 }, { key: 'taxable', label: t('taxable'), type: 'bool', default: false }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
       {tab === 'modalities' && <CatalogEditor table="modalities" title={t('modalities')} columns={[...nameCols, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
       {tab === 'insurers' && <CatalogEditor table="insurers" title={t('insurers')} columns={[...nameCols,
-        { key: 'coverage_percent', label: t('coverage_percent'), type: 'number' }, { key: 'contact_email', label: t('email'), dir: 'ltr' },
+        { key: 'coverage_percent', label: t('coverage_percent'), type: 'number', min: 0, max: 100 }, { key: 'contact_email', label: t('email'), dir: 'ltr' },
         { key: 'contact_phone', label: t('phone'), dir: 'ltr', hidden: true }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
       {tab === 'coupons' && <CatalogEditor table="coupons" title={t('coupons')} columns={[
-        { key: 'code', label: t('coupon'), dir: 'ltr' }, { key: 'kind', label: t('discount'), options: [{ value: 'percent', label: t('discount_percent') }, { value: 'amount', label: t('discount_amount') }], default: 'percent', render: (r) => t(r.kind === 'percent' ? 'discount_percent' : 'discount_amount') },
-        { key: 'value', label: t('amount'), type: 'number' }, { key: 'valid_to', label: t('valid_to'), type: 'date', render: (r) => fmtDate(r.valid_to) },
-        { key: 'max_uses', label: t('max_uses'), type: 'number' }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
+        { key: 'code', label: t('coupon'), dir: 'ltr', required: true, unique: true }, { key: 'kind', label: t('discount'), options: [{ value: 'percent', label: t('discount_percent') }, { value: 'amount', label: t('discount_amount') }], default: 'percent', render: (r) => t(r.kind === 'percent' ? 'discount_percent' : 'discount_amount') },
+        { key: 'value', label: t('amount'), type: 'number', required: true, min: 0 }, { key: 'valid_to', label: t('valid_to'), type: 'date', render: (r) => fmtDate(r.valid_to) },
+        { key: 'max_uses', label: t('max_uses'), type: 'number', min: 1 }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
       {tab === 'branches' && <CatalogEditor table="branches" title={t('branches')} columns={[...nameCols,
         { key: 'city', label: t('city') }, { key: 'address', label: t('address'), hidden: true }, { key: 'phone', label: t('phone'), dir: 'ltr' }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
       {tab === 'expense_categories' && <CatalogEditor table="expense_categories" title={t('expense_categories')} columns={nameCols} />}

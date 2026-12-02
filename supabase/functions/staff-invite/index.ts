@@ -37,7 +37,10 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const clinicId = String(body.clinic_id || '');
     const membershipId = String(body.membership_id || '');
-    const redirectTo = typeof body.redirect_to === 'string' ? body.redirect_to : undefined;
+    // The link may only lead back to this app's own password page, never to an address the caller picks.
+    const appUrl = (Deno.env.get('APP_URL') || 'https://physiolize.github.io/physiolize/').replace(/\/?$/, '/');
+    const asked = typeof body.redirect_to === 'string' ? body.redirect_to : '';
+    const redirectTo = /^http:\/\/localhost(:\d+)?\//.test(asked) ? asked : `${appUrl}reset-password`;
     if (!UUID.test(clinicId) || !UUID.test(membershipId)) return reply({ error: 'Bad request' }, 400);
 
     const admin = createClient(url, service, { auth: { persistSession: false } });
@@ -49,10 +52,11 @@ Deno.serve(async (req) => {
       return reply({ error: 'Not allowed' }, 403);
     }
 
-    const { data: m } = await admin.from('memberships').select('id, clinic_id, email, user_id, is_owner')
+    const { data: m } = await admin.from('memberships').select('id, clinic_id, email, user_id, is_owner, active')
       .eq('id', membershipId).eq('clinic_id', clinicId).maybeSingle();
     if (!m) return reply({ error: 'Staff member not found' }, 404);
     if (m.user_id) return reply({ ok: true, already: true });
+    if (!m.active) return reply({ error: 'This staff member is inactive' }, 400);
     const email = String(m.email || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply({ error: 'Add an email address first' }, 400);
 
@@ -70,6 +74,8 @@ Deno.serve(async (req) => {
       if (!userId) return reply({ error: 'This email already has an account that could not be linked' }, 409);
     } else {
       userId = invited.data.user?.id || null;
+      // Until this person sets a password, the app keeps them on the password page.
+      if (userId) await admin.auth.admin.updateUserById(userId, { app_metadata: { must_set_password: true } });
     }
 
     const { data: clash } = await admin.from('memberships').select('id').eq('clinic_id', clinicId).eq('user_id', userId).maybeSingle();

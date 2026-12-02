@@ -4,9 +4,9 @@ import { Plus, Trash2, Printer, Wallet, Ban, Download, FileCheck2 } from 'lucide
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L } from '../lib/i18n.js';
-import { patientName, fmtDate, money, today, addMonths, localDateOf, monthStart, downloadCsv, personName } from '../lib/format.js';
+import { patientName, fmtDate, money, today, addMonths, localDateOf, monthStart, downloadCsv, personName, searchKey } from '../lib/format.js';
 import { INVOICE_STATUS, CLAIM_STATUS, PAYMENT_METHODS, label, tone } from '../lib/labels.js';
-import { PageHead, Panel, Empty, StatusChip, Input, Select, TextArea, Modal, Tabs, Stat, useToast, ConfirmButton } from '../components/ui.jsx';
+import { PageHead, Panel, Empty, StatusChip, Input, Select, TextArea, Modal, Tabs, Stat, useToast, ConfirmButton, firstClick } from '../components/ui.jsx';
 
 const round2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 
@@ -29,7 +29,14 @@ export function paidOn(invoiceId, payments) {
   return round2(payments.filter((p) => p.invoice_id === invoiceId).reduce((s, p) => s + signedAmount(p), 0));
 }
 
+// Money taken on a day that is already closed would be refused by the server; say so before saving.
+function useDayClosed() {
+  const closings = useTable('cash_closings');
+  return closings.some((c) => c.closed_on === today() && !c.deleted_at);
+}
+
 function PaymentModal({ invoice, onClose, installment }) {
+  const closed = useDayClosed();
   const payments = useTable('payments');
   const installments = useTable('installments');
   const toast = useToast();
@@ -42,6 +49,7 @@ function PaymentModal({ invoice, onClose, installment }) {
     const amount = round2(f.amount);
     if (f.method === 'installment') {
       if (f.count < 2 || f.count > 24) return setError(t('required'));
+      if (!firstClick('payment')) return;
       const each = round2(amount / f.count);
       for (let i = 0; i < f.count; i++) {
         const day = String(Math.min(28, Number(f.first_due.slice(8)))).padStart(2, '0');
@@ -52,6 +60,8 @@ function PaymentModal({ invoice, onClose, installment }) {
     }
     if (!amount || amount <= 0) return setError(t('required'));
     if (amount > due + 0.001) return setError(t('amount_too_high'));
+    if (closed) return setError(t('day_closed_pay'));
+    if (!firstClick('payment')) return;
     const pay = sync.insert('payments', { invoice_id: invoice.id, patient_id: invoice.patient_id, amount, method: f.method, reference: f.reference.trim() || null, paid_at: new Date().toISOString() });
     if (installment) sync.update('installments', installment.id, { payment_id: pay.id });
     toast(t('saved'));
@@ -80,6 +90,7 @@ function PaymentModal({ invoice, onClose, installment }) {
 }
 
 function RefundModal({ invoice, onClose }) {
+  const closed = useDayClosed();
   const payments = useTable('payments');
   const toast = useToast();
   const paid = paidOn(invoice.id, payments);
@@ -89,6 +100,8 @@ function RefundModal({ invoice, onClose }) {
     const amount = round2(f.amount);
     if (!amount || amount <= 0 || amount > paid + 0.001) return setError(t('amount_too_high'));
     if (!f.reason.trim()) return setError(t('refund_reason_required'));
+    if (closed) return setError(t('day_closed_pay'));
+    if (!firstClick('refund')) return;
     sync.insert('payments', { invoice_id: invoice.id, patient_id: invoice.patient_id, amount, method: f.method, kind: 'refund', reason: f.reason.trim(), paid_at: new Date().toISOString() });
     toast(t('saved'));
     onClose();
@@ -125,6 +138,7 @@ function DailyClose({ cur }) {
   const expectedCash = byMethod.cash || 0;
   const diff = round2(Number(counted || 0) - expectedCash);
   const save = () => {
+    if (!firstClick('pkg')) return;
     sync.insert('cash_closings', { closed_on: day, expected: byMethod, counted_cash: Number(counted || 0), difference: diff, note: note.trim() || null });
     toast(t('day_closed'));
   };
@@ -188,10 +202,10 @@ export function Billing() {
   const cur = clinic?.currency || 'EGP';
 
   const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = searchKey(q).trim();
     return invoices
       .filter((i) => status === 'all' || (status === 'open' ? ['issued', 'partially_paid'].includes(i.status) : i.status === status))
-      .filter((i) => !s || (i.number || '').toLowerCase().includes(s) || patientName(patientById[i.patient_id]).toLowerCase().includes(s))
+      .filter((i) => !s || searchKey(i.number).includes(s) || searchKey(patientName(patientById[i.patient_id])).includes(s))
       .sort((a, b) => (b.issued_on + b.number).localeCompare(a.issued_on + a.number));
   }, [invoices, status, q, patientById]);
 
@@ -420,9 +434,9 @@ export function InvoiceForm() {
   });
 
   const matches = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = searchKey(q).trim();
     if (!s) return [];
-    return patients.filter((p) => [p.first_name_en, p.last_name_en, p.first_name_ar, p.last_name_ar, p.file_number, p.phone].some((v) => v && String(v).toLowerCase().includes(s))).slice(0, 8);
+    return patients.filter((p) => [p.first_name_en, p.last_name_en, p.first_name_ar, p.last_name_ar, `${p.first_name_en || ''} ${p.last_name_en || ''}`, `${p.first_name_ar || ''} ${p.last_name_ar || ''}`, p.file_number, p.phone].some((v) => v && searchKey(v).includes(s))).slice(0, 8);
   }, [q, patients]);
 
   const addService = (sid) => {
@@ -450,6 +464,7 @@ export function InvoiceForm() {
   const save = () => {
     if (!patient) return setError(t('required'));
     if (!items.length || totals.subtotal <= 0) return setError(t('items'));
+    if (!firstClick('invoice')) return;
     const inv = sync.insert('invoices', {
       patient_id: patient.id, issued_on: today(), currency: cur,
       items: items.map((i) => ({ ...i, qty: Number(i.qty), price: Number(i.price) })),

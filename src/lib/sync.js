@@ -86,6 +86,7 @@ class SyncEngine {
     this.version = 0;
     this.tableVersion = {};
     this.listeners = new Set();
+    this.failureListeners = new Set();
     this.cache = {};
     this.busy = false;
     this.timer = null;
@@ -146,7 +147,7 @@ class SyncEngine {
     if (meta) this.static = meta;
     this.outbox = (await db.getAllFromIndex('outbox', 'clinic', clinicId)).filter((o) => !o.userId || o.userId === userId);
     this.outbox.sort((a, b) => a.seq - b.seq);
-    for (const op of this.outbox) this.applyLocal(op);
+    for (const op of this.outbox) if (!op.error) this.applyLocal(op);
     this.ready = !!snap;
     this.emit();
     clearInterval(this.timer);
@@ -251,7 +252,7 @@ class SyncEngine {
     this.maps = {};
     this.cursors = {};
     this.cache = {};
-    for (const op of this.outbox) this.applyLocal(op);
+    for (const op of this.outbox) if (!op.error) this.applyLocal(op);
     await this.syncNow({ full: true });
   }
 
@@ -300,7 +301,7 @@ class SyncEngine {
       }
     }
     // Local changes not yet accepted by the server stay visible on top of server data.
-    for (const op of this.outbox) this.applyLocal(op);
+    for (const op of this.outbox) if (!op.error) this.applyLocal(op);
     if (touched.length) this.emit(touched);
   }
 
@@ -325,7 +326,9 @@ class SyncEngine {
         if (isNetworkError(e)) throw e;
         op.error = e.message || String(e);
         await db.put('outbox', op);
-        this.emit();
+        await this.revert(op);
+        for (const fn of this.failureListeners) fn(op);
+        this.emit(op.table ? [op.table] : undefined);
       }
     }
   }
@@ -334,9 +337,12 @@ class SyncEngine {
     const key = KEY[op.table] || 'id';
     if (op.op === 'insert') {
       const { error } = await supabase.from(op.table).insert(op.row);
-      if (error && error.code !== '23505') throw error; // 23505: already saved on an earlier try
+      if (error && error.code !== '23505') throw error;
       const { data, error: e2 } = await supabase.from(op.table).select(COLS[op.table] || '*').eq(key, op.row[key]).maybeSingle();
       if (e2) throw e2;
+      // 23505 is fine only when this same row was saved on an earlier try. Otherwise another row already
+      // holds a unique value (a coupon code, a day's cash close): that is a real refusal.
+      if (error && !data) throw Object.assign(new Error(error.message), { code: '23505' });
       return data;
     }
     if (op.op === 'update') {
@@ -357,6 +363,39 @@ class SyncEngine {
       return undefined;
     }
     return undefined;
+  }
+
+  // The server refused a change: show the server's version again instead of the change that did not happen.
+  async revert(op) {
+    if (!op.table) return;
+    const key = KEY[op.table];
+    const id = op.op === 'insert' ? op.row[key] : op.id;
+    const map = (this.maps[op.table] ||= {});
+    try {
+      const { data } = await supabase.from(op.table).select(COLS[op.table] || '*').eq(key, id).maybeSingle();
+      if (data) map[id] = data; else delete map[id];
+    } catch {
+      if (op.op === 'insert') delete map[id];
+    }
+  }
+
+  onFailure(fn) { this.failureListeners.add(fn); return () => this.failureListeners.delete(fn); }
+
+  /** Pushes now and waits until the change to this row has reached the server (or failed). */
+  async waitSent(table, id, timeoutMs = 15000) {
+    const key = KEY[table];
+    const mine = (o) => o.table === table && (o.op === 'insert' ? o.row[key] === id : o.id === id);
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      if (!this.pendingWrites) {
+        const left = this.outbox.filter(mine);
+        if (left.some((o) => o.error)) return { ok: false, error: left.find((o) => o.error).error };
+        if (!left.length) return { ok: true };
+        if (!this.busy) await this.syncNow();
+      }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return { ok: false, error: 'timeout' };
   }
 
   applyLocal(op) {

@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { UserPlus, Mail, ShieldCheck, Save, Download } from 'lucide-react';
 import { useApp, useTable, useRow, useSyncState } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { supabase } from '../lib/supabase.js';
-import { t, getLang } from '../lib/i18n.js';
+import { t, getLang, serverMessage } from '../lib/i18n.js';
 import { personName, money, monthStart, addMonths, downloadCsv } from '../lib/format.js';
 import { HOME_ROUTES } from '../lib/labels.js';
 import { PageHead, Panel, Empty, Avatar, Input, Select, Checkbox, useToast, StatusChip, showFirstError } from '../components/ui.jsx';
@@ -15,6 +15,15 @@ const AREA_LABELS = {
   billing: ['Billing', 'الحسابات'], reports: ['Reports', 'التقارير'], inventory: ['Inventory', 'المخزن'],
   expenses: ['Expenses', 'المصروفات'], staff: ['Staff', 'الموظفون'], settings: ['Settings', 'الإعدادات'],
 };
+
+// The invite function answers in English; say what the manager can do about it.
+function inviteError(msg) {
+  if (/already a member/i.test(msg)) return t('invite_already_member');
+  if (/rate limit/i.test(msg)) return t('invite_rate_limited');
+  if (/not found/i.test(msg)) return t('invite_not_synced');
+  if (/inactive/i.test(msg)) return t('invite_inactive');
+  return serverMessage(msg);
+}
 
 export function Staff() {
   const { can } = useApp();
@@ -114,18 +123,30 @@ export function StaffForm() {
     return created.id;
   };
 
+  const busy = useRef(false);
   const invite = async () => {
+    if (busy.current) return;
     if (!f.email) return setErrors({ email: t('enter_valid_email') });
     if (!navigator.onLine) return toast(t('online_only'), 'bad');
     const id = save();
     if (!id) return;
+    busy.current = true;
     setInviting(true);
-    await sync.syncNow();
-    const { data, error } = await supabase.functions.invoke('staff-invite', { body: { clinic_id: clinicId, membership_id: id, redirect_to: appUrl('reset-password') } });
-    setInviting(false);
-    if (error || data?.error) return toast(data?.error || error.message, 'bad');
-    toast(t('invite_sent', { email: f.email }));
-    await sync.syncNow();
+    try {
+      // From now on this page edits the saved person, so another click can never add a second row.
+      if (!existing) nav(`/staff/${id}`, { replace: true });
+      const sent = await sync.waitSent('memberships', id);
+      if (!sent.ok) return toast(sent.error === 'timeout' ? t('invite_not_synced') : serverMessage(sent.error), 'bad');
+      const { data, error } = await supabase.functions.invoke('staff-invite', { body: { clinic_id: clinicId, membership_id: id, redirect_to: appUrl('reset-password') } });
+      let why = data?.error;
+      if (error && !why) why = (await error.context?.json?.().catch(() => null))?.error || error.message;
+      if (why) return toast(inviteError(why), 'bad');
+      toast(t('invite_sent', { email: f.email }));
+      await sync.syncNow();
+    } finally {
+      busy.current = false;
+      setInviting(false);
+    }
   };
 
   const disabled = !manage || (self && !me?.is_owner);
@@ -183,7 +204,7 @@ export function StaffForm() {
         {manage && (
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-secondary btn-md" onClick={() => nav('/staff')}>{t('cancel')}</button>
-            <button type="button" className="btn-primary btn-md" onClick={() => { if (save()) nav('/staff'); }}>{t('save')}</button>
+            <button type="button" className="btn-primary btn-md" disabled={inviting} onClick={() => { if (busy.current) return; busy.current = true; if (save()) nav('/staff'); else busy.current = false; }}>{t('save')}</button>
           </div>
         )}
       </div>
@@ -194,6 +215,8 @@ export function StaffForm() {
 export function Payroll() {
   const { clinicId, clinic, can } = useApp();
   const entries = useTable('payroll_entries');
+  // The owner, and the accountant (payroll view plus expenses), may record payroll.
+  const canPay = can('staff.manage') || (can('payroll.view') && can('expenses.edit'));
   const staff = useTable('memberships');
   const toast = useToast();
   const [month, setMonth] = useState(addMonths(monthStart(), -1));
@@ -254,7 +277,7 @@ export function Payroll() {
                 <td className="tabular">{money(x.r.billed, cur)}<div className="text-caption muted">{Number(x.r.commission_percent)}%</div></td>
                 {['base', 'commission', 'bonus', 'deductions'].map((k) => {
                   const field = k === 'base' ? 'base_salary' : k;
-                  return <td key={k}><input className="field min-h-9 h-9 w-28 tabular" type="number" min="0" value={x[k]} disabled={!can('staff.manage')} aria-label={t(field)}
+                  return <td key={k}><input className="field min-h-9 h-9 w-28 tabular" type="number" min="0" value={x[k]} disabled={!canPay} aria-label={t(field)}
                     onChange={(e) => setEdit(x.r.membership_id, field, e.target.value)} /></td>;
                 })}
                 <td className="tabular text-label title">{money(x.net, cur)}</td>
@@ -265,7 +288,7 @@ export function Payroll() {
           </table>
         ) : <Empty />}
       </div>
-      {can('staff.manage') && rows.length > 0 && (
+      {canPay && rows.length > 0 && (
         <div className="flex justify-end gap-2 mt-4">
           <button type="button" className="btn-secondary btn-md" onClick={() => saveAll(false)}><Save size={16} />{t('save_payroll')}</button>
           <button type="button" className="btn-primary btn-md" onClick={() => saveAll(true)}>{t('mark_paid')}</button>

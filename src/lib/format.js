@@ -127,3 +127,26 @@ export function downloadCsv(filename, rows) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+// Arabic-Indic and Persian digits typed on Arabic keyboards become 0-9, and the Arabic decimal comma a point.
+export function toLatinDigits(v) {
+  return String(v ?? '')
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[٫,]/g, '.');
+}
+
+// Search that ignores the spelling differences people make when typing Arabic names and phones.
+export function searchKey(v) {
+  let s = toLatinDigits(String(v ?? '').toLowerCase())
+    .replace(/[ً-ْـ]/g, '') // harakat and tatweel
+    .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
+  // phone numbers: +20 1xx and 01xx are the same number
+  s = s.replace(/\+?20(?=1\d{9}\b)/g, '0').replace(/[\s-]/g, (c, i, str) => (/\d/.test(str[i - 1] || '') && /\d/.test(str[i + 1] || '') ? '' : c));
+  return s;
+}
+export const matchesSearch = (q, values) => {
+  const k = searchKey(q).trim();
+  if (!k) return true;
+  return values.some((v) => v != null && searchKey(v).includes(k));
+};

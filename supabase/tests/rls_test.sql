@@ -49,7 +49,7 @@ reset role;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
 set role authenticated;
 insert into t.ids values ('clinicB', public.create_clinic('Clinic B', null, 'SAR', 'SA', 'Owner B', null));
-insert into public.patients (clinic_id, first_name_en, last_name_en) values (t.id('clinicB'), 'Bee', 'Patient');
+insert into public.patients (clinic_id, first_name_en, last_name_en, consent_given_at) values (t.id('clinicB'), 'Bee', 'Patient', now());
 insert into t.ids select 'patientB', id from public.patients where first_name_en = 'Bee';
 reset role;
 
@@ -62,12 +62,21 @@ insert into public.memberships (clinic_id, user_id, full_name_en, role_key, perm
 select t.id('clinicA'), '00000000-0000-0000-0000-00000000000d', 'Reception D', key, permissions from public.role_templates where key = 'reception';
 insert into public.memberships (clinic_id, user_id, full_name_en, role_key, permissions)
 select t.id('clinicA'), '00000000-0000-0000-0000-00000000000e', 'Senior E', key, permissions from public.role_templates where key = 'senior_physiotherapist';
+select t.expect((select count(*) from public.memberships where full_name_en in ('Junior C','Reception D','Senior E') and user_id is not null) = 0, 'staff added in the app are not linked to accounts');
+-- the invite function (service role) links the accounts
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+update public.memberships set user_id = '00000000-0000-0000-0000-00000000000c' where full_name_en = 'Junior C';
+update public.memberships set user_id = '00000000-0000-0000-0000-00000000000d' where full_name_en = 'Reception D';
+update public.memberships set user_id = '00000000-0000-0000-0000-00000000000e' where full_name_en = 'Senior E';
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
 insert into t.ids select 'memC', id from public.memberships where user_id = '00000000-0000-0000-0000-00000000000c';
 insert into t.ids select 'memE', id from public.memberships where user_id = '00000000-0000-0000-0000-00000000000e';
 
-insert into public.patients (clinic_id, first_name_en, last_name_en, primary_therapist_id)
-values (t.id('clinicA'), 'Ahmed', 'Hassan', t.id('memC')),
-       (t.id('clinicA'), 'Mona', 'Ali', t.id('memE'));
+insert into public.patients (clinic_id, first_name_en, last_name_en, primary_therapist_id, consent_given_at)
+values (t.id('clinicA'), 'Ahmed', 'Hassan', t.id('memC'), now()),
+       (t.id('clinicA'), 'Mona', 'Ali', t.id('memE'), now());
 insert into t.ids select 'patC', id from public.patients where first_name_en = 'Ahmed';
 insert into t.ids select 'patE', id from public.patients where first_name_en = 'Mona';
 select t.expect((select file_number from public.patients where id = t.id('patC')) like 'PZ-0000_', 'patients get file numbers');
@@ -76,6 +85,7 @@ select t.expect((select file_number from public.patients where id = t.id('patC')
 select t.expect((select count(*) from public.clinics where id = t.id('clinicB')) = 0, 'owner A cannot see clinic B');
 select t.expect((select count(*) from public.patients where id = t.id('patientB')) = 0, 'owner A cannot see clinic B patients');
 select t.expect_error(format('insert into public.patients (clinic_id, first_name_en, last_name_en) values (%L, ''X'', ''Y'')', t.id('clinicB')), 'insert patient into another clinic');
+select t.expect_error(format('insert into public.patients (clinic_id, first_name_en, last_name_en) values (%L, ''X'', ''Y'')', t.id('clinicA')), 'patient without consent');
 select t.expect_error(format('insert into public.treatment_sessions (clinic_id, patient_id) values (%L, %L)', t.id('clinicA'), t.id('patientB')), 'note for a patient of another clinic');
 update public.patients set last_name_en = 'Hacked' where id = t.id('patientB');
 reset role;

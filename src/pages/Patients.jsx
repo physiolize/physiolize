@@ -4,9 +4,9 @@ import { UserPlus, Search, Download } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
-import { patientName, patientOtherName, personName, age, fmtDate, localDateOf, today, downloadCsv } from '../lib/format.js';
+import { patientName, patientOtherName, personName, age, fmtDate, localDateOf, today, downloadCsv, searchKey } from '../lib/format.js';
 import { PATIENT_STATUS, CONDITION_GROUPS, conditionGroupLabel, label, tone } from '../lib/labels.js';
-import { PageHead, Empty, StatusChip, Avatar, Input, Select, TextArea, Checkbox, Tabs, useToast, showFirstError } from '../components/ui.jsx';
+import { PageHead, Empty, StatusChip, Avatar, Input, Select, TextArea, Checkbox, Tabs, useToast, showFirstError, firstClick } from '../components/ui.jsx';
 
 export function PatientList() {
   const { can, me } = useApp();
@@ -31,12 +31,12 @@ export function PatientList() {
   }, [appts]);
 
   const rows = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = searchKey(q).trim();
     return patients
       .filter((p) => status === 'all' || p.status === status)
       .filter((p) => !therapist || p.primary_therapist_id === therapist)
-      .filter((p) => !s || [p.first_name_en, p.last_name_en, p.first_name_ar, p.last_name_ar, p.file_number, p.phone, p.national_id, p.diagnosis]
-        .some((v) => v && String(v).toLowerCase().includes(s)))
+      .filter((p) => !s || [p.first_name_en, p.last_name_en, p.first_name_ar, p.last_name_ar, `${p.first_name_en || ''} ${p.last_name_en || ''}`, `${p.first_name_ar || ''} ${p.last_name_ar || ''}`, p.file_number, p.phone, p.national_id, p.diagnosis]
+        .some((v) => v && searchKey(v).includes(s)))
       .sort((a, b) => patientName(a).localeCompare(patientName(b), getLang()));
   }, [patients, q, status, therapist]);
 
@@ -159,6 +159,7 @@ export function PatientForm() {
     clean.last_name_en = clean.last_name_en || clean.last_name_ar;
     clean.status = clean.status || 'active';
     let pid = id;
+    if (!firstClick('patient')) return;
     if (existing) {
       const patch = Object.fromEntries(Object.entries(clean).filter(([k, v]) => (existing[k] ?? null) !== v));
       if (consent && !existing.consent_given_at) patch.consent_given_at = new Date().toISOString();

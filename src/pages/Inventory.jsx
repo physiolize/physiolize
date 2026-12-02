@@ -3,8 +3,8 @@ import { Plus, PackagePlus, PackageMinus, AlertTriangle } from 'lucide-react';
 import { useApp, useTable } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L } from '../lib/i18n.js';
-import { money, num, fmtDateTime } from '../lib/format.js';
-import { PageHead, Stat, Empty, Modal, Input, useToast } from '../components/ui.jsx';
+import { money, num, fmtDateTime, toLatinDigits } from '../lib/format.js';
+import { PageHead, Stat, Empty, Modal, Input, useToast, firstClick } from '../components/ui.jsx';
 
 function ItemModal({ item, onClose }) {
   const toast = useToast();
@@ -12,6 +12,7 @@ function ItemModal({ item, onClose }) {
   const [error, setError] = useState('');
   const save = () => {
     if (!f.name_en.trim() && !f.name_ar.trim()) return setError(t('required'));
+    if (!firstClick('item')) return;
     const row = { name_en: f.name_en.trim() || f.name_ar.trim(), name_ar: f.name_ar.trim() || null, category: f.category || null, unit: f.unit || null,
       reorder_level: Number(f.reorder_level || 0), unit_cost: Number(f.unit_cost || 0), supplier: f.supplier || null };
     if (item) sync.update('inventory_items', item.id, row);
@@ -43,9 +44,13 @@ function MoveModal({ item, mode, onClose }) {
   const toast = useToast();
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const have = Number(item.quantity) || 0;
   const save = () => {
-    const n = Math.abs(Number(qty));
-    if (!n) return;
+    const n = Math.abs(Number(toLatinDigits(qty)));
+    if (!n) return setError(t('required'));
+    if (mode !== 'receive' && n > have) return setError(t('not_enough_stock', { n: have }));
+    if (!firstClick('move')) return;
     sync.insert('inventory_movements', { item_id: item.id, change: mode === 'receive' ? n : -n, reason: mode === 'receive' ? 'received' : 'used', note: note.trim() || null });
     toast(t('saved'));
     onClose();
@@ -54,7 +59,8 @@ function MoveModal({ item, mode, onClose }) {
     <Modal title={`${mode === 'receive' ? t('receive') : t('use')} · ${L(item)}`} onClose={onClose}
       footer={<><button type="button" className="btn-secondary btn-md" onClick={onClose}>{t('cancel')}</button><button type="button" className="btn-primary btn-md" onClick={save}>{t('save')}</button></>}>
       <div className="space-y-3">
-        <Input label={`${t('quantity')} (${item.unit || ''})`} type="number" min="1" value={qty} onChange={(e) => setQty(e.target.value)} />
+        <Input label={`${t('quantity')} (${item.unit || ''})`} inputMode="decimal" value={qty} onChange={(e) => { setQty(e.target.value); setError(''); }}
+          error={error} hint={mode !== 'receive' ? t('in_stock_now', { n: have }) : undefined} />
         <Input label={t('notes')} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
     </Modal>

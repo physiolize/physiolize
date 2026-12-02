@@ -5,6 +5,7 @@ import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { supabase } from '../lib/supabase.js';
 import { t, L } from '../lib/i18n.js';
+import { SafetyBanner } from './Clinical.jsx';
 import { patientName, patientOtherName, personName, age, fmtDate, fmtDateTime, fmtTime, money, waLink } from '../lib/format.js';
 import { PATIENT_STATUS, APPT_STATUS, NOTE_STATUS, INVOICE_STATUS, FILE_KINDS, label, tone, conditionGroupLabel, conditionTypeLabel } from '../lib/labels.js';
 import { PageHead, Panel, Empty, StatusChip, Avatar, Tabs, LineChart, Modal, Select, Input, useToast, NotAllowed } from '../components/ui.jsx';
@@ -132,9 +133,9 @@ export default function PatientRecord() {
         </>} />
 
       <div className="flex flex-wrap gap-2 mb-5 no-print">
-        {can('schedule.edit') && <Link to={`/schedule/new?patient=${id}`} className="btn-accent btn-md"><CalendarPlus size={18} />{t('book_visit')}</Link>}
-        {can('clinical.edit') && <Link to={`/patients/${id}/session/new`} className="btn-primary btn-md"><PenLine size={18} />{t('new_session')}</Link>}
-        {can('clinical.edit') && <Link to={`/patients/${id}/assessment/new`} className="btn-secondary btn-md"><ClipboardList size={18} />{t('new_assessment')}</Link>}
+        {can('schedule.edit') && p.status !== 'discharged' && <Link to={`/schedule/new?patient=${id}`} className="btn-accent btn-md"><CalendarPlus size={18} />{t('book_visit')}</Link>}
+        {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/session/new`} className="btn-primary btn-md"><PenLine size={18} />{t('new_session')}</Link>}
+        {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/assessment/new`} className="btn-secondary btn-md"><ClipboardList size={18} />{t('new_assessment')}</Link>}
         {can('billing.edit') && <Link to={`/billing/invoice/new?patient=${id}`} className="btn-secondary btn-md"><Receipt size={18} />{t('new_invoice')}</Link>}
         {can('clinical.view') && <a href={`${import.meta.env.BASE_URL}print/case/${id}`} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-md"><Printer size={18} />{t('case_report')}</a>}
         {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/discharge`} className="btn-ghost btn-md"><LogOut size={18} />{t('discharge')}</Link>}
@@ -143,6 +144,7 @@ export default function PatientRecord() {
         )}
       </div>
 
+      <PatientAlerts p={p} />
       <Tabs value={tab} onChange={setTab} tabs={tabs} />
 
       {tab === 'overview' && (
@@ -301,3 +303,14 @@ export default function PatientRecord() {
   );
 }
 
+// What everyone opening this record must notice first: discharge, a clinical hold, and the safety notes.
+function PatientAlerts({ p }) {
+  const { can } = useApp();
+  return (
+    <>
+      {p.status === 'discharged' && <p className="chip chip-grey mb-4 whitespace-normal">{t('patient_discharged_note')}</p>}
+      {p.status === 'on_hold' && <p role="note" className="chip chip-bad mb-4 whitespace-normal">{t('clinical_hold_note')}</p>}
+      {can('clinical.view') && <SafetyBanner patientId={p.id} />}
+    </>
+  );
+}

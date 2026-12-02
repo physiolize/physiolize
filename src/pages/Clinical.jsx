@@ -6,7 +6,7 @@ import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
 import { patientName, personName, fmtDate, fmtTime, today, localDateOf } from '../lib/format.js';
 import { NOTE_STATUS, CONDITION_TYPES, label, tone, conditionTypeLabel } from '../lib/labels.js';
-import { PageHead, Empty, StatusChip, Input, Select, TextArea, PainScale, NeutralScale, Checkbox, ConfirmButton, Modal, useToast, showFirstError } from '../components/ui.jsx';
+import { PageHead, Empty, StatusChip, Input, Select, TextArea, PainScale, NeutralScale, Checkbox, ConfirmButton, Modal, useToast, showFirstError, firstClick } from '../components/ui.jsx';
 
 const FUNCTIONAL_SCALES = ['Oswestry (ODI)', 'Neck Disability Index', 'DASH', 'QuickDASH', 'LEFS', 'KOOS', 'WOMAC', 'Berg balance', 'Timed Up and Go (s)', 'SPADI', 'VISA-A', 'Other'];
 
@@ -39,7 +39,7 @@ function readAutosave(key, since) {
 function clearAutosave(key) { try { localStorage.removeItem(DRAFT_PREFIX + key); } catch { /* ignore */ } }
 
 // Allergies, precautions and red flags, shown wherever treatment is written.
-function SafetyBanner({ patientId }) {
+export function SafetyBanner({ patientId }) {
   const history = useRow('medical_history', patientId);
   const assessments = useTable('assessments');
   const latest = useMemo(() => assessments.filter((a) => a.patient_id === patientId && a.status !== 'draft')
@@ -230,6 +230,7 @@ export function AssessmentForm() {
   const canSign = () => { const e = problem(); setError(e); if (e) showFirstError(); return !e; };
   const save = (status) => {
     if (status === 'signed' && !canSign()) return;
+    if (!firstClick('assessment')) return;
     clearAutosave(draftKey);
     const row = {
       patient_id: patient.id, template_id: template?.id || null, condition_type: f.condition_type, assessed_on: f.assessed_on,
@@ -239,7 +240,12 @@ export function AssessmentForm() {
     };
     if (existing) sync.update('assessments', existing.id, row);
     else sync.insert('assessments', { ...row, author_id: me?.id });
-    toast(t('saved'));
+    // Red flags signed: the patient goes on hold, so nobody books routine treatment by mistake.
+    const flagged = (f.answers?.red_flags || []).some((x) => x !== 'none');
+    if (status === 'signed' && flagged && patient.status === 'active' && can('patients.edit')) {
+      sync.update('patients', patient.id, { status: 'on_hold' });
+      toast(t('put_on_hold'), 'bad');
+    } else toast(t('saved'));
     nav(`/patients/${patient.id}?tab=assessments`);
   };
 
@@ -303,8 +309,13 @@ export function SessionForm() {
   const myAppts = useMemo(() => appts.filter((a) => a.patient_id === patientId && ['checked_in', 'completed', 'scheduled'].includes(a.status))
     .sort((a, b) => b.starts_at.localeCompare(a.starts_at)).slice(0, 20), [appts, patientId]);
   const draftKey = `${me?.id}:session:${noteId || `${patientId}:${params.get('appt') || ''}`}`;
+  // A note written from the patient record belongs to today's visit, preferably the one with me.
+  const todayAppt = () => {
+    const todays = appts.filter((a) => a.patient_id === patientId && localDateOf(a.starts_at) === today() && ['scheduled', 'checked_in', 'completed'].includes(a.status));
+    return (todays.find((a) => a.therapist_id === me?.id) || todays[0])?.id || '';
+  };
   const [f, setF] = useState(() => readAutosave(draftKey, existing?.updated_at) || (existing ? { ...existing } : {
-    appointment_id: params.get('appt') || '', session_date: params.get('appt') ? localDateOf(appts.find((a) => a.id === params.get('appt'))?.starts_at || new Date()) : today(),
+    appointment_id: params.get('appt') || todayAppt(), session_date: params.get('appt') ? localDateOf(appts.find((a) => a.id === params.get('appt'))?.starts_at || new Date()) : today(),
     note_format: 'soap', subjective: '', objective: '', assessment: '', plan: '', free_text: '', pain_before: null, pain_after: null, modality_ids: [],
   }));
   const editable = !existing || (existing.status === 'draft' && existing.author_id === me?.id);
@@ -322,6 +333,7 @@ export function SessionForm() {
   };
   const save = (status) => {
     if (status === 'signed' && !canSign()) return;
+    if (!firstClick('session')) return;
     clearAutosave(draftKey);
     const row = {
       patient_id: patient.id, appointment_id: f.appointment_id || null, session_date: f.session_date, note_format: f.note_format,
@@ -455,6 +467,7 @@ export function DischargeForm() {
   if (!patient) return <Empty title={t('not_found')} />;
   const save = () => {
     const reasonText = t(`reason_${f.reason}`);
+    if (!firstClick('discharge')) return;
     sync.insert('discharges', { patient_id: id, discharged_on: f.discharged_on, reason: reasonText, outcome_summary: f.outcome_summary.trim() || null, recommendations: f.recommendations.trim() || null, author_id: me?.id });
     // The server marks the patient discharged; mirror it on this device straight away.
     const p = sync.row('patients', id);

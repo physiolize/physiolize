@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.4.0 · 2026-12-02
+
+Fixes from the full review (simulation, security, UX and design).
+
+- Staff invitations:
+  - Clicking "Send invitation" saves the person once, waits until the record reaches the server, then sends the email. No more "non-2xx" errors and no duplicate staff.
+  - One active staff record per email in a clinic; existing duplicates are switched off.
+  - The invitation and password-reset links open the password page for the right account, even in a browser where someone else is signed in, and the tokens are removed from the address bar. An expired or used link says so and offers a new one, instead of loading forever.
+  - Password-reset emails work when opened on another device.
+  - Invited people must set a password before using the app. The invite link always points to this app.
+- Menus and dialogs: the account menu closes on an outside click, on Escape and when the page changes. Dialogs open above the page, so the sync dialog closes properly too.
+- Saving: a change the server refuses is undone on screen and explained in a message (in Arabic where translated), instead of looking saved. Duplicate codes and closed days are reported, not silently dropped. A double click no longer creates two invoices, bookings or patients.
+- Clinical safety: signing an assessment with red flags puts the patient on hold; the hold, allergies and red flags show on the patient record, the visit card and the booking form. Discharged patients cannot be booked or given new notes until the case is reopened.
+- Money and stock: payments on a closed day are stopped in the form. The server refuses payments above the balance and stock below zero. Finishing a visit uses a package session automatically. Refund receipts are titled as refunds and show the reason. The accountant can record payroll.
+- Settings lists check numbers, required fields and duplicate coupon codes next to the field.
+- Arabic: number fields accept Arabic digits; patient search ignores hamza, taa marbuta and alef maqsura differences and matches 01… and +201… phone numbers; mixed Arabic and English text no longer jumps around.
+- Schedule: overlapping visits sit side by side, 30-minute visits show both lines, and weekday names fit on phones.
+- Dark mode: status colours, field borders and chart lines are readable.
+- Server: new patients need consent, a clinic cannot mark itself as the sample clinic, staff added in the app are never linked to an existing account directly, and table-level shortcuts around row security are removed.
+
 ## 1.3.0 · 2026-12-01
 
 - Subscriptions: every clinic has a plan (Solo 399, Clinic 899, Center 1,799 EGP a month) and a subscription status.

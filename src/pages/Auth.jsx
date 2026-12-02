@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, MailCheck, Languages, Building2, FlaskConical } from 'lucide-react';
-import { supabase } from '../lib/supabase.js';
+import { supabase, linkClient, linkTokens } from '../lib/supabase.js';
 import { useApp } from '../lib/app.jsx';
 import { SignOutButton } from '../components/SignOut.jsx';
 import { t, getLang } from '../lib/i18n.js';
@@ -131,7 +131,7 @@ export function ForgotPassword() {
   const submit = async (e) => {
     e.preventDefault();
     if (!EMAIL_RE.test(email.trim())) return setError(t('enter_valid_email'));
-    await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: appUrl('reset-password') });
+    await linkClient.auth.resetPasswordForEmail(email.trim(), { redirectTo: appUrl('reset-password') });
     setSent(true);
   };
   return (
@@ -149,27 +149,57 @@ export function ForgotPassword() {
 
 // Reached from the reset email, or from a staff invitation.
 export function ResetPassword() {
-  const { session, setRecovery } = useApp();
+  const { session, recovery, setRecovery } = useApp();
   const nav = useNavigate();
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const invited = /type=invite/.test(window.location.hash + window.location.search);
+  // 'checking' while a link is being opened, 'ready' to show the form, 'expired' when the link is no good.
+  const [state, setState] = useState(linkTokens ? (linkTokens.error ? 'expired' : 'checking') : 'waiting');
+  const [invited] = useState(linkTokens?.type === 'invite' || !!session?.user?.app_metadata?.must_set_password);
+  useEffect(() => {
+    if (!linkTokens || linkTokens.error || linkTokens.used) return;
+    linkTokens.used = true;
+    (async () => {
+      // A link opened in a browser where someone else is signed in must act for the link's owner only.
+      await supabase.auth.signOut({ scope: 'local' });
+      const { error: err } = await supabase.auth.setSession({ access_token: linkTokens.access_token, refresh_token: linkTokens.refresh_token });
+      if (err) return setState('expired');
+      setRecovery(true);
+      setState('ready');
+    })();
+  }, [setRecovery]);
+  useEffect(() => {
+    if (state !== 'waiting') return undefined;
+    if (session && recovery) { setState('ready'); return undefined; }
+    const id = setTimeout(() => setState('expired'), 4000);
+    return () => clearTimeout(id);
+  }, [state, session, recovery]);
   const submit = async (e) => {
     e.preventDefault();
     if (password.length < 10) return setError(t('password_short'));
     setBusy(true);
     const { error: err } = await supabase.auth.updateUser({ password });
+    if (err) { setBusy(false); return setError(err.message); }
+    if (session?.user?.app_metadata?.must_set_password) {
+      await supabase.rpc('password_set');
+      await supabase.auth.refreshSession();
+    }
     setBusy(false);
-    if (err) return setError(err.message);
     setRecovery(false);
     nav('/', { replace: true });
   };
   return (
     <AuthFrame>
       <h2 className="text-title-3 title mb-4">{invited ? t('invited_title') : t('set_password')}</h2>
-      {!session ? <p className="muted">{t('loading')}</p> : (
+      {state === 'expired' ? (
+        <div className="space-y-4" role="alert">
+          <p className="text-body">{t('link_expired')}</p>
+          <Link to="/forgot-password" className="btn-primary btn-lg w-full">{t('send_new_link')}</Link>
+        </div>
+      ) : state !== 'ready' ? <p className="muted">{t('loading')}</p> : (
         <form onSubmit={submit} className="space-y-4" noValidate>
+          {session?.user?.email && <p className="text-body muted">{t('setting_password_for')} <span className="ltr font-medium title">{session.user.email}</span></p>}
           <PasswordInput label={t('new_password')} value={password} onChange={setPassword} autoComplete="new-password" error={error} hint={t('password_hint')} />
           <button type="submit" className="btn-primary btn-lg w-full" disabled={busy}>{t('set_password')}</button>
         </form>

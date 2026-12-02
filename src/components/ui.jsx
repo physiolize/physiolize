@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState, createContext, useContext, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { X, Inbox, ShieldAlert, ChevronLeft, ChevronRight } from 'lucide-react';
 import { t, getLang } from '../lib/i18n.js';
+import { toLatinDigits } from '../lib/format.js';
 import { useApp } from '../lib/app.jsx';
 
 export const asset = (p) => `${import.meta.env.BASE_URL}${p.replace(/^\//, '')}`;
@@ -95,10 +97,37 @@ export function Field({ label, hint, error, required, children, className = '' }
   );
 }
 
+// Number fields accept Arabic digits too (a number input silently drops them), and keep what the
+// person is typing ("12." or "0.0") while the form holds the parsed number.
+function NumberField({ value, onChange, type: _type, ...rest }) {
+  const [raw, setRaw] = useState(value ?? '');
+  const shown = raw !== '' && Number(raw) === Number(value) ? raw : (value ?? '');
+  return (
+    <input {...rest} type="text" inputMode="decimal" dir="ltr" value={shown}
+      onChange={(e) => {
+        const v = toLatinDigits(e.target.value);
+        setRaw(v);
+        if (v !== e.target.value) e.target.value = v;
+        onChange?.(e);
+      }} />
+  );
+}
+
+// A double click or a double Enter must not save twice (two invoices, two bookings).
+const lastSubmit = new Map();
+export function firstClick(key, ms = 1200) {
+  const now = Date.now();
+  if (now - (lastSubmit.get(key) || 0) < ms) return false;
+  lastSubmit.set(key, now);
+  return true;
+}
+
 export function Input({ label, hint, error, required, className = '', ...props }) {
   return (
     <Field label={label} hint={hint} error={error} required={required} className={className}>
-      {(id) => <input id={id} className="field" aria-invalid={error ? 'true' : undefined} required={required} {...props} />}
+      {(id) => (props.type === 'number'
+        ? <NumberField id={id} className="field" aria-invalid={error ? 'true' : undefined} required={required} {...props} />
+        : <input id={id} className="field" aria-invalid={error ? 'true' : undefined} required={required} {...props} />)}
     </Field>
   );
 }
@@ -189,6 +218,9 @@ export function Tabs({ tabs, value, onChange }) {
   );
 }
 
+// Open dialogs, newest last: only the top one answers Escape and keeps Tab inside it.
+const modalStack = [];
+
 export function Modal({ title, onClose, children, footer, wide }) {
   const ref = useRef(null);
   const bodyRef = useRef(null);
@@ -201,8 +233,11 @@ export function Modal({ title, onClose, children, footer, wide }) {
     const first = body?.querySelector('[autofocus], [data-autofocus]') || body?.querySelector('input:not([type=hidden]), select, textarea')
       || ref.current?.querySelector('button');
     first?.focus();
+    const me = {};
+    modalStack.push(me);
     const onKey = (e) => {
-      if (e.key === 'Escape') closeRef.current();
+      if (modalStack[modalStack.length - 1] !== me) return;
+      if (e.key === 'Escape') { e.stopPropagation(); closeRef.current(); }
       if (e.key === 'Tab' && ref.current) {
         const f = [...ref.current.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')];
         if (!f.length) return;
@@ -211,9 +246,10 @@ export function Modal({ title, onClose, children, footer, wide }) {
       }
     };
     document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); prev?.focus?.(); };
+    return () => { document.removeEventListener('keydown', onKey); modalStack.splice(modalStack.indexOf(me), 1); prev?.focus?.(); };
   }, []);
-  return (
+  // Rendered at page level, so no parent (such as the blurred header) can clip or trap it.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={title}
         className={`rise w-full ${wide ? 'sm:max-w-2xl' : 'sm:max-w-md'} max-h-[92vh] overflow-y-auto rounded-t-xl2 sm:rounded-xl2 bg-white dark:bg-night-surface shadow-lifted`}>
@@ -224,7 +260,8 @@ export function Modal({ title, onClose, children, footer, wide }) {
         <div ref={bodyRef} className="px-5 pb-4">{children}</div>
         {footer && <div className="flex flex-wrap justify-end gap-2 px-5 py-3 border-t line">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -234,7 +271,7 @@ export function ToastProvider({ children }) {
   const push = useCallback((text, tone = 'ok') => {
     const id = Math.random();
     setItems((x) => [...x, { id, text, tone }]);
-    setTimeout(() => setItems((x) => x.filter((i) => i.id !== id)), 3500);
+    setTimeout(() => setItems((x) => x.filter((i) => i.id !== id)), tone === 'bad' ? 7000 : 3500);
   }, []);
   return (
     <ToastCtx.Provider value={push}>
@@ -296,7 +333,7 @@ export function BarChart({ data, height = 180, series = [{ key: 'value', color: 
   );
 }
 
-export function LineChart({ points, height = 150, max = 10, color = '#0b3954' }) {
+export function LineChart({ points, height = 150, max = 10, color = 'var(--chart-line, #0b3954)' }) {
   if (points.length < 2) return <Empty title="—" />;
   const W = 300; const H = 100;
   const step = W / (points.length - 1);
@@ -306,9 +343,9 @@ export function LineChart({ points, height = 150, max = 10, color = '#0b3954' })
     <div className="ltr">
       <svg viewBox={`-6 0 ${W + 12} ${H}`} className="w-full" style={{ height }} role="img">
         {[0, 0.5, 1].map((g) => <line key={g} x1="0" x2={W} y1={5 + (H - 10) * g} y2={5 + (H - 10) * g} stroke="var(--line)" strokeWidth="0.6" />)}
-        <path d={d} fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" />
+        <path d={d} fill="none" style={{ stroke: color }} strokeWidth="2.2" strokeLinejoin="round" />
         {xy.map(([x, y], i) => (
-          <circle key={i} cx={x} cy={y} r="3.4" fill="var(--surface)" stroke={color} strokeWidth="2"><title>{`${points[i].label}: ${points[i].value}/${max}`}</title></circle>
+          <circle key={i} cx={x} cy={y} r="3.4" fill="var(--surface)" style={{ stroke: color }} strokeWidth="2"><title>{`${points[i].label}: ${points[i].value}/${max}`}</title></circle>
         ))}
       </svg>
       <div className="flex justify-between text-caption muted mt-1"><span>{points[0].label}</span><span>{points[points.length - 1].label}</span></div>

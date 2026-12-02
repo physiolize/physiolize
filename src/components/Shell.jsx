@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Sun as SunIcon, Users, CalendarDays, BarChart3, Receipt, Package, UserCog, Wallet,
@@ -8,9 +8,9 @@ import {
 import { useApp, useSyncState, useTable } from '../lib/app.jsx';
 import { SignOutButton } from './SignOut.jsx';
 import { sync } from '../lib/sync.js';
-import { t, L } from '../lib/i18n.js';
-import { fmtDateTime, patientName, patientOtherName, personName } from '../lib/format.js';
-import { asset, Modal, Avatar } from './ui.jsx';
+import { t, L, serverMessage } from '../lib/i18n.js';
+import { fmtDateTime, patientName, patientOtherName, personName, searchKey } from '../lib/format.js';
+import { asset, Modal, Avatar, useToast } from './ui.jsx';
 
 export function useNav() {
   const { can, me } = useApp();
@@ -34,6 +34,9 @@ export function useNav() {
 function SyncBadge() {
   const s = useSyncState();
   const [open, setOpen] = useState(false);
+  const toast = useToast();
+  // A change the server refused must not pass quietly: the screen already shows it undone.
+  useEffect(() => sync.onFailure((op) => toast(`${t('not_saved')}: ${serverMessage(op.error)}`, 'bad')), [toast]);
   const failed = s.failed.length;
   let icon = Cloud; let text = t('sync_online'); let cls = 'text-ok-600';
   if (failed) { icon = AlertTriangle; text = t('sync_failed', { n: failed }); cls = 'text-bad-600'; }
@@ -60,7 +63,7 @@ function SyncBadge() {
                 {s.failed.map((op) => (
                   <li key={op.seq} className="panel p-3">
                     <div className="text-label-s title">{op.table || op.fn} · {op.op}</div>
-                    <div className="text-caption text-bad-600 mt-0.5 break-words">{op.error === 'not_allowed' ? t('not_allowed') : op.error}</div>
+                    <div className="text-caption text-bad-600 mt-0.5 break-words">{serverMessage(op.error)}</div>
                     <div className="flex gap-2 mt-2">
                       <button type="button" className="btn-secondary btn-sm" onClick={() => sync.retry(op.seq)}>{t('sync_retry')}</button>
                       <button type="button" className="btn-danger btn-sm" onClick={() => sync.discard(op.seq)}>{t('sync_discard')}</button>
@@ -81,10 +84,10 @@ function PatientSearch({ onClose }) {
   const nav = useNavigate();
   const [q, setQ] = useState('');
   const hits = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = searchKey(q).trim();
     if (!s) return patients.slice(0, 8);
-    return patients.filter((p) => [p.first_name_en, p.last_name_en, p.first_name_ar, p.last_name_ar, p.file_number, p.phone, p.national_id]
-      .some((v) => v && String(v).toLowerCase().includes(s))).slice(0, 12);
+    return patients.filter((p) => [p.first_name_en, p.last_name_en, p.first_name_ar, p.last_name_ar, `${p.first_name_en || ''} ${p.last_name_en || ''}`, `${p.first_name_ar || ''} ${p.last_name_ar || ''}`, p.file_number, p.phone, p.national_id]
+      .some((v) => v && searchKey(v).includes(s))).slice(0, 12);
   }, [q, patients]);
   return (
     <Modal title={t('find_patient')} onClose={onClose}>
@@ -112,16 +115,27 @@ function UserMenu() {
   const { me, user, prefs, setPrefs, memberships, setClinic, clinicId } = useApp();
   const [open, setOpen] = useState(false);
   const nav = useNavigate();
+  const loc = useLocation();
+  const box = useRef(null);
+  // Close on a click anywhere outside the menu, on Escape, and when the page changes.
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
+    const key = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', key); };
+  }, [open]);
+  useEffect(() => { setOpen(false); }, [loc.pathname]);
   const name = personName(me) || user?.email;
   return (
-    <div className="relative">
+    <div className="relative" ref={box}>
       <button type="button" className="flex items-center gap-2 h-10 ps-1 pe-2 rounded-field hover:bg-ink-100 dark:hover:bg-night-elevated" onClick={() => setOpen(!open)} aria-expanded={open}>
         <Avatar name={name} size={32} />
         <span className="hidden sm:block text-label title max-w-[160px] truncate">{name}</span>
       </button>
       {open && (
         <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div className="absolute end-0 mt-2 w-64 z-50 panel shadow-lifted p-1.5 rise">
             <div className="px-3 py-2 text-caption muted truncate ltr text-start">{user?.email}</div>
             <button type="button" className="navlink w-full" onClick={() => { setOpen(false); nav('/profile'); }}><User size={16} />{t('my_profile')}</button>
@@ -225,7 +239,7 @@ export default function Shell() {
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-16 bg-white/95 dark:bg-night-surface/95 backdrop-blur border-b line flex items-center justify-between gap-2 px-3 lg:px-6 sticky top-0 z-30 no-print">
+        <header className="h-16 bg-white dark:bg-night-surface border-b line flex items-center justify-between gap-2 px-3 lg:px-6 sticky top-0 z-30 no-print">
           <div className="flex items-center gap-2 min-w-0">
             <button type="button" className="lg:hidden btn-ghost btn-icon" onClick={() => setMobileOpen(true)} aria-label={t('more')}><Menu size={20} /></button>
             <Link to="/" className="lg:hidden flex items-center" aria-label={t('app_name')}>{logo(26)}</Link>

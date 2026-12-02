@@ -38,7 +38,7 @@
   --ink: #f4f6f2; --ink-muted: #afc0ca; --ink-subtle: #8499a6;
   --line: #1e4459; --line-strong: #6f8fa1;
   --primary: #aed1cc; --on-primary: #06202f;
-  --accent-text: #c98196; --teal-strong: #86bab2;
+  --accent-text: #c98196; --teal-strong: #86bab2; --chart-line: #86bab2;
   --success: #5cc191; --warning: #f0b34a; --error: #f2726b;
   --focus-ring: #aed1cc;
   color-scheme: dark;
@@ -56,7 +56,7 @@ body {
 html[lang="ar"] body { line-height: 26px; }
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 /* Numbers, codes and phone numbers read left to right inside Arabic text. */
-.ltr { direction: ltr; unicode-bidi: embed; }
+.ltr { direction: ltr; unicode-bidi: isolate; }
 .tabular { font-variant-numeric: tabular-nums; }
 
 @layer components {
@@ -70,7 +70,7 @@ html[lang="ar"] body { line-height: 26px; }
   .field[aria-invalid="true"] { border-color: var(--error); }
   textarea.field { padding-top: 10px; padding-bottom: 10px; min-height: 88px; }
   select.field { padding-inline-end: 32px; }
-  .dark .field { background: #123a50; border-color: #1e4459; }
+  .dark .field { background: #123a50; border-color: #2b5a72; }
 
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-field font-medium cursor-pointer select-none transition-colors duration-100 whitespace-nowrap; }
   .btn:disabled, .btn[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
@@ -110,6 +110,13 @@ html[lang="ar"] body { line-height: 26px; }
   .dark .chip-brand { background: #123a50; color: #aed1cc; }
   .dark .chip-grey { background: #123a50; color: #afc0ca; }
   .dark .chip-accent { background: #3b0112; color: #c98196; }
+  /* Status colours written as plain utilities must stay readable on dark surfaces. */
+  .dark .text-ok-600 { color: #5cc191; }
+  .dark .text-warn-600, .dark .text-warn-700 { color: #f0b34a; }
+  .dark .text-bad-600, .dark .text-bad-700 { color: #f2726b; }
+  .dark .text-brand-600 { color: #aed1cc; }
+  .dark .text-teal-strong { color: var(--teal-strong); }
+  .dark .field { border-color: #2b5a72; }
 
   .navlink { @apply flex items-center gap-3 rounded-field px-3 py-2.5 text-label transition-colors; color: var(--ink-muted); }
   .navlink:hover { background: #ebeff1; color: var(--ink); }
