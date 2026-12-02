@@ -142,6 +142,7 @@ function SubscriptionPanel() {
     const { data, error } = await supabase.rpc('set_plan', { p_clinic: clinicId, p_plan: plan });
     if (!error && data) setSub(data);
   };
+  if (clinic?.is_demo) return <Panel title={t('subscription')}><p className="text-body">{t('sub_demo')}</p></Panel>;
   const mail = `mailto:${SALES_EMAIL}?subject=${encodeURIComponent(`Physiolize: ${clinic?.name_en || ''}`)}`;
   return (
     <div className="space-y-4">

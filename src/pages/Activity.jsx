@@ -1,9 +1,30 @@
 import { useEffect, useState } from 'react';
 import { useApp, useLookups } from '../lib/app.jsx';
 import { supabase } from '../lib/supabase.js';
-import { t } from '../lib/i18n.js';
+import { t, hasText, getLang } from '../lib/i18n.js';
 import { fmtDateTime, personName } from '../lib/format.js';
 import { PageHead, Empty } from '../components/ui.jsx';
+
+// Turns a column name such as full_name_ar into a readable label.
+function fieldLabel(col) {
+  const m = col.match(/^(.*)_(ar|en)$/);
+  const base = m ? m[1] : col;
+  const text = hasText(base) ? t(base) : hasText(col) ? t(col) : base.replace(/_/g, ' ');
+  if (!m || hasText(col)) return text;
+  return `${text} (${m[2] === 'ar' ? (getLang() === 'ar' ? 'عربي' : 'Arabic') : (getLang() === 'ar' ? 'إنجليزي' : 'English')})`;
+}
+
+const TABLES = {
+  patients: ['Patients', 'المرضى'], treatment_sessions: ['Session notes', 'ملاحظات الجلسات'], assessments: ['Assessments', 'التقييمات'],
+  appointments: ['Appointments', 'المواعيد'], invoices: ['Invoices', 'الفواتير'], payments: ['Payments', 'المدفوعات'],
+  memberships: ['Staff', 'الموظفون'], expenses: ['Expenses', 'المصروفات'], clinics: ['Clinic settings', 'إعدادات العيادة'],
+  medical_history: ['Medical history', 'التاريخ المرضي'], discharges: ['Discharges', 'خطابات الخروج'], patient_packages: ['Patient packages', 'باقات المرضى'],
+  package_usages: ['Package sessions used', 'جلسات الباقات المستخدمة'], insurance_claims: ['Insurance claims', 'مطالبات التأمين'], installments: ['Instalments', 'الأقساط'],
+  cash_closings: ['Cash closings', 'إغلاق الخزينة'], inventory_items: ['Inventory', 'المخزن'], payroll_runs: ['Payroll', 'المرتبات'],
+  services: ['Services', 'الخدمات'], packages: ['Packages', 'الباقات'], coupons: ['Coupons', 'الكوبونات'], insurers: ['Insurers', 'شركات التأمين'],
+  branches: ['Branches', 'الفروع'], patient_files: ['Patient files', 'ملفات المرضى'], inventory_movements: ['Stock movements', 'حركة المخزن'], payroll_entries: ['Payroll', 'المرتبات'],
+};
+const tableLabel = (name) => (TABLES[name] ? TABLES[name][getLang() === 'ar' ? 1 : 0] : fieldLabel(name));
 
 // The activity log lives only on the server (it is never copied to devices).
 export default function Activity() {
@@ -21,12 +42,12 @@ export default function Activity() {
     return () => { live = false; };
   }, [clinicId, table, page]);
   const byUser = Object.fromEntries(staff.filter((s) => s.user_id).map((s) => [s.user_id, s]));
-  const tables = ['patients', 'treatment_sessions', 'assessments', 'appointments', 'invoices', 'payments', 'memberships', 'expenses', 'clinics'];
+  const tables = ['patients', 'medical_history', 'treatment_sessions', 'assessments', 'discharges', 'appointments', 'invoices', 'payments', 'memberships', 'expenses', 'clinics'];
   return (
     <div className="rise">
       <PageHead title={t('activity')} actions={
         <select className="field w-auto" value={table} onChange={(e) => { setTable(e.target.value); setPage(0); }} aria-label={t('filter')}>
-          <option value="">{t('all')}</option>{tables.map((x) => <option key={x} value={x}>{x}</option>)}
+          <option value="">{t('all')}</option>{tables.map((x) => <option key={x} value={x}>{tableLabel(x)}</option>)}
         </select>} />
       {error && <p className="chip chip-warn mb-3">{error}</p>}
       <div className="panel overflow-x-auto">
@@ -37,8 +58,8 @@ export default function Activity() {
               <tr key={r.id}>
                 <td className="tabular whitespace-nowrap">{fmtDateTime(r.at)}</td>
                 <td>{personName(byUser[r.actor]) || '—'}</td>
-                <td>{t(`action_${r.action}`)} · <span className="ltr">{r.table_name}</span></td>
-                <td className="text-caption muted max-w-[420px] truncate ltr text-start">{r.changed ? Object.keys(r.changed).join(', ') : ''}</td>
+                <td>{t(`action_${r.action}`)}: {tableLabel(r.table_name)}</td>
+                <td className="text-caption muted max-w-[420px] truncate text-start">{r.changed ? Object.keys(r.changed).filter((k) => k !== 'updated_at').map(fieldLabel).join(getLang() === 'ar' ? '، ' : ', ') : ''}</td>
               </tr>))}
             </tbody>
           </table>

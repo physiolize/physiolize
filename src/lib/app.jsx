@@ -22,7 +22,8 @@ export function AppProvider({ children }) {
   const [prefs, setPrefsState] = useState(() => ({ lang: 'ar', theme: 'light', clinicId: null, ...readPrefs() }));
   const [session, setSession] = useState(undefined); // undefined = still checking
   const [memberships, setMemberships] = useState(readCachedMemberships);
-  const [membershipsLoaded, setMembershipsLoaded] = useState(false);
+  // Whose clinic list has been fetched; a new sign-in must fetch its own before choosing a clinic.
+  const [loadedFor, setLoadedFor] = useState(null);
   const [recovery, setRecovery] = useState(false);
 
   const setPrefs = useCallback((patch) => {
@@ -67,13 +68,14 @@ export function AppProvider({ children }) {
       setMemberships(data);
       try { localStorage.setItem(MEMBERSHIPS, JSON.stringify(data)); } catch { /* ignore */ }
     }
-    setMembershipsLoaded(true);
+    setLoadedFor(session.user.id);
   }, [session]);
 
   useEffect(() => {
     if (session) loadMemberships();
-    else if (session === null) setMembershipsLoaded(true);
   }, [session, loadMemberships]);
+
+  const membershipsLoaded = session === null || (!!session && loadedFor === session.user.id);
 
   // Choose a clinic: the last one used, else the first membership.
   const clinicId = useMemo(() => {
@@ -105,10 +107,11 @@ export function AppProvider({ children }) {
   // Returns false when there are changes not yet uploaded and the person has not chosen to discard them.
   const signOut = useCallback(async ({ discard = false } = {}) => {
     if (!(await sync.wipeSafe({ discard }))) return false;
+    // End the session first, so no screen briefly sees a signed-in user with no clinics.
+    await supabase.auth.signOut();
     try { localStorage.removeItem(MEMBERSHIPS); } catch { /* ignore */ }
     setMemberships([]);
     setPrefs({ clinicId: null });
-    await supabase.auth.signOut();
     return true;
   }, [setPrefs]);
 

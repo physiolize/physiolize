@@ -7,8 +7,14 @@ import { supabase } from '../lib/supabase.js';
 import { t, getLang } from '../lib/i18n.js';
 import { personName, money, monthStart, addMonths, downloadCsv } from '../lib/format.js';
 import { HOME_ROUTES } from '../lib/labels.js';
-import { PageHead, Panel, Empty, Avatar, Input, Select, Checkbox, useToast, StatusChip } from '../components/ui.jsx';
+import { PageHead, Panel, Empty, Avatar, Input, Select, Checkbox, useToast, StatusChip, showFirstError } from '../components/ui.jsx';
 import { appUrl } from './Auth.jsx';
+
+const AREA_LABELS = {
+  patients: ['Patients', 'المرضى'], clinical: ['Clinical notes', 'الملاحظات الطبية'], schedule: ['Schedule', 'المواعيد'],
+  billing: ['Billing', 'الحسابات'], reports: ['Reports', 'التقارير'], inventory: ['Inventory', 'المخزن'],
+  expenses: ['Expenses', 'المصروفات'], staff: ['Staff', 'الموظفون'], settings: ['Settings', 'الإعدادات'],
+};
 
 export function Staff() {
   const { can } = useApp();
@@ -87,7 +93,7 @@ export function StaffForm() {
     if (!f.full_name_en?.trim() && !f.full_name_ar?.trim()) er.name = t('required');
     if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) er.email = t('enter_valid_email');
     setErrors(er);
-    if (Object.keys(er).length) return null;
+    if (Object.keys(er).length) { showFirstError(); return; }
     const row = {
       full_name_en: f.full_name_en?.trim() || f.full_name_ar.trim(), full_name_ar: f.full_name_ar?.trim() || null,
       email: f.email?.trim().toLowerCase() || null, phone: f.phone?.trim() || null, role_key: f.role_key, permissions: f.permissions,
@@ -157,7 +163,7 @@ export function StaffForm() {
             <div className="grid sm:grid-cols-2 gap-x-6 gap-y-4">
               {Object.entries(areas).map(([area, perms]) => (
                 <fieldset key={area}>
-                  <legend className="text-label-s muted mb-1.5 uppercase">{area}</legend>
+                  <legend className="text-label-s muted mb-1.5">{AREA_LABELS[area] ? AREA_LABELS[area][ar ? 1 : 0] : area}</legend>
                   <div className="space-y-1.5">
                     {perms.map((p) => <Checkbox key={p.key} label={ar ? p.label_ar : p.label_en} checked={f.permissions.includes(p.key)} disabled={disabled} onChange={() => togglePerm(p.key)} />)}
                   </div>

@@ -6,7 +6,7 @@ import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
 import { patientName, patientOtherName, personName, age, fmtDate, localDateOf, today, downloadCsv } from '../lib/format.js';
 import { PATIENT_STATUS, CONDITION_GROUPS, conditionGroupLabel, label, tone } from '../lib/labels.js';
-import { PageHead, Empty, StatusChip, Avatar, Input, Select, TextArea, Checkbox, Tabs, useToast } from '../components/ui.jsx';
+import { PageHead, Empty, StatusChip, Avatar, Input, Select, TextArea, Checkbox, Tabs, useToast, showFirstError } from '../components/ui.jsx';
 
 export function PatientList() {
   const { can, me } = useApp();
@@ -153,7 +153,7 @@ export function PatientForm() {
     if (f.national_id && !/^\d{14}$/.test(f.national_id) && !/^[A-Z0-9-]{5,20}$/i.test(f.national_id)) er.national_id = t('required');
     if (!existing && !consent) er.consent = t('consent_needed');
     setErrors(er);
-    if (Object.keys(er).length) return;
+    if (Object.keys(er).length) { showFirstError(); return; }
     const clean = Object.fromEntries(Object.entries(f).filter(([k]) => k in EMPTY).map(([k, v]) => [k, typeof v === 'string' ? v.trim() || null : v]));
     clean.first_name_en = clean.first_name_en || clean.first_name_ar;
     clean.last_name_en = clean.last_name_en || clean.last_name_ar;

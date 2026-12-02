@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, MailCheck, Languages, Building2, FlaskConical } from 'lucide-react';
 import { supabase } from '../lib/supabase.js';
 import { useApp } from '../lib/app.jsx';
@@ -179,7 +179,7 @@ export function ResetPassword() {
 }
 
 export function Onboarding() {
-  const { loadMemberships, setClinic, memberships, user } = useApp();
+  const { loadMemberships, setClinic, memberships, user, session } = useApp();
   const [mode, setMode] = useState(null);
   const [form, setForm] = useState({ name_en: '', name_ar: '', country: 'EG', currency: 'EGP', me_en: '', me_ar: '', promo: '' });
   const [created, setCreated] = useState(null);
@@ -224,6 +224,7 @@ export function Onboarding() {
     }
     finish(data);
   };
+  if (session === null) return <Navigate to="/login" replace />;
   const ar = getLang() === 'ar';
   return (
     <AuthFrame wide>

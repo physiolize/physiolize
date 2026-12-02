@@ -6,7 +6,7 @@ import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
 import { patientName, personName, fmtDate, fmtTime, today, addDays, localDateOf, toTimestamp, hhmmOf, waLink, relDay } from '../lib/format.js';
 import { APPT_STATUS, VISIT_KINDS, label, tone } from '../lib/labels.js';
-import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, Checkbox, ConfirmButton, useToast, BackIcon, ForwardIcon } from '../components/ui.jsx';
+import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, Checkbox, ConfirmButton, useToast, BackIcon, ForwardIcon, showFirstError } from '../components/ui.jsx';
 import { isBilled } from '../lib/billing.js';
 import { recordPackageSession } from './Billing.jsx';
 
@@ -295,7 +295,7 @@ export function BookVisit() {
     if (!f.minutes || f.minutes < 5 || f.minutes > 480) er.minutes = t('minutes_range');
     if (overlap && !f.allow_overlap) er.overlap = t('overlap_blocked');
     setErrors(er);
-    if (Object.keys(er).length) return;
+    if (Object.keys(er).length) { showFirstError(); return; }
     const starts = toTimestamp(f.date, f.time);
     const ends = new Date(new Date(starts).getTime() + Number(f.minutes) * 60000).toISOString();
     const row = { patient_id: f.patient_id, therapist_id: f.therapist_id || null, service_id: f.service_id || null, kind: f.kind,

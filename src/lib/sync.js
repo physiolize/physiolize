@@ -369,14 +369,20 @@ class SyncEngine {
   }
 
   async enqueue(op) {
-    const db = await idb();
-    op.clinicId = this.clinicId;
-    op.userId = this.userId;
-    op.at = new Date().toISOString();
-    op.seq = await db.add('outbox', op);
-    this.outbox.push(op);
-    this.applyLocal(op);
-    this.emit(op.table ? [op.table] : undefined);
+    // Counted until the change is safely on the device, so leaving the page can be held back.
+    this.pendingWrites = (this.pendingWrites || 0) + 1;
+    try {
+      const db = await idb();
+      op.clinicId = this.clinicId;
+      op.userId = this.userId;
+      op.at = new Date().toISOString();
+      op.seq = await db.add('outbox', op);
+      this.outbox.push(op);
+      this.applyLocal(op);
+      this.emit(op.table ? [op.table] : undefined);
+    } finally {
+      this.pendingWrites -= 1;
+    }
     if (navigator.onLine) this.syncNow();
     return op;
   }
@@ -438,3 +444,10 @@ class SyncEngine {
 }
 
 export const sync = new SyncEngine();
+
+// Ask before leaving if a change is still being written to this device.
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', (e) => {
+    if (sync.pendingWrites > 0) { e.preventDefault(); e.returnValue = ''; }
+  });
+}

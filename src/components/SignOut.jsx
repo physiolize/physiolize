@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
 import { useApp } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
@@ -8,13 +9,14 @@ import { Modal } from './ui.jsx';
 // Sign-out that never silently deletes changes still waiting to upload.
 export function SignOutButton({ className, icon = true, onDone }) {
   const { signOut } = useApp();
+  const nav = useNavigate();
   const [blocked, setBlocked] = useState(0);
   const [busy, setBusy] = useState(false);
   const attempt = async (opts) => {
     setBusy(true);
     const ok = await signOut(opts);
     setBusy(false);
-    if (ok) { setBlocked(0); onDone?.(); } else setBlocked(sync.unsentCount);
+    if (ok) { setBlocked(0); onDone?.(); nav('/login', { replace: true }); } else setBlocked(sync.unsentCount);
   };
   const uploadThenSignOut = async () => {
     setBusy(true);

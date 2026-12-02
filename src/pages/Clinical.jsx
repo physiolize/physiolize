@@ -6,7 +6,7 @@ import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
 import { patientName, personName, fmtDate, fmtTime, today, localDateOf } from '../lib/format.js';
 import { NOTE_STATUS, CONDITION_TYPES, label, tone, conditionTypeLabel } from '../lib/labels.js';
-import { PageHead, Empty, StatusChip, Input, Select, TextArea, PainScale, NeutralScale, Checkbox, ConfirmButton, Modal, useToast } from '../components/ui.jsx';
+import { PageHead, Empty, StatusChip, Input, Select, TextArea, PainScale, NeutralScale, Checkbox, ConfirmButton, Modal, useToast, showFirstError } from '../components/ui.jsx';
 
 const FUNCTIONAL_SCALES = ['Oswestry (ODI)', 'Neck Disability Index', 'DASH', 'QuickDASH', 'LEFS', 'KOOS', 'WOMAC', 'Berg balance', 'Timed Up and Go (s)', 'SPADI', 'VISA-A', 'Other'];
 
@@ -221,10 +221,15 @@ export function AssessmentForm() {
 
   if (!patient) return <Empty title={t('not_found')} />;
 
-  const save = (status) => {
+  const problem = () => {
     const flags = (f.answers?.red_flags || []).filter((x) => x !== 'none');
-    if (status === 'signed' && !(f.answers?.red_flags || []).length) return setError(t('screening_required'));
-    if (status === 'signed' && flags.length && !f.answers?.red_flag_action?.trim()) return setError(t('red_flag_action_required'));
+    if (!(f.answers?.red_flags || []).length) return t('screening_required');
+    if (flags.length && !f.answers?.red_flag_action?.trim()) return t('red_flag_action_required');
+    return '';
+  };
+  const canSign = () => { const e = problem(); setError(e); if (e) showFirstError(); return !e; };
+  const save = (status) => {
+    if (status === 'signed' && !canSign()) return;
     clearAutosave(draftKey);
     const row = {
       patient_id: patient.id, template_id: template?.id || null, condition_type: f.condition_type, assessed_on: f.assessed_on,
@@ -275,7 +280,7 @@ export function AssessmentForm() {
           <div className="flex flex-wrap items-center justify-end gap-2 sticky bottom-0 py-3 bg-surface/95 dark:bg-night-bg/95">
             {me?.needs_cosign && <span className="text-caption muted me-auto">{t('will_need_cosign')}</span>}
             <button type="button" className="btn-secondary btn-md" onClick={() => save('draft')}>{t('save_draft')}</button>
-            <ConfirmButton className="btn-primary btn-md" message={t('sign_confirm')} onConfirm={() => save('signed')}>{t('sign_note')}</ConfirmButton>
+            <ConfirmButton className="btn-primary btn-md" message={t('sign_confirm')} check={canSign} onConfirm={() => save('signed')}>{t('sign_note')}</ConfirmButton>
           </div>
         )}
       </div>
@@ -309,9 +314,14 @@ export function SessionForm() {
 
   if (!patient) return <Empty title={t('not_found')} />;
 
-  const save = (status) => {
+  const canSign = () => {
     const filled = f.note_format === 'free' ? f.free_text?.trim() : [f.subjective, f.objective, f.assessment, f.plan].some((x) => x?.trim());
-    if (status === 'signed' && !filled) return setError(t('required'));
+    setError(filled ? '' : t('required'));
+    if (!filled) showFirstError();
+    return !!filled;
+  };
+  const save = (status) => {
+    if (status === 'signed' && !canSign()) return;
     clearAutosave(draftKey);
     const row = {
       patient_id: patient.id, appointment_id: f.appointment_id || null, session_date: f.session_date, note_format: f.note_format,
@@ -363,7 +373,7 @@ export function SessionForm() {
           ) : (
             <TextArea label={t('free_text')} rows={8} value={f.free_text || ''} disabled={disabled} onChange={(e) => setF({ ...f, free_text: e.target.value })} />
           )}
-          {error && <div className="error-text">{error}</div>}
+          {error && <div className="error-text" role="alert">{error}</div>}
         </section>
         <section className="panel panel-pad grid gap-5">
           <PainScale label={t('pain_before')} value={f.pain_before} onChange={(n) => !disabled && setF({ ...f, pain_before: n })} />
@@ -387,7 +397,7 @@ export function SessionForm() {
           <div className="flex flex-wrap items-center justify-end gap-2 sticky bottom-0 py-3 bg-surface/95 dark:bg-night-bg/95">
             {me?.needs_cosign && <span className="text-caption muted me-auto">{t('will_need_cosign')}</span>}
             <button type="button" className="btn-secondary btn-md" onClick={() => save('draft')}>{t('save_draft')}</button>
-            <ConfirmButton className="btn-primary btn-md" message={t('sign_confirm')} onConfirm={() => save('signed')}>{t('sign_note')}</ConfirmButton>
+            <ConfirmButton className="btn-primary btn-md" message={t('sign_confirm')} check={canSign} onConfirm={() => save('signed')}>{t('sign_note')}</ConfirmButton>
           </div>
         )}
       </div>

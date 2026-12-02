@@ -638,6 +638,7 @@ const S = {
   promo_offline: ['Connect to the internet to add a promo code', 'اتصل بالإنترنت لإضافة كود الخصم'],
   promo_after_create: ['Your clinic was created, but the promo code was not applied: {why} You can add it later in Settings, Subscription.', 'تم إنشاء العيادة، لكن لم يُطبَّق كود الخصم: {why} يمكنك إضافته لاحقًا من الإعدادات، الاشتراك.'],
   continue: ['Continue', 'متابعة'],
+  sub_demo: ['This is the sample clinic. It needs no subscription; your own clinic does.', 'هذه هي العيادة التجريبية ولا تحتاج إلى اشتراك. الاشتراك مطلوب لعيادتك الحقيقية فقط.'],
 };
 
 let lang = 'ar';

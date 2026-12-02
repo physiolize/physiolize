@@ -33,9 +33,9 @@ export function PageHead({ title, subtitle, actions, back }) {
 
 export function Panel({ title, actions, children, className = '', pad = true }) {
   return (
-    <section className={`panel ${className}`}>
+    <section className={`panel min-w-0 ${className}`}>
       {(title || actions) && (
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 sm:px-5 pt-4">
           {title && <h2 className="text-title-3 title">{title}</h2>}
           {actions && <div className="flex items-center gap-2">{actions}</div>}
         </div>
@@ -348,11 +348,11 @@ export function StatusChip({ tone, children }) {
   return <span className={`chip chip-${tone}`}>{children}</span>;
 }
 
-export function ConfirmButton({ children, message, onConfirm, className = 'btn-secondary btn-md', disabled }) {
+export function ConfirmButton({ children, message, onConfirm, className = 'btn-secondary btn-md', disabled, check }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className={className} disabled={disabled} onClick={() => setOpen(true)}>{children}</button>
+      <button type="button" className={className} disabled={disabled} onClick={() => { if (!check || check()) setOpen(true); }}>{children}</button>
       {open && (
         <Modal title={t('confirm')} onClose={() => setOpen(false)}
           footer={<>
@@ -364,4 +364,16 @@ export function ConfirmButton({ children, message, onConfirm, className = 'btn-s
       )}
     </>
   );
+}
+
+/** After a failed save, bring the first error into view and focus its field. */
+export function showFirstError() {
+  requestAnimationFrame(() => {
+    const el = document.querySelector('[aria-invalid="true"], .error-text');
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    let field = el.matches('input,select,textarea') ? el : null;
+    for (let box = el.parentElement; !field && box && box !== document.body; box = box.parentElement) field = box.querySelector('input,select,textarea');
+    field?.focus({ preventScroll: true });
+  });
 }

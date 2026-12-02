@@ -16,21 +16,23 @@ export function VisitRow({ a, showTherapist = true }) {
   const p = patientById[a.patient_id];
   const mins = Math.round((new Date(a.ends_at) - new Date(a.starts_at)) / 60000);
   return (
-    <li className="flex items-center gap-3 py-3 px-4 sm:px-5 border-t line first:border-t-0">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 px-4 sm:px-5 border-t line first:border-t-0">
       <div className="w-16 flex-shrink-0">
         <div className="text-label title tabular ltr text-start">{fmtTime(a.starts_at)}</div>
         <div className="text-caption muted">{t('minutes', { n: mins })}</div>
       </div>
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-[8rem]">
         <Link to={`/patients/${a.patient_id}`} className="text-label title hover:underline truncate block">{patientName(p)}</Link>
         <div className="text-caption muted truncate">
           {L(serviceById[a.service_id]) || t(`kind_${a.kind}`)}{showTherapist && a.therapist_id ? ` · ${personName(staffById[a.therapist_id])}` : ''}
         </div>
       </div>
+      <div className="flex items-center gap-2 ms-auto">
       <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>
       {can('clinical.edit') && ['scheduled', 'checked_in', 'completed'].includes(a.status) && a.starts_at <= new Date(Date.now() + 3600000).toISOString() && (
         <button type="button" className="btn-primary btn-sm" onClick={() => nav(`/patients/${a.patient_id}/session/new?appt=${a.id}`)}>{t('write_note')}</button>
       )}
+      </div>
     </li>
   );
 }
@@ -38,7 +40,7 @@ export function VisitRow({ a, showTherapist = true }) {
 export default function Dashboard() {
   const { me, clinic, clinicId, can } = useApp();
   const [sub] = useSubscription(clinicId);
-  const subOff = can('settings.manage') && subscriptionState(sub).kind === 'inactive';
+  const subOff = can('settings.manage') && !clinic?.is_demo && subscriptionState(sub).kind === 'inactive';
   const patients = useTable('patients');
   const appts = useTable('appointments');
   const sessions = useTable('treatment_sessions');
