@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase.js';
+import { IS_LOCAL } from './config.js';
 
 /** Physiolize plans, in EGP per clinic per month. Admin seats are free on every plan. */
 export const PLANS = [
@@ -14,6 +15,8 @@ const CACHE = 'physiolize:subscription:';
 
 /** What the subscription covers right now. */
 export function subscriptionState(s) {
+  // The clinic edition is paid for once, with its licence, so the system is always open.
+  if (IS_LOCAL) return { kind: 'free_life' };
   if (!s) return { kind: 'unknown' };
   const now = Date.now();
   if (s.percent_off === 100 && s.discount_lifetime) return { kind: 'free_life' };

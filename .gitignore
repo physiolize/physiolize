@@ -6,3 +6,11 @@ dist
 *.log
 .DS_Store
 docs/review/
+
+# Clinic (local) edition build artifacts and the licence signing key — never commit these
+/local/physiolize-server
+/local/physiolize-server.exe
+/local/runtime/
+*.physiobak
+*licence-signing.key
+*licence-signing*.key

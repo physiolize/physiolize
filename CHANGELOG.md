@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.7.0 · 2026-12-03
+
+Clinic (local) edition — for clinics that take a lifetime licence and run the system on
+their own computer, without a permanent internet connection.
+
+- One program runs everything on the clinic computer: the database, the API (the same
+  PostgREST and row-level-security rules as the cloud), the web app, and daily backups.
+- Every device on the clinic Wi-Fi opens the system from the main computer's address; no
+  internet needed for daily work.
+- The licence is bound to the clinic computer (its Windows machine ID), so the folder
+  cannot be copied to another clinic. A new computer gets a new licence.
+- Staff sign-ins are created by the manager on the computer (there is no email inside the
+  clinic); each staff member sets their own password on first sign-in.
+- Patient files are kept on the computer and served only to staff the clinic's rules allow.
+- A backup is taken every day, kept on the computer and copied into a Google Drive folder
+  when one is present, so it leaves the computer on its own. Restore is one command.
+- The computer checks for updates and installs them in the quiet hours after a backup; the
+  clinic's data is never part of an update.
+- The cloud edition is unchanged: all of this is behind a build flag that is off by default.
+
 ## 1.6.0 · 2026-12-03
 
 - Choosing a plan now opens one subscription page instead of a sign-up form: the plan, the clinic details, the account, the promo code and the transfer are all on it, and the account and clinic are created only when it is sent.

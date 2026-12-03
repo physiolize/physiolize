@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { UserPlus, Mail, ShieldCheck, Save, Download } from 'lucide-react';
+import { UserPlus, Mail, KeyRound, ShieldCheck, Save, Download } from 'lucide-react';
 import { useApp, useTable, useRow, useSyncState } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { supabase } from '../lib/supabase.js';
 import { t, getLang, serverMessage } from '../lib/i18n.js';
+import { IS_LOCAL, SUPABASE_URL } from '../lib/config.js';
 import { personName, money, monthStart, addMonths, downloadCsv } from '../lib/format.js';
 import { HOME_ROUTES } from '../lib/labels.js';
-import { PageHead, Panel, Empty, Avatar, Input, Select, Checkbox, useToast, StatusChip, showFirstError } from '../components/ui.jsx';
+import { PageHead, Panel, Empty, Avatar, Input, Select, Checkbox, useToast, StatusChip, showFirstError, Modal } from '../components/ui.jsx';
 import { appUrl } from './Auth.jsx';
 
 const AREA_LABELS = {
@@ -123,6 +124,7 @@ export function StaffForm() {
     return created.id;
   };
 
+  const [passFor, setPassFor] = useState(null);
   const busy = useRef(false);
   const invite = async () => {
     if (busy.current) return;
@@ -161,13 +163,20 @@ export function StaffForm() {
             <Input label={t('email')} type="email" value={f.email || ''} onChange={(e) => setF({ ...f, email: e.target.value })} dir="ltr" disabled={!manage || !!existing?.user_id} error={errors.email} />
             <Input label={t('phone')} type="tel" value={f.phone || ''} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" disabled={!manage} />
           </div>
-          {manage && !existing?.user_id && (
+          {manage && IS_LOCAL && (
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button type="button" className="btn-secondary btn-md" onClick={() => { const id = save(); if (id) setPassFor(id); }}><KeyRound size={16} />{existing?.user_id ? t('change_login') : t('give_login')}</button>
+              <span className="hint">{t('local_login_hint')}</span>
+            </div>
+          )}
+          {manage && !IS_LOCAL && !existing?.user_id && (
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <button type="button" className="btn-secondary btn-md" onClick={invite} disabled={inviting}><Mail size={16} />{inviting ? t('loading') : t('send_invite')}</button>
               <span className="hint">{t('online_only')}</span>
             </div>
           )}
         </Panel>
+        {passFor && <StaffLoginModal membershipId={passFor} email={f.email} onClose={() => setPassFor(null)} />}
         <Panel title={t('role')}>
           <div className="grid sm:grid-cols-2 gap-4">
             <Select label={t('role')} value={f.role_key} disabled={disabled} onChange={(e) => applyRole(e.target.value)}
@@ -295,5 +304,46 @@ export function Payroll() {
         </div>
       )}
     </div>
+  );
+}
+
+// In the clinic edition there is no email service, so the manager hands the staff member their
+// first password here and they choose their own the first time they sign in.
+function StaffLoginModal({ membershipId, email, onClose }) {
+  const toast = useToast();
+  const [mail, setMail] = useState(email || '');
+  const [pw, setPw] = useState('');
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    const er = {};
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail.trim())) er.mail = t('enter_valid_email');
+    if (pw.length < 10) er.pw = t('password_short');
+    setErrors(er);
+    if (Object.keys(er).length) return;
+    setBusy(true);
+    const { data: { session } } = await supabase.auth.getSession();
+    const r = await fetch(`${SUPABASE_URL}/local/v1/staff-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}` },
+      body: JSON.stringify({ membership_id: membershipId, email: mail.trim(), password: pw }),
+    });
+    const body = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!r.ok) return toast(body.message || t('not_saved'), 'bad');
+    toast(t('login_ready', { email: mail.trim() }));
+    await sync.syncNow();
+    onClose();
+  };
+  return (
+    <Modal title={t('give_login')} onClose={onClose}
+      footer={<><button type="button" className="btn-secondary btn-md" onClick={onClose}>{t('cancel')}</button>
+        <button type="button" className="btn-primary btn-md" disabled={busy} onClick={save}>{t('save')}</button></>}>
+      <div className="space-y-4">
+        <p className="text-body-s muted">{t('give_login_body')}</p>
+        <Input label={t('email')} type="email" dir="ltr" value={mail} onChange={(e) => setMail(e.target.value)} error={errors.mail} required />
+        <Input label={t('first_password')} dir="ltr" value={pw} onChange={(e) => setPw(e.target.value)} error={errors.pw} hint={t('password_hint')} required />
+      </div>
+    </Modal>
   );
 }

@@ -10,6 +10,7 @@ import Shell from './components/Shell.jsx';
 import { Login, ForgotPassword, ResetPassword, Onboarding } from './pages/Auth.jsx';
 import { ClinicChooser, Locked, useClinicLocked, DemoStart, AdminPayments } from './pages/Access.jsx';
 import { t } from './lib/i18n.js';
+import { IS_LOCAL } from './lib/config.js';
 
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const Today = lazy(() => import('./pages/Today.jsx'));
@@ -125,15 +126,15 @@ function App() {
     <Suspense fallback={<Loading />}>
       <Routes>
         <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
-        <Route path="/signup" element={<Navigate to="/subscribe" replace />} />
-        <Route path="/subscribe" element={<Checkout />} />
+        <Route path="/signup" element={<Navigate to={IS_LOCAL ? '/login' : '/subscribe'} replace />} />
+        <Route path="/subscribe" element={IS_LOCAL ? <Navigate to="/" replace /> : <Checkout />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/onboarding" element={<Onboarding />} />
         <Route path="/print/:kind/:id" element={<Print />} />
         <Route path="/welcome" element={<Landing />} />
-        <Route path="/demo" element={<DemoStart />} />
-        <Route path="/admin/payments" element={<AdminPayments />} />
+        {!IS_LOCAL && <Route path="/demo" element={<DemoStart />} />}
+        {!IS_LOCAL && <Route path="/admin/payments" element={<AdminPayments />} />}
         <Route element={<Gate />}>
           <Route index element={<Home />} />
           <Route path="/dashboard" element={<Dashboard />} />

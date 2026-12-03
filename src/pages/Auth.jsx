@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, MailCheck, Languages, Building2 } from 'lucide-react';
 import { supabase, linkClient, linkTokens } from '../lib/supabase.js';
+import { IS_LOCAL } from '../lib/config.js';
 import { InvitePrompt } from './Access.jsx';
 import { useApp } from '../lib/app.jsx';
 import { SignOutButton } from '../components/SignOut.jsx';
@@ -126,6 +127,19 @@ export function SignUp() {
 }
 
 export function ForgotPassword() {
+  if (IS_LOCAL) {
+    return (
+      <AuthFrame>
+        <h2 className="text-title-3 title mb-3">{t('forgot_password')}</h2>
+        <p className="text-body">{t('ask_manager_password')}</p>
+        <Link to="/login" className="btn-secondary btn-md mt-5">{t('back_to_sign_in')}</Link>
+      </AuthFrame>
+    );
+  }
+  return <ForgotPasswordByEmail />;
+}
+
+function ForgotPasswordByEmail() {
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');

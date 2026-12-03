@@ -1,0 +1,9 @@
+@echo off
+chcp 65001 >nul
+cd /d "%~dp0"
+echo.
+echo   رقم هذا الجهاز (أرسله إلى Physiolize للحصول على مفتاح التفعيل):
+echo.
+physiolize-server.exe -fingerprint
+echo.
+pause >nul

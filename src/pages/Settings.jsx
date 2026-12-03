@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { PaymentForm, PaymentStatus, useLastPaymentRequest } from './Access.jsx';
-import { Plus, RefreshCw, Smartphone, BadgeCheck, AlertCircle } from 'lucide-react';
+import { IS_LOCAL, SUPABASE_URL } from '../lib/config.js';
+import { Plus, RefreshCw, Smartphone, BadgeCheck, AlertCircle, Download } from 'lucide-react';
 import { subscriptionState, useSubscription, redeemPromo } from '../lib/subscription.js';
 import { useApp, useTable } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
+import { supabase } from '../lib/supabase.js';
 import { t, getLang } from '../lib/i18n.js';
 import { money, fmtDate } from '../lib/format.js';
 import { COUNTRIES, CURRENCIES } from '../lib/labels.js';
@@ -200,12 +202,12 @@ export default function Settings() {
     <div className="rise">
       <PageHead title={t('settings')} />
       <Tabs value={tab} onChange={setTab} tabs={[
-        { value: 'clinic', label: t('clinic_profile') }, { value: 'subscription', label: t('subscription') }, { value: 'services', label: t('services') }, { value: 'packages', label: t('packages') },
+        { value: 'clinic', label: t('clinic_profile') }, { value: 'subscription', label: IS_LOCAL ? t('clinic_server') : t('subscription') }, { value: 'services', label: t('services') }, { value: 'packages', label: t('packages') },
         { value: 'modalities', label: t('modalities') }, { value: 'insurers', label: t('insurers') }, { value: 'coupons', label: t('coupons') },
         { value: 'branches', label: t('branches') }, { value: 'expense_categories', label: t('expense_categories') }, { value: 'device', label: t('data_on_device') },
       ]} />
       {tab === 'clinic' && <ClinicProfile key={clinic?.updated_at} />}
-      {tab === 'subscription' && <SubscriptionPanel />}
+      {tab === 'subscription' && (IS_LOCAL ? <ServerPanel /> : <SubscriptionPanel />)}
       {tab === 'services' && <CatalogEditor table="services" title={t('services')} columns={[...nameCols,
         { key: 'price', label: t('price'), type: 'number', required: true, min: 0, render: (r) => money(r.price, cur) }, { key: 'default_minutes', label: t('default_minutes'), type: 'number', min: 5, max: 480 },
         { key: 'taxable', label: t('taxable'), type: 'bool', default: false }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
@@ -228,4 +230,54 @@ export default function Settings() {
   );
 }
 
-
+// The clinic edition runs on the clinic's own computer: this panel is where the manager sees that
+// the backups are happening and can take one before anything risky.
+function ServerPanel() {
+  const toast = useToast();
+  const [info, setInfo] = useState(null);
+  const [busy, setBusy] = useState('');
+  const load = () => fetch(`${SUPABASE_URL}/local/v1/status`).then((r) => r.json()).then(setInfo).catch(() => setInfo(null));
+  useEffect(() => { load(); }, []);
+  const call = async (path, what) => {
+    setBusy(what);
+    const { data: { session } } = await supabase.auth.getSession();
+    const r = await fetch(`${SUPABASE_URL}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${session?.access_token || ''}` } });
+    const body = await r.json().catch(() => ({}));
+    setBusy('');
+    if (!r.ok) return toast(body.message || t('not_saved'), 'bad');
+    if (what === 'backup') toast(t('backup_done'));
+    else toast(body.updating ? t('updating_now') : t('up_to_date'));
+    load();
+  };
+  if (!info) return <Panel title={t('clinic_server')}><p className="muted">{t('loading')}</p></Panel>;
+  const update = info.update || {};
+  return (
+    <div className="space-y-4">
+      <Panel title={t('clinic_server')}>
+        <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-3 text-body-s">
+          <div><dt className="muted">{t('version')}</dt><dd className="title ltr">{info.version}</dd></div>
+          <div><dt className="muted">{t('device_number')}</dt><dd className="title ltr tabular">{info.fingerprint}</dd></div>
+          <div><dt className="muted">{t('licence')}</dt><dd className="title">{info.licence?.clinic || '—'}</dd></div>
+          <div><dt className="muted">{t('drive_folder')}</dt><dd className="title ltr break-all">{info.drive_dir || '—'}</dd></div>
+          <div className="sm:col-span-2">
+            <dt className="muted">{t('server_addresses')}</dt>
+            <dd className="title ltr break-all">{(info.addresses || []).filter((u) => !u.includes('localhost')).join('  ·  ') || '—'}</dd>
+          </div>
+        </dl>
+      </Panel>
+      <Panel title={t('backups')}>
+        <p className="text-body">{info.last_backup && !info.last_backup.startsWith('0001')
+          ? `${t('last_backup')}: ${fmtDate(info.last_backup)}` : t('no_backup_yet')}</p>
+        <button type="button" className="btn-secondary btn-md mt-3" disabled={!!busy} onClick={() => call('/local/v1/backup', 'backup')}>
+          <RefreshCw size={16} />{busy === 'backup' ? t('loading') : t('backup_now')}
+        </button>
+      </Panel>
+      <Panel title={t('updates')}>
+        <p className="text-body">{update.available ? t('update_available', { v: update.available }) : t('up_to_date')}</p>
+        <button type="button" className="btn-secondary btn-md mt-3" disabled={!!busy} onClick={() => call('/local/v1/update', 'update')}>
+          <Download size={16} />{busy === 'update' ? t('loading') : update.available ? t('install_update') : t('check_updates')}
+        </button>
+      </Panel>
+    </div>
+  );
+}
