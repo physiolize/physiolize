@@ -39,6 +39,9 @@ grant execute on function t.expect(boolean, text) to authenticated;
 create function t.id(k text) returns uuid language sql stable as $$ select v from t.ids where k = $1 $$;
 grant execute on function t.id(text) to authenticated;
 
+-- Clinics normally open through checkout (service key); the tests open them directly.
+grant execute on function public.create_clinic(text, text, text, text, text, text) to authenticated;
+
 -- Owner A opens clinic A
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
 set role authenticated;
@@ -386,5 +389,29 @@ select t.expect((select count(*) from public.memberships where clinic_id = t.id(
 update public.memberships set user_id = '00000000-0000-0000-0000-00000000000b' where clinic_id = t.id('clinicA') and user_id is null;
 select t.expect((select count(*) from public.memberships where clinic_id = t.id('clinicA') and user_id = '00000000-0000-0000-0000-00000000000b') = 1, 'cannot take over another staff record');
 reset role;
+
+-- 17. Checkout
+revoke execute on function public.create_clinic(text, text, text, text, text, text) from authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000f', false);
+set role authenticated;
+select t.expect_error('select public.create_clinic(''Free'', null, ''EGP'', ''EG'', ''Me'', null)', 'open a clinic without checkout');
+select t.expect_error('select public.checkout_create(''00000000-0000-0000-0000-00000000000f'', ''x'', ''x'', ''x'', ''x'', null, ''EG'', ''EGP'', ''solo'', 1, null, null, null, null)', 'call the checkout step directly');
+select t.expect((select (public.quote_price('clinic', 12) ->> 'amount')::numeric) = 8990, 'a year costs ten months');
+reset role;
+insert into platform.promo_codes (code, label, percent_off, duration_months, max_clinics) values ('TEST-HALF-01', 'half', 50, null, 5);
+set role anon;
+select t.expect((select (public.quote_price('solo', 1, 'test-half-01') ->> 'amount')::numeric) = 199.5, 'a half code halves the price');
+select t.expect((select public.quote_price('solo', 1, 'NOPE-NOPE-1') ->> 'code') = 'invalid', 'a wrong code is reported');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+-- a paying checkout opens a locked clinic with a waiting payment
+select t.expect((select (public.checkout_create('00000000-0000-0000-0000-00000000000f', 'عيادة و', 'Clinic F', 'و', 'F', '0100', 'EG', 'EGP', 'solo', 1, 'TEST-HALF-01', 'instapay', 'f@ipay', now() + interval '1 day') ->> 'amount')::numeric) = 199.5, 'checkout with a half code asks for half');
+select t.expect((select not app.clinic_active(c.id) from public.clinics c where c.name_en = 'Clinic F'), 'the clinic stays closed until the payment is approved');
+select t.expect((select count(*) from public.payment_requests r join public.clinics c on c.id = r.clinic_id where c.name_en = 'Clinic F' and r.status = 'pending' and r.amount = 199.5) = 1, 'the payment waits for review');
+select t.expect_error('select public.checkout_create(''00000000-0000-0000-0000-00000000000f'', ''x'', ''Clinic F2'', ''x'', ''x'', null, ''EG'', ''EGP'', ''solo'', 1, null, ''instapay'', ''f@ipay'', now() + interval ''1 day'')', 'a second unpaid clinic for the same owner');
+-- a 100% code opens the clinic at once
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000011', 'free.g@test');
+select t.expect((select (public.checkout_create('00000000-0000-0000-0000-000000000011', null, 'Clinic G', null, 'G', null, 'EG', 'EGP', 'center', 12, 'TEST-LIFE-01', null, null, null) ->> 'active')::boolean), 'a full code opens the clinic without paying');
+select t.expect_error('select public.checkout_create(''00000000-0000-0000-0000-000000000011'', null, ''Clinic H'', null, ''G'', null, ''EG'', ''EGP'', ''solo'', 1, ''BAD-CODE-99'', null, null, null)', 'checkout with a wrong code');
 
 \echo ALL SECURITY TESTS PASSED

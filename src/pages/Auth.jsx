@@ -67,7 +67,7 @@ export function Login() {
     if (err) setError(/network|fetch/i.test(err.message) ? t('online_only') : t('bad_login'));
   };
   return (
-    <AuthFrame after={<p className="text-center text-body text-brand-200 mt-5">{t('no_account')} <Link to="/signup" className="text-white underline">{t('sign_up')}</Link></p>}>
+    <AuthFrame after={<p className="text-center text-body text-brand-200 mt-5">{t('no_account')} <Link to="/subscribe" className="text-white underline">{t('subscribe_open_clinic')}</Link></p>}>
       <h2 className="text-title-3 title mb-5">{t('sign_in_title')}</h2>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Input label={t('email')} type="email" autoComplete="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -251,10 +251,9 @@ export function Onboarding() {
       <p className="muted mt-1 mb-5">{memberships.length ? t('onboarding_body') : t('no_clinic_yet')}</p>
       <InvitePrompt inline />
       {!mode && (
-        <button type="button" className="w-full panel p-5 text-start hover:border-brand-600" onClick={() => setMode('create')}>
+        <button type="button" className="w-full panel p-5 text-start hover:border-brand-600" onClick={() => nav('/subscribe')}>
           <Building2 className="text-brand-600 dark:text-brand-300" />
-          <div className="text-title-3 title mt-2">{t('create_clinic')}</div>
-          <div className="text-caption muted mt-1">{t('create_clinic_note')}</div>
+          <div className="text-title-3 title mt-2">{t('subscribe_open_clinic')}</div>
         </button>
       )}
       {mode === 'create' && (

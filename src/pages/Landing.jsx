@@ -79,7 +79,7 @@ const C = {
     ],
     cta_title: 'جهّز عيادتك على Physiolize', cta_sub: 'أضف العيادة وفريقك، ثم احجز أول زيارة. ومعك كود خصم؟ أضفه عند إنشاء العيادة.',
     foot_tag: 'السجلات الطبية وإدارة عيادات العلاج الطبيعي.',
-    foot_cols: [['المنتج', [['features', 'المميزات'], ['how', 'كيف يعمل'], ['pricing', 'الأسعار'], ['faq', 'الأسئلة الشائعة']]], ['الحساب', [['/login', 'تسجيل الدخول'], ['/signup', 'إنشاء حساب'], ['/forgot-password', 'نسيت كلمة المرور']]]],
+    foot_cols: [['المنتج', [['features', 'المميزات'], ['how', 'كيف يعمل'], ['pricing', 'الأسعار'], ['faq', 'الأسئلة الشائعة']]], ['الحساب', [['/login', 'تسجيل الدخول'], ['/subscribe', 'الاشتراك'], ['/forgot-password', 'نسيت كلمة المرور']]]],
     contact: 'تواصل معنا', rights: 'جميع الحقوق محفوظة.', menu: 'القائمة',
   },
   en: {
@@ -152,7 +152,7 @@ const C = {
     ],
     cta_title: 'Set up your clinic on Physiolize', cta_sub: 'Add your clinic and your team, then book the first visit. Have a promo code? Add it when you create the clinic.',
     foot_tag: 'Clinical records and practice management for physiotherapy clinics.',
-    foot_cols: [['Product', [['features', 'Features'], ['how', 'How it works'], ['pricing', 'Pricing'], ['faq', 'FAQ']]], ['Account', [['/login', 'Log in'], ['/signup', 'Create account'], ['/forgot-password', 'Forgot password']]]],
+    foot_cols: [['Product', [['features', 'Features'], ['how', 'How it works'], ['pricing', 'Pricing'], ['faq', 'FAQ']]], ['Account', [['/login', 'Log in'], ['/subscribe', 'Subscribe'], ['/forgot-password', 'Forgot password']]]],
     contact: 'Contact us', rights: 'All rights reserved.', menu: 'Menu',
   },
 };
@@ -361,7 +361,7 @@ export default function Landing() {
           <div className="ms-auto hidden lg:flex items-center gap-6">
             <button type="button" onClick={toggleLang} className="inline-flex items-center gap-2 text-ink-700 hover:text-brand-600"><Languages size={16} />{c.other}</button>
             <Link to="/login" className="font-medium text-ink-900 hover:text-brand-600">{c.login}</Link>
-            <Link to="/signup" className="lp-btn-sm lp-primary">{c.start}</Link>
+            <Link to="/subscribe" className="lp-btn-sm lp-primary">{c.start}</Link>
           </div>
           <button type="button" className="ms-auto lg:hidden w-11 h-11 grid place-items-center rounded-full hover:bg-ink-100" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label={c.menu}>
             {menu ? <X size={24} /> : <Menu size={24} />}
@@ -373,7 +373,7 @@ export default function Landing() {
             <button type="button" onClick={toggleLang} className="flex items-center gap-2 w-full py-3 text-lg text-ink-700"><Languages size={20} />{c.other}</button>
             <div className="grid grid-cols-2 gap-4 pt-4">
               <Link to="/login" className="lp-btn-md lp-ghost">{c.login}</Link>
-              <Link to="/signup" className="lp-btn-md lp-primary">{c.start}</Link>
+              <Link to="/subscribe" className="lp-btn-md lp-primary">{c.start}</Link>
             </div>
           </div>
         )}
@@ -389,7 +389,7 @@ export default function Landing() {
             <h1 className="lp-h1">{c.hero_1}<span className="text-teal-strong whitespace-nowrap">{c.hero_hl}</span>{c.hero_2}</h1>
             <p className="lp-lead mt-6">{c.hero_sub}</p>
             <div className="mt-10 flex flex-col sm:flex-row gap-4">
-              <Link to="/signup" className="lp-btn-lg lp-primary shadow-card">{c.hero_cta}<Arrow size={20} /></Link>
+              <Link to="/subscribe" className="lp-btn-lg lp-primary shadow-card">{c.hero_cta}<Arrow size={20} /></Link>
               <Link to="/login" className="lp-btn-lg lp-ghost">{c.hero_cta2}</Link>
             </div>
             <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-600">
@@ -504,6 +504,7 @@ export default function Landing() {
             <SectionHead kicker={c.price_kicker} title={c.price_title} sub={c.price_sub} />
             <div className="grid md:grid-cols-3 gap-6 items-stretch">
               {c.plans.map(([name, price, seats], i) => {
+                const planId = ['solo', 'clinic', 'center'][i];
                 const mid = i === 1;
                 return (
                   <Reveal key={name} delay={i * 80} className={`lp-card flex flex-col ${mid ? '!border-2 !border-brand-600 shadow-lifted' : '!border-ink-200'}`}>
@@ -513,7 +514,7 @@ export default function Landing() {
                       <span className="text-5xl font-bold text-brand-600 ltr tabular">{price}</span>
                       <span className="lp-text text-sm">{c.per}</span>
                     </div>
-                    <Link to="/signup" className={`lp-btn-md mt-8 ${mid ? 'lp-primary' : 'lp-ghost'}`}>{c.choose}</Link>
+                    <Link to={`/subscribe?plan=${planId}`} className={`lp-btn-md mt-8 ${mid ? 'lp-primary' : 'lp-ghost'}`}>{c.choose}</Link>
                   </Reveal>
                 );
               })}
@@ -552,7 +553,7 @@ export default function Landing() {
             <h2 className="lp-h2">{c.cta_title}</h2>
             <p className="lp-lead mt-6">{c.cta_sub}</p>
             <div className="mt-10 flex flex-col sm:flex-row gap-4 justify-center">
-              <Link to="/signup" className="lp-btn-lg lp-primary shadow-card">{c.hero_cta}<Arrow size={20} /></Link>
+              <Link to="/subscribe" className="lp-btn-lg lp-primary shadow-card">{c.hero_cta}<Arrow size={20} /></Link>
               <a href={`mailto:${EMAIL}`} className="lp-btn-lg lp-ghost"><Mail size={20} />{c.contact}</a>
             </div>
           </Reveal>

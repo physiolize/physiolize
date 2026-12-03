@@ -7,7 +7,7 @@ import { AppProvider, useApp, useSyncState } from './lib/app.jsx';
 import { sync as syncEngine } from './lib/sync.js';
 import { ToastProvider, Guard } from './components/ui.jsx';
 import Shell from './components/Shell.jsx';
-import { Login, SignUp, ForgotPassword, ResetPassword, Onboarding } from './pages/Auth.jsx';
+import { Login, ForgotPassword, ResetPassword, Onboarding } from './pages/Auth.jsx';
 import { ClinicChooser, Locked, useClinicLocked, DemoStart, AdminPayments } from './pages/Access.jsx';
 import { t } from './lib/i18n.js';
 
@@ -36,6 +36,7 @@ const Activity = lazy(() => import('./pages/Activity.jsx'));
 const Profile = lazy(() => import('./pages/Profile.jsx'));
 const Print = lazy(() => import('./pages/Print.jsx'));
 const Landing = lazy(() => import('./pages/Landing.jsx'));
+const Checkout = lazy(() => import('./pages/Checkout.jsx'));
 
 function Loading() {
   return <div className="p-10 text-center muted" role="status">{t('loading')}</div>;
@@ -124,7 +125,8 @@ function App() {
     <Suspense fallback={<Loading />}>
       <Routes>
         <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
-        <Route path="/signup" element={<GuestOnly><SignUp /></GuestOnly>} />
+        <Route path="/signup" element={<Navigate to="/subscribe" replace />} />
+        <Route path="/subscribe" element={<Checkout />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/onboarding" element={<Onboarding />} />

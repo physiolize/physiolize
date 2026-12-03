@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0 · 2026-12-03
+
+- Choosing a plan now opens one subscription page instead of a sign-up form: the plan, the clinic details, the account, the promo code and the transfer are all on it, and the account and clinic are created only when it is sent.
+- Nobody reaches the system before paying. The clinic opens when a 100% code is used, or when Physiolize approves the transfer.
+- A partial promo code (for example 50%) lowers the amount, and the rest is paid by transfer. The amount is worked out on the server, so it cannot be changed from the browser.
+- The old sign-up page is gone: /signup leads to the subscription page, and clinics can no longer be created from inside the app.
+- An email that already has an account is told to sign in and subscribe from there, and nothing half-made is left behind if a subscription fails.
+
 ## 1.5.0 · 2026-12-03
 
 - Subscriptions are required. A clinic without an active subscription or promo code opens only the subscription page; the server refuses its data until it is paid.
