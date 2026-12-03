@@ -141,7 +141,7 @@ export function StaffForm() {
       let why = data?.error;
       if (error && !why) why = (await error.context?.json?.().catch(() => null))?.error || error.message;
       if (why) return toast(inviteError(why), 'bad');
-      toast(t('invite_sent', { email: f.email }));
+      toast(data?.pending ? t('invite_pending_sent', { email: f.email }) : t('invite_sent', { email: f.email }));
       await sync.syncNow();
     } finally {
       busy.current = false;

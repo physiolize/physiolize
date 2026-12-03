@@ -49,6 +49,10 @@ reset role;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
 set role authenticated;
 insert into t.ids values ('clinicB', public.create_clinic('Clinic B', null, 'SAR', 'SA', 'Owner B', null));
+reset role;
+-- Both test clinics are paid up; section 16 tests the paywall itself.
+update public.clinic_subscriptions set paid_until = now() + interval '1 month' where clinic_id in (t.id('clinicA'), t.id('clinicB'));
+set role authenticated;
 insert into public.patients (clinic_id, first_name_en, last_name_en, consent_given_at) values (t.id('clinicB'), 'Bee', 'Patient', now());
 insert into t.ids select 'patientB', id from public.patients where first_name_en = 'Bee';
 reset role;
@@ -325,6 +329,62 @@ select t.expect((select public.redeem_promo(t.id('clinicB'), 'TEST-MONTH-1') ->>
 select t.expect((select count(*) from public.clinic_subscriptions) = 1, 'a manager sees only their own subscription');
 select public.redeem_promo(t.id('clinicB'), 'WRONG-CODE-' || g) from generate_series(1, 10) g;
 select t.expect((select public.redeem_promo(t.id('clinicB'), 'TEST-LIFE-01') ->> 'error') = 'too_many', 'ten wrong codes lock redemption for an hour');
+reset role;
+
+-- 16. Paywall, manual payments, demo, invites
+update public.clinic_subscriptions set paid_until = null, percent_off = 0, discount_lifetime = false, discount_until = null where clinic_id = t.id('clinicB');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+select t.expect((select count(*) from public.patients where clinic_id = t.id('clinicB')) = 0, 'a clinic without a subscription sees no patients');
+select t.expect_error(format('insert into public.patients (clinic_id, first_name_en, last_name_en, consent_given_at) values (%L, ''X'', ''Y'', now())', t.id('clinicB')), 'a clinic without a subscription adds a patient');
+select t.expect((select count(*) from public.clinics where id = t.id('clinicB')) = 1, 'a locked clinic still sees its own name');
+select t.expect((select plan from public.set_plan(t.id('clinicB'), 'solo')) = 'solo', 'a locked clinic can choose a plan');
+select t.expect_error(format('insert into public.payment_requests (clinic_id, plan, months, amount, method, sender, proof_path, visit_at) values (%L, ''solo'', 1, 1, ''instapay'', ''010 000 0000'', ''%s/other.png'', now() + interval ''1 day'')', t.id('clinicB'), t.id('clinicA')), 'payment proof from another clinic');
+insert into public.payment_requests (clinic_id, plan, months, amount, method, sender, proof_path, visit_at)
+values (t.id('clinicB'), 'clinic', 12, 1, 'vodafone_cash', '01000000000', t.id('clinicB') || '/proof.png', now() + interval '2 days');
+select t.expect((select amount from public.payment_requests where clinic_id = t.id('clinicB')) = 8990, 'the server sets the price (a year costs 10 months)');
+select t.expect_error(format('insert into public.payment_requests (clinic_id, plan, months, amount, method, sender, proof_path, visit_at) values (%L, ''solo'', 1, 1, ''instapay'', ''0100000000'', ''%s/p2.png'', now() + interval ''1 day'')', t.id('clinicB'), t.id('clinicB')), 'a second payment while one waits');
+select t.expect_error(format('update public.payment_requests set status = ''approved'' where clinic_id = %L', t.id('clinicB')), 'approve your own payment');
+select t.expect_error(format('select public.review_payment(id, true) from public.payment_requests where clinic_id = %L', t.id('clinicB')), 'a clinic owner reviews payments');
+select t.expect_error('select * from public.admin_payment_requests()', 'a clinic owner lists all payments');
+select t.expect_error('select public.create_demo_clinic()', 'a normal account opens the sample clinic');
+reset role;
+insert into platform.admins (user_id) values ('00000000-0000-0000-0000-00000000000f');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000f', false);
+set role authenticated;
+select t.expect((select count(*) from public.admin_payment_requests()) = 1, 'the admin sees waiting payments');
+select t.expect_error('select public.review_payment(id, false) from public.payment_requests limit 1', 'reject without a reason');
+select public.review_payment(id, true) from public.payment_requests where clinic_id = t.id('clinicB');
+reset role;
+select t.expect((select plan = 'clinic' and paid_until > now() + interval '11 months' from public.clinic_subscriptions where clinic_id = t.id('clinicB')), 'approval pays the clinic for the year');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+select t.expect((select count(*) from public.patients where clinic_id = t.id('clinicB')) = 1, 'a paid clinic sees its patients again');
+reset role;
+
+-- Inviting someone who already has an account: they accept in the app
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+insert into public.memberships (clinic_id, user_id, full_name_en, email, role_key)
+values (t.id('clinicA'), '00000000-0000-0000-0000-00000000000b', 'Owner B as staff', 'OWNER.B@test', 'reception');
+reset role;
+insert into t.ids select 'inviteB', id from public.memberships where full_name_en = 'Owner B as staff';
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+select t.expect((select count(*) from public.memberships where clinic_id = t.id('clinicA') and user_id = '00000000-0000-0000-0000-00000000000b') = 0, 'an existing account is not added without accepting');
+select t.expect((select count(*) from public.my_invites() where clinic_id = t.id('clinicA')) = 1, 'the invited person sees the invitation');
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000f', false);
+set role authenticated;
+select t.expect((select count(*) from public.my_invites()) = 0, 'someone else does not see it');
+select t.expect_error(format('select public.answer_invite(%L, true)', t.id('inviteB')), 'accept an invitation sent to another email');
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+select public.answer_invite((select membership_id from public.my_invites() limit 1), true);
+select t.expect((select count(*) from public.memberships where clinic_id = t.id('clinicA') and user_id = '00000000-0000-0000-0000-00000000000b') = 1, 'accepting joins the clinic');
+update public.memberships set user_id = '00000000-0000-0000-0000-00000000000b' where clinic_id = t.id('clinicA') and user_id is null;
+select t.expect((select count(*) from public.memberships where clinic_id = t.id('clinicA') and user_id = '00000000-0000-0000-0000-00000000000b') = 1, 'cannot take over another staff record');
 reset role;
 
 \echo ALL SECURITY TESTS PASSED

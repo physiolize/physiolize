@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Plus, RefreshCw, Smartphone, BadgeCheck, AlertCircle, Mail } from 'lucide-react';
-import { supabase } from '../lib/supabase.js';
-import { PLANS, SALES_EMAIL, subscriptionState, useSubscription, redeemPromo } from '../lib/subscription.js';
+import { PaymentForm, PaymentStatus, useLastPaymentRequest } from './Access.jsx';
+import { Plus, RefreshCw, Smartphone, BadgeCheck, AlertCircle } from 'lucide-react';
+import { subscriptionState, useSubscription, redeemPromo } from '../lib/subscription.js';
 import { useApp, useTable } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, getLang } from '../lib/i18n.js';
@@ -140,6 +140,7 @@ function SubscriptionPanel() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const toast = useToast();
+  const [req, setReq] = useLastPaymentRequest(clinicId);
   const st = subscriptionState(sub);
   const ok = ['free_life', 'free_until', 'paid_until'].includes(st.kind);
   const apply = async (e) => {
@@ -152,13 +153,8 @@ function SubscriptionPanel() {
     if (!r.ok) return setErr(t(r.error));
     setSub(r.subscription); setCode(''); toast(t('promo_done'));
   };
-  const choose = async (plan) => {
-    if (!navigator.onLine) return toast(t('promo_offline'));
-    const { data, error } = await supabase.rpc('set_plan', { p_clinic: clinicId, p_plan: plan });
-    if (!error && data) setSub(data);
-  };
+
   if (clinic?.is_demo) return <Panel title={t('subscription')}><p className="text-body">{t('sub_demo')}</p></Panel>;
-  const mail = `mailto:${SALES_EMAIL}?subject=${encodeURIComponent(`Physiolize: ${clinic?.name_en || ''}`)}`;
   return (
     <div className="space-y-4">
       <Panel title={t('subscription')}>
@@ -175,24 +171,13 @@ function SubscriptionPanel() {
             {st.kind === 'inactive' && <p className="text-body-s mt-1">{t('sub_inactive_body')}</p>}
           </div>
         </div>
-        {st.kind === 'inactive' && <a href={mail} className="btn-secondary btn-md mt-4"><Mail size={16} />{t('sub_contact')}</a>}
       </Panel>
-      <Panel title={t('choose_plan')}>
-        <div className="grid sm:grid-cols-3 gap-3" role="radiogroup" aria-label={t('choose_plan')}>
-          {PLANS.map((p) => {
-            const on = (sub?.plan || 'clinic') === p.id;
-            return (
-              <button key={p.id} type="button" role="radio" aria-checked={on} onClick={() => choose(p.id)}
-                className={`text-start rounded-panel border p-4 transition-colors ${on ? 'border-brand-600 bg-brand-50 dark:bg-night-elevated' : 'line hover:border-brand-400'}`}>
-                <div className="text-title-3 title">{t(`plan_${p.id}`)}</div>
-                <div className="text-body-s muted">{t(`plan_${p.id}_desc`)}</div>
-                <div className="mt-3"><span className="text-title-2 title ltr tabular">{p.price.toLocaleString('en')}</span> <span className="text-body-s muted">{t('egp_month')}</span></div>
-              </button>
-            );
-          })}
-        </div>
-        <p className="text-body-s muted mt-3">{t('admin_seats_free')} {t('annual_note')}</p>
-      </Panel>
+      <PaymentStatus req={req} />
+      {req?.status !== 'pending' && (
+        <Panel title={t('renew_subscription')}>
+          <PaymentForm clinicId={clinicId} clinic={clinic} sub={sub} onSent={setReq} />
+        </Panel>
+      )}
       <Panel title={t('promo_code')}>
         <form onSubmit={apply} className="flex flex-col sm:flex-row gap-2" noValidate>
           <label className="sr-only" htmlFor="promo">{t('promo_code')}</label>

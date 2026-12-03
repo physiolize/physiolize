@@ -60,7 +60,7 @@ export function AppProvider({ children }) {
     if (!session) return;
     const { data, error } = await supabase
       .from('memberships')
-      .select('id, clinic_id, role_key, is_owner, active, home_route, full_name_en, full_name_ar, clinics(id, name_en, name_ar, is_demo, currency)')
+      .select('id, clinic_id, role_key, is_owner, permissions, active, home_route, full_name_en, full_name_ar, clinics(id, name_en, name_ar, is_demo, currency)')
       .eq('user_id', session.user.id)
       .eq('active', true);
     if (!error) {
@@ -79,12 +79,31 @@ export function AppProvider({ children }) {
 
   const membershipsLoaded = session === null || (!!session && loadedFor === session.user.id);
 
-  // Choose a clinic: the last one used, else the first membership.
+  // Choose a clinic: the last one used, or the only one. Someone working in several clinics picks one,
+  // so nobody lands in a clinic without knowing it.
   const clinicId = useMemo(() => {
     if (!memberships.length) return null;
     if (prefs.clinicId && memberships.some((m) => m.clinic_id === prefs.clinicId)) return prefs.clinicId;
-    return memberships[0].clinic_id;
+    return memberships.length === 1 ? memberships[0].clinic_id : null;
   }, [memberships, prefs.clinicId]);
+  const needsClinicChoice = memberships.length > 1 && !clinicId;
+
+  // Invitations from clinics to this account, waiting for an answer.
+  const [invites, setInvites] = useState([]);
+  const loadInvites = useCallback(async () => {
+    if (!session || !navigator.onLine) return;
+    const { data } = await supabase.rpc('my_invites');
+    setInvites(data || []);
+  }, [session]);
+  useEffect(() => { loadInvites(); }, [loadInvites]);
+
+  // People who review clinic payments.
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    if (!session || !navigator.onLine) { setIsAdmin(false); return; }
+    supabase.rpc('am_i_admin').then(({ data }) => setIsAdmin(data === true));
+  }, [session]);
+  const isDemo = !!session?.user?.app_metadata?.demo;
 
   useEffect(() => {
     if (session && clinicId) sync.open(clinicId, session.user.id);
@@ -122,8 +141,10 @@ export function AppProvider({ children }) {
     clinicId, clinic, me, can, prefs, setPrefs, signOut, recovery, setRecovery,
     lang: prefs.lang, dir: prefs.lang === 'ar' ? 'rtl' : 'ltr',
     setClinic: (id) => setPrefs({ clinicId: id }),
+    needsClinicChoice, invites, loadInvites, isAdmin, isDemo,
     version,
-  }), [session, memberships, membershipsLoaded, loadMemberships, clinicId, clinic, me, can, prefs, setPrefs, signOut, recovery, version]);
+  }), [session, memberships, membershipsLoaded, loadMemberships, clinicId, clinic, me, can, prefs, setPrefs, signOut, recovery, version,
+    needsClinicChoice, invites, loadInvites, isAdmin, isDemo]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

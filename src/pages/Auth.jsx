@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, MailCheck, Languages, Building2, FlaskConical } from 'lucide-react';
+import { Eye, EyeOff, MailCheck, Languages, Building2 } from 'lucide-react';
 import { supabase, linkClient, linkTokens } from '../lib/supabase.js';
+import { InvitePrompt } from './Access.jsx';
 import { useApp } from '../lib/app.jsx';
 import { SignOutButton } from '../components/SignOut.jsx';
 import { t, getLang } from '../lib/i18n.js';
@@ -242,37 +243,19 @@ export function Onboarding() {
     setBusy(false);
     finish(data);
   };
-  const demo = async () => {
-    setBusy(true); setError('');
-    const { data, error: err } = await supabase.rpc('create_demo_clinic');
-    setBusy(false);
-    if (err) {
-      if (/already have the sample/i.test(err.message)) {
-        const m = memberships.find((x) => x.clinics?.is_demo);
-        if (m) return finish(m.clinic_id);
-      }
-      return setError(err.message);
-    }
-    finish(data);
-  };
   if (session === null) return <Navigate to="/login" replace />;
   const ar = getLang() === 'ar';
   return (
     <AuthFrame wide>
       <h2 className="text-title-2 title">{t('onboarding_title')}</h2>
       <p className="muted mt-1 mb-5">{memberships.length ? t('onboarding_body') : t('no_clinic_yet')}</p>
+      <InvitePrompt inline />
       {!mode && (
-        <div className="grid sm:grid-cols-2 gap-3">
-          <button type="button" className="panel p-5 text-start hover:border-brand-600" onClick={() => setMode('create')}>
-            <Building2 className="text-brand-600 dark:text-brand-300" />
-            <div className="text-title-3 title mt-2">{t('create_clinic')}</div>
-          </button>
-          <button type="button" className="panel p-5 text-start hover:border-brand-600" onClick={demo} disabled={busy}>
-            <FlaskConical className="text-teal-strong" />
-            <div className="text-title-3 title mt-2">{busy ? t('creating') : t('try_demo')}</div>
-            <div className="text-caption muted mt-1">{t('demo_note')}</div>
-          </button>
-        </div>
+        <button type="button" className="w-full panel p-5 text-start hover:border-brand-600" onClick={() => setMode('create')}>
+          <Building2 className="text-brand-600 dark:text-brand-300" />
+          <div className="text-title-3 title mt-2">{t('create_clinic')}</div>
+          <div className="text-caption muted mt-1">{t('create_clinic_note')}</div>
+        </button>
       )}
       {mode === 'create' && (
         <form onSubmit={create} className="grid sm:grid-cols-2 gap-4" noValidate>

@@ -8,6 +8,7 @@ import { sync as syncEngine } from './lib/sync.js';
 import { ToastProvider, Guard } from './components/ui.jsx';
 import Shell from './components/Shell.jsx';
 import { Login, SignUp, ForgotPassword, ResetPassword, Onboarding } from './pages/Auth.jsx';
+import { ClinicChooser, Locked, useClinicLocked, DemoStart, AdminPayments } from './pages/Access.jsx';
 import { t } from './lib/i18n.js';
 
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
@@ -82,15 +83,19 @@ function Home() {
 }
 
 function Gate() {
-  const { session, membershipsLoaded, memberships, clinicId, me, recovery } = useApp();
+  const { session, membershipsLoaded, memberships, clinicId, me, recovery, needsClinicChoice } = useApp();
   const sync = useSyncState();
   const loc = useLocation();
+  const locked = useClinicLocked();
   if (session === undefined) return <Loading />;
   if (recovery && loc.pathname !== '/reset-password') return <Navigate to="/reset-password" replace />;
   // Visitors who are not signed in see the public homepage at the root address.
   if (!session) return loc.pathname === '/' ? <Landing /> : <Navigate to="/login" replace state={{ from: loc.pathname }} />;
   if (!membershipsLoaded && !memberships.length) return <Loading />;
+  if (needsClinicChoice) return <ClinicChooser />;
   if (!clinicId) return <Navigate to="/onboarding" replace />;
+  // No active subscription: the clinic shows only how to subscribe.
+  if (locked) return <Locked />;
   if (sync.loadError) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6">
@@ -125,6 +130,8 @@ function App() {
         <Route path="/onboarding" element={<Onboarding />} />
         <Route path="/print/:kind/:id" element={<Print />} />
         <Route path="/welcome" element={<Landing />} />
+        <Route path="/demo" element={<DemoStart />} />
+        <Route path="/admin/payments" element={<AdminPayments />} />
         <Route element={<Gate />}>
           <Route index element={<Home />} />
           <Route path="/dashboard" element={<Dashboard />} />

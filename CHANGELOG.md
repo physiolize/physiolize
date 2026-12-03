@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.0 · 2026-12-03
+
+- Subscriptions are required. A clinic without an active subscription or promo code opens only the subscription page; the server refuses its data until it is paid.
+- Paying: choose the plan (monthly, or yearly at the price of 10 months), transfer by Vodafone Cash or InstaPay, upload the transfer screenshot, and book an introduction and training visit. Sending opens WhatsApp with the details written out. The clinic sees that its payment is being checked.
+- Payment review page for Physiolize staff: see the screenshot, approve (the clinic opens at once) or reject with a reason the clinic sees.
+- The sample clinic is now a separate demo link (/demo). Each visitor gets a private copy that is deleted after 24 hours. It is no longer offered when creating a clinic, and normal accounts cannot open it.
+- Inviting someone who already has an account no longer adds them silently. They see the invitation when they sign in and join only if they accept.
+- People working in several clinics choose the clinic when they sign in, see the current clinic in the header, and get a message naming the clinic when they switch.
+
 ## 1.4.0 · 2026-12-02
 
 Fixes from the full review (simulation, security, UX and design).

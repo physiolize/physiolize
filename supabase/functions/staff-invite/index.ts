@@ -60,26 +60,20 @@ Deno.serve(async (req) => {
     const email = String(m.email || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply({ error: 'Add an email address first' }, 400);
 
-    let userId: string | null = null;
     const invited = await admin.auth.admin.inviteUserByEmail(email, { redirectTo });
     if (invited.error) {
-      // Already has an account: link it instead of inviting again.
       if (!/already|registered|exists/i.test(invited.error.message)) return reply({ error: invited.error.message }, 400);
-      for (let page = 1; page <= 20 && !userId; page++) {
-        const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
-        if (error) break;
-        userId = data.users.find((u) => (u.email || '').toLowerCase() === email)?.id || null;
-        if (data.users.length < 200) break;
-      }
-      if (!userId) return reply({ error: 'This email already has an account that could not be linked' }, 409);
-    } else {
-      userId = invited.data.user?.id || null;
-      // Until this person sets a password, the app keeps them on the password page.
-      if (userId) await admin.auth.admin.updateUserById(userId, { app_metadata: { must_set_password: true } });
+      // This person already has an account. They are not added until they accept the invitation
+      // in the app; a sign-in email lets them know there is something waiting.
+      const notify = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+      await notify.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: appUrl } }).catch(() => null);
+      return reply({ ok: true, pending: true });
     }
 
-    const { data: clash } = await admin.from('memberships').select('id').eq('clinic_id', clinicId).eq('user_id', userId).maybeSingle();
-    if (clash) return reply({ error: 'This person is already a member of the clinic' }, 409);
+    const userId = invited.data.user?.id || null;
+    if (!userId) return reply({ error: 'Could not send the invitation' }, 500);
+    // Until this person sets a password, the app keeps them on the password page.
+    await admin.auth.admin.updateUserById(userId, { app_metadata: { must_set_password: true } });
 
     const { error: upErr } = await admin.from('memberships').update({ user_id: userId }).eq('id', m.id);
     if (upErr) return reply({ error: upErr.message }, 400);

@@ -11,6 +11,7 @@ import { sync } from '../lib/sync.js';
 import { t, L, serverMessage } from '../lib/i18n.js';
 import { fmtDateTime, patientName, patientOtherName, personName, searchKey } from '../lib/format.js';
 import { asset, Modal, Avatar, useToast } from './ui.jsx';
+import { InvitePrompt } from '../pages/Access.jsx';
 
 export function useNav() {
   const { can, me } = useApp();
@@ -112,7 +113,8 @@ function PatientSearch({ onClose }) {
 }
 
 function UserMenu() {
-  const { me, user, prefs, setPrefs, memberships, setClinic, clinicId } = useApp();
+  const { me, user, prefs, setPrefs, memberships, setClinic, clinicId, isAdmin } = useApp();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const nav = useNavigate();
   const loc = useLocation();
@@ -148,11 +150,19 @@ function UserMenu() {
                 <div className="px-3 py-1 text-caption muted">{t('switch_clinic')}</div>
                 {memberships.map((m) => (
                   <button key={m.id} type="button" className={`navlink w-full ${m.clinic_id === clinicId ? 'navlink-on' : ''}`}
-                    onClick={() => { setOpen(false); setClinic(m.clinic_id); nav('/'); }}>
+                    onClick={() => {
+                      setOpen(false);
+                      if (m.clinic_id === clinicId) return;
+                      setClinic(m.clinic_id); nav('/');
+                      toast(t('now_in_clinic', { name: L(m.clinics) }));
+                    }}>
                     <Building2 size={16} /><span className="truncate">{L(m.clinics)}</span>
                   </button>
                 ))}
               </div>
+            )}
+            {isAdmin && (
+              <button type="button" className="navlink w-full" onClick={() => { setOpen(false); nav('/admin/payments'); }}><Wallet size={16} />{t('admin_payments')}</button>
             )}
             <div className="border-t line mt-1.5 pt-1.5">
               <SignOutButton className="navlink w-full" onDone={() => setOpen(false)} />
@@ -165,7 +175,7 @@ function UserMenu() {
 }
 
 export default function Shell() {
-  const { clinic, prefs, setPrefs } = useApp();
+  const { clinic, prefs, setPrefs, memberships, isDemo, signOut } = useApp();
   const items = useNav();
   const loc = useLocation();
   const [search, setSearch] = useState(false);
@@ -250,6 +260,9 @@ export default function Shell() {
             </button>
           </div>
           <div className="flex items-center gap-1">
+            {memberships.length > 1 && (
+              <span className="hidden md:inline-flex chip chip-brand max-w-[200px] truncate" title={t('switch_clinic')}><Building2 size={14} className="shrink-0" />{L(clinic)}</span>
+            )}
             <button type="button" onClick={() => setSearch(true)} className="sm:hidden btn-ghost btn-icon" aria-label={t('find_patient')}><Search size={18} /></button>
             <SyncBadge />
             <button type="button" className="btn-ghost btn-sm hidden sm:inline-flex" onClick={() => setPrefs({ lang: prefs.lang === 'ar' ? 'en' : 'ar' })} aria-label={t('language')}>
@@ -259,8 +272,12 @@ export default function Shell() {
           </div>
         </header>
         {clinic?.is_demo && (
-          <div className="bg-accent-50 text-accent-600 dark:bg-[#3b0112] dark:text-accent-300 text-body-s px-4 py-2 text-center no-print">{t('demo_note')}</div>
+          <div className="bg-accent-50 text-accent-600 dark:bg-[#3b0112] dark:text-accent-300 text-body-s px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 no-print">
+            <span>{isDemo ? t('demo_banner') : t('demo_note')}</span>
+            {isDemo && <button type="button" className="underline font-medium" onClick={async () => { await signOut({ discard: true }); window.location.assign(import.meta.env.BASE_URL + 'welcome'); }}>{t('demo_exit')}</button>}
+          </div>
         )}
+        <InvitePrompt />
         <main id="main" className="flex-1 p-4 lg:p-8 max-w-[1400px] w-full mx-auto">
           <Outlet />
         </main>
