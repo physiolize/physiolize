@@ -85,6 +85,16 @@ func main() {
 	}
 }
 
+// nonASCII returns the first run in s that is not a plain ASCII character, or "" when all are.
+func nonASCII(s string) string {
+	for _, r := range s {
+		if r > 127 {
+			return string(r)
+		}
+	}
+	return ""
+}
+
 func fatal(err error) {
 	fmt.Fprintf(os.Stderr, "\nPhysiolize could not start: %v\n\n", err)
 	// A double-clicked window must not vanish before the message is read.
@@ -101,6 +111,15 @@ func NewApp(dataFlag string) (*App, error) {
 		return nil, err
 	}
 	appDir := filepath.Dir(exe)
+	// PostgreSQL on Windows cannot run from a folder whose path has non-English letters (Arabic,
+	// accents) — it fails to find its own programs. Catch it here with a message anyone can act on,
+	// instead of the database's cryptic error.
+	if bad := nonASCII(appDir); bad != "" {
+		return nil, fmt.Errorf("the folder path contains characters the database cannot handle (%q).\n  Move the Physiolize folder to a simple English path such as C:\\Physiolize\n  (not on the Desktop, not inside OneDrive, no Arabic letters or accents in the path).\n  ضع مجلد Physiolize في مسار انجليزي بسيط مثل C:\\Physiolize بدون حروف عربية وبعيدا عن سطح المكتب وOneDrive", bad)
+	}
+	if strings.Contains(strings.ToLower(appDir), "onedrive") {
+		return nil, fmt.Errorf("the Physiolize folder is inside OneDrive, which syncs and locks the database files.\n  Move it to C:\\Physiolize instead.\n  انقل مجلد Physiolize الى C:\\Physiolize لانه حاليا داخل OneDrive")
+	}
 	dataDir := dataFlag
 	if dataDir == "" {
 		dataDir = os.Getenv("PHYSIOLIZE_DATA")
