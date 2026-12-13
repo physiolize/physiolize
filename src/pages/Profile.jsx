@@ -3,7 +3,8 @@ import { useApp } from '../lib/app.jsx';
 import { supabase } from '../lib/supabase.js';
 import { sync } from '../lib/sync.js';
 import { t } from '../lib/i18n.js';
-import { PageHead, Panel, Input, Select, useToast } from '../components/ui.jsx';
+import { PageHead, Panel, Input, Select, useToast, PicturePicker, useStaffPhoto } from '../components/ui.jsx';
+import { uploadPicture, forgetPicture } from '../lib/images.js';
 
 export default function Profile() {
   const { me, user, prefs, setPrefs } = useApp();
@@ -11,6 +12,32 @@ export default function Profile() {
   const [names, setNames] = useState({ full_name_ar: me?.full_name_ar || '', full_name_en: me?.full_name_en || '', phone: me?.phone || '' });
   const [pw, setPw] = useState('');
   const [pwError, setPwError] = useState('');
+  const [picBusy, setPicBusy] = useState(false);
+  const photo = useStaffPhoto(me?.photo_path);
+
+  // The picture goes up first and the row points at it after, so a failed upload leaves the old
+  // picture where it was rather than an empty frame.
+  const pickPicture = async (file) => {
+    if (!navigator.onLine) return toast(t('online_only'), 'bad');
+    setPicBusy(true);
+    const old = me.photo_path;
+    try {
+      const path = await uploadPicture({ bucket: 'staff-photos', dir: `${me.clinic_id}/${me.id}`, file, max: 384 });
+      sync.update('memberships', me.id, { photo_path: path });
+      await forgetPicture('staff-photos', old);
+      toast(t('saved'));
+    } catch (err) {
+      const key = err?.message || 'picture_failed';
+      toast(t(key) === key ? t('picture_failed') : t(key), 'bad');
+    }
+    setPicBusy(false);
+  };
+  const removePicture = async () => {
+    const old = me.photo_path;
+    sync.update('memberships', me.id, { photo_path: null });
+    await forgetPicture('staff-photos', old);
+    toast(t('saved'));
+  };
   const saveNames = () => {
     const patch = { full_name_ar: names.full_name_ar.trim() || null, full_name_en: names.full_name_en.trim() || me.full_name_en, phone: names.phone.trim() || null };
     sync.update('memberships', me.id, patch);
@@ -27,7 +54,9 @@ export default function Profile() {
     <div className="rise max-w-2xl space-y-4">
       <PageHead title={t('my_profile')} subtitle={<span className="ltr">{user?.email}</span>} />
       <Panel>
-        <div className="grid sm:grid-cols-2 gap-4">
+        <PicturePicker label={t('my_picture')} hint={t('my_picture_hint')} url={photo} round
+          busy={picBusy} onPick={pickPicture} onRemove={me?.photo_path ? removePicture : undefined} />
+        <div className="grid sm:grid-cols-2 gap-4 mt-4">
           <Input label={t('name_ar')} value={names.full_name_ar} onChange={(e) => setNames({ ...names, full_name_ar: e.target.value })} dir="rtl" />
           <Input label={t('name_en')} value={names.full_name_en} onChange={(e) => setNames({ ...names, full_name_en: e.target.value })} dir="ltr" />
           <Input label={t('phone')} value={names.phone} onChange={(e) => setNames({ ...names, phone: e.target.value })} dir="ltr" />

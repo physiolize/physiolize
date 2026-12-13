@@ -10,7 +10,7 @@ import { SignOutButton } from './SignOut.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L, serverMessage } from '../lib/i18n.js';
 import { fmtDateTime, patientName, patientOtherName, personName, searchKey } from '../lib/format.js';
-import { asset, Modal, Avatar, useToast } from './ui.jsx';
+import { asset, Modal, Avatar, useToast, clinicLogoUrl, useStaffPhoto } from './ui.jsx';
 import { InvitePrompt } from '../pages/Access.jsx';
 
 export function useNav() {
@@ -130,10 +130,11 @@ function UserMenu() {
   }, [open]);
   useEffect(() => { setOpen(false); }, [loc.pathname]);
   const name = personName(me) || user?.email;
+  const myPhoto = useStaffPhoto(me?.photo_path);
   return (
     <div className="relative" ref={box}>
       <button type="button" className="flex items-center gap-2 h-10 ps-1 pe-2 rounded-field hover:bg-ink-100 dark:hover:bg-night-elevated" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <Avatar name={name} size={32} />
+        <Avatar name={name} size={32} src={myPhoto} />
         <span className="hidden sm:block text-label title max-w-[160px] truncate">{name}</span>
       </button>
       {open && (
@@ -192,6 +193,13 @@ export default function Shell() {
   useEffect(() => { setMobileOpen(false); }, [loc.pathname]);
 
   const isActive = (to) => loc.pathname === to || loc.pathname.startsWith(`${to}/`);
+  // Inside the app the clinic's own mark comes first; ours keeps a small place at the foot of the
+  // menu. A clinic that has not put a logo up keeps its name in text, exactly as before.
+  const clinicLogo = clinicLogoUrl(clinic?.logo_path);
+  const clinicMark = (h) => (clinicLogo
+    ? <img src={clinicLogo} alt={L(clinic)} className="object-contain" style={{ maxHeight: h, maxWidth: 180 }} />
+    : <span className="text-label title truncate max-w-[180px]">{L(clinic)}</span>);
+
   const logo = (h) => (
     <>
       <img src={asset('brand/physiolize-horizontal-crimson-navy.svg')} alt={t('app_name')} className="dark:hidden" style={{ height: h }} />
@@ -217,7 +225,11 @@ export default function Shell() {
       {/* Desktop sidebar */}
       <aside className={`hidden lg:flex flex-col bg-white dark:bg-night-surface border-e line flex-shrink-0 sticky top-0 h-screen transition-[width] duration-200 no-print ${collapsed ? 'w-16' : 'w-64'}`}>
         <div className="h-16 flex items-center justify-between px-3 border-b line">
-          {!collapsed && <Link to="/" className="flex items-center overflow-hidden" aria-label={t('app_name')}>{logo(30)}</Link>}
+          {!collapsed && (
+            <Link to="/" className="flex items-center overflow-hidden" aria-label={t('app_name')}>
+              {clinic ? clinicMark(34) : logo(30)}
+            </Link>
+          )}
           <button type="button" onClick={() => setPrefs({ sidebarCollapsed: !collapsed })} className="btn-ghost btn-icon ms-auto"
             aria-label={collapsed ? t('menu_expand') : t('menu_collapse')}>
             {collapsed ? <PanelLeftOpen size={18} className="rtl:-scale-x-100" /> : <PanelLeftClose size={18} className="rtl:-scale-x-100" />}
@@ -232,6 +244,11 @@ export default function Shell() {
             </div>
           </div>
         )}
+        <div className={`px-3 pb-3 flex items-center gap-1.5 text-caption muted ${collapsed ? 'justify-center' : ''}`}>
+          <img src={asset('brand/physiolize-icon-crimson.svg')} alt="" className="dark:hidden" style={{ height: 14 }} />
+          <img src={asset('brand/physiolize-icon-ivory.svg')} alt="" className="hidden dark:block" style={{ height: 14 }} />
+          {!collapsed && <span>Physiolize</span>}
+        </div>
       </aside>
 
       {/* Mobile drawer */}
@@ -240,7 +257,7 @@ export default function Shell() {
           <div className="absolute inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
           <aside className="relative w-72 max-w-[85vw] h-full bg-white dark:bg-night-surface flex flex-col rise">
             <div className="h-16 flex items-center justify-between px-3 border-b line">
-              {logo(28)}
+              {clinic ? clinicMark(32) : logo(28)}
               <button type="button" className="btn-ghost btn-icon" onClick={() => setMobileOpen(false)} aria-label={t('close')}><X size={18} /></button>
             </div>
             {nav}
@@ -252,7 +269,7 @@ export default function Shell() {
         <header className="h-16 bg-white dark:bg-night-surface border-b line flex items-center justify-between gap-2 px-3 lg:px-6 sticky top-0 z-30 no-print">
           <div className="flex items-center gap-2 min-w-0">
             <button type="button" className="lg:hidden btn-ghost btn-icon" onClick={() => setMobileOpen(true)} aria-label={t('more')}><Menu size={20} /></button>
-            <Link to="/" className="lg:hidden flex items-center" aria-label={t('app_name')}>{logo(26)}</Link>
+            <Link to="/" className="lg:hidden flex items-center" aria-label={t('app_name')}>{clinic ? clinicMark(28) : logo(26)}</Link>
             <button type="button" onClick={() => setSearch(true)} className="hidden sm:flex items-center gap-2 h-10 ps-3 pe-2 rounded-field border line subtle hover:border-ink-300 w-64 lg:w-80">
               <Search size={16} aria-hidden="true" />
               <span className="text-body-s flex-1 text-start">{t('find_patient')}</span>

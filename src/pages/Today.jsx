@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, PenLine, ListChecks, Users } from 'lucide-react';
+import { CalendarDays, PenLine, ListChecks, Users, ClipboardCheck } from 'lucide-react';
 import { useApp, useTable, useLookups } from '../lib/app.jsx';
 import { t } from '../lib/i18n.js';
 import { today, relDay, localDateOf, patientName, fmtDate } from '../lib/format.js';
@@ -12,6 +12,7 @@ export default function Today() {
   const appts = useTable('appointments');
   const sessions = useTable('treatment_sessions');
   const patients = useTable('patients');
+  const plans = useTable('treatment_plans');
   const { patientById } = useLookups();
   const d = today();
 
@@ -24,18 +25,38 @@ export default function Today() {
     const drafts = sessions.filter((s) => s.author_id === me?.id && s.status === 'draft');
     const toCosign = can('sessions.cosign') ? sessions.filter((s) => s.status === 'awaiting_cosign' && s.author_id !== me?.id) : [];
     const myPatients = patients.filter((p) => p.primary_therapist_id === me?.id && p.status === 'active');
-    return { todays, toWrite, drafts, toCosign, myPatients };
-  }, [appts, sessions, patients, me, d, can]);
+    const handoffs = plans.filter((x) => x.therapist_id === me?.id && !x.acknowledged_at && !x.deleted_at && x.status === 'active');
+    return { todays, toWrite, drafts, toCosign, myPatients, handoffs };
+  }, [appts, sessions, patients, plans, me, d, can]);
 
   return (
     <div className="rise">
       <PageHead title={t('nav_today')} subtitle={relDay(d)} />
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4 mb-4">
         <Stat icon={CalendarDays} label={t('visits_today')} value={data.todays.length} />
         <Stat icon={PenLine} label={t('notes_to_write')} value={data.toWrite.length + data.drafts.length} tone={data.toWrite.length ? 'text-warn-600' : ''} />
         {can('sessions.cosign') && <Stat icon={ListChecks} label={t('notes_to_cosign')} value={data.toCosign.length} to="/cosign" />}
         <Stat icon={Users} label={t('my_patients')} value={data.myPatients.length} to="/patients?mine=1" />
       </div>
+      {data.handoffs.length > 0 && (
+        <section className="panel panel-pad mb-4 border-s-4 border-accent-600">
+          <div className="flex items-center gap-2 mb-2">
+            <ClipboardCheck size={17} className="text-accent-600" />
+            <h2 className="text-title-3 title">{t('handoff_waiting')}</h2>
+          </div>
+          <p className="text-body-s muted mb-3">{t('handoff_waiting_note')}</p>
+          <ul className="flex flex-wrap gap-2">
+            {data.handoffs.map((h) => (
+              <li key={h.id}>
+                <Link className="btn-secondary btn-sm" to={`/patients/${h.patient_id}?tab=plan`}>
+                  {patientName(patientById[h.patient_id])}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="grid lg:grid-cols-3 gap-4">
         <Panel title={t('todays_visits')} className="lg:col-span-2" pad={false}>
           {data.todays.length ? <ul className="pt-2">{data.todays.map((a) => <VisitRow key={a.id} a={a} showTherapist={false} />)}</ul>

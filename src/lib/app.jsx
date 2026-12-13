@@ -60,7 +60,7 @@ export function AppProvider({ children }) {
     if (!session) return;
     const { data, error } = await supabase
       .from('memberships')
-      .select('id, clinic_id, role_key, is_owner, permissions, active, home_route, full_name_en, full_name_ar, clinics(id, name_en, name_ar, is_demo, currency)')
+      .select('id, clinic_id, role_key, is_owner, permissions, active, home_route, full_name_en, full_name_ar, photo_path, clinics(id, name_en, name_ar, is_demo, currency, logo_path)')
       .eq('user_id', session.user.id)
       .eq('active', true);
     if (!error) {

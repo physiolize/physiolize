@@ -10,7 +10,8 @@ import { supabase } from '../lib/supabase.js';
 import { t, getLang } from '../lib/i18n.js';
 import { money, fmtDate } from '../lib/format.js';
 import { COUNTRIES, CURRENCIES } from '../lib/labels.js';
-import { PageHead, Panel, Input, Select, Checkbox, Tabs, Modal, Empty, useToast } from '../components/ui.jsx';
+import { PageHead, Panel, Input, Select, Checkbox, Tabs, Modal, Empty, useToast, PicturePicker, clinicLogoUrl } from '../components/ui.jsx';
+import { uploadPicture, forgetPicture } from '../lib/images.js';
 
 // A small editor for the simple lists a clinic keeps: services, packages, insurers...
 function CatalogEditor({ table, columns, title }) {
@@ -79,7 +80,33 @@ function ClinicProfile() {
   const { clinic } = useApp();
   const toast = useToast();
   const [f, setF] = useState(() => ({ ...clinic }));
+  const [logoBusy, setLogoBusy] = useState(false);
   const ar = getLang() === 'ar';
+  const logo = clinicLogoUrl(clinic.logo_path);
+
+  // The logo saves the moment it is chosen, not with the rest of the form: nobody expects to press
+  // Save after picking a picture, and an unsaved logo on an invoice preview would be a lie.
+  const pickLogo = async (file) => {
+    if (!navigator.onLine) return toast(t('online_only'), 'bad');
+    setLogoBusy(true);
+    const old = clinic.logo_path;
+    try {
+      const path = await uploadPicture({ bucket: 'clinic-logos', dir: clinic.id, file, max: 512 });
+      sync.update('clinics', clinic.id, { logo_path: path });
+      await forgetPicture('clinic-logos', old);
+      toast(t('saved'));
+    } catch (err) {
+      const key = err?.message || 'picture_failed';
+      toast(t(key) === key ? t('picture_failed') : t(key), 'bad');
+    }
+    setLogoBusy(false);
+  };
+  const removeLogo = async () => {
+    const old = clinic.logo_path;
+    sync.update('clinics', clinic.id, { logo_path: null });
+    await forgetPicture('clinic-logos', old);
+    toast(t('saved'));
+  };
   const save = () => {
     const keys = ['name_en', 'name_ar', 'country', 'currency', 'phone', 'email', 'address', 'tax_registration_number', 'vat_enabled', 'vat_rate', 'e_invoicing_enabled', 'default_session_minutes', 'cosign_enabled', 'timezone', 'default_locale'];
     const patch = {};
@@ -92,7 +119,9 @@ function ClinicProfile() {
   return (
     <div className="space-y-4">
       <Panel title={t('clinic_profile')}>
-        <div className="grid sm:grid-cols-2 gap-4">
+        <PicturePicker label={t('clinic_logo')} hint={t('clinic_logo_hint')} url={logo}
+          busy={logoBusy} onPick={pickLogo} onRemove={clinic.logo_path ? removeLogo : undefined} />
+        <div className="grid sm:grid-cols-2 gap-4 mt-4">
           <Input label={t('clinic_name_ar')} value={f.name_ar || ''} onChange={(e) => setF({ ...f, name_ar: e.target.value })} dir="rtl" />
           <Input label={t('clinic_name_en')} value={f.name_en || ''} onChange={(e) => setF({ ...f, name_en: e.target.value })} dir="ltr" />
           <Select label={t('country')} value={f.country} onChange={(e) => setF({ ...f, country: e.target.value })} options={COUNTRIES.map((c) => ({ value: c[0], label: ar ? c[2] : c[1] }))} />

@@ -1,38 +1,26 @@
 // Public checkout: creates the owner's account and clinic, applies a promo code, and records the
 // transfer with its screenshot. The clinic stays closed until a 100% code or an approved payment.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-
-const ALLOWED_ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') || '').split(',').map((s) => s.trim()).filter(Boolean);
-
-function cors(req: Request) {
-  const origin = req.headers.get('origin') || '';
-  const allow = ALLOWED_ORIGINS.length === 0 || ALLOWED_ORIGINS.includes(origin) || /^http:\/\/localhost(:\d+)?$/.test(origin);
-  return {
-    'Access-Control-Allow-Origin': allow ? origin || '*' : 'null',
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    Vary: 'Origin',
-  };
-}
+import { APP_URL, cors, clientIp, publicError, jsonReply, sniffProof } from '../_shared/http.ts';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
+const MAX_PROOF = 8 * 1024 * 1024;
 
 Deno.serve(async (req) => {
   const headers = { ...cors(req), 'Content-Type': 'application/json' };
   if (req.method === 'OPTIONS') return new Response('ok', { headers });
   if (req.method !== 'POST') return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers });
-  const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
+  const reply = jsonReply(headers);
 
   const url = Deno.env.get('SUPABASE_URL')!;
   const anon = Deno.env.get('SUPABASE_ANON_KEY')!;
   const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-  const appUrl = (Deno.env.get('APP_URL') || 'https://physiolize.github.io/physiolize/').replace(/\/?$/, '/');
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   let createdUser: string | null = null;
+  let createdClinic: string | null = null;
 
   try {
-    const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
+    const ip = clientIp(req);
     const { data: allowed } = await admin.rpc('checkout_allowed', { p_ip: ip });
     if (allowed === false) return reply({ error: 'too_many' }, 429);
 
@@ -52,13 +40,26 @@ Deno.serve(async (req) => {
       uid = data?.user?.id || null;
     }
 
-    const { data: quote, error: qErr } = await admin.rpc('quote_price', { p_plan: plan, p_months: months, p_code: code || null });
-    if (qErr) return reply({ error: qErr.message }, 400);
+    // The price, and the code, are the server's own business: the browser is told the answer but
+    // never asks the database itself, and a wrong code is counted against this address.
+    const quoteCall = code
+      ? await admin.rpc('quote_code', { p_plan: plan, p_months: months, p_code: code, p_ip: ip })
+      : await admin.rpc('quote_price', { p_plan: plan, p_months: months });
+    if (quoteCall.error) return reply({ error: publicError(quoteCall.error) }, 400);
+    const quote = quoteCall.data;
+    if (code && quote.code === 'too_many') return reply({ error: 'promo_too_many' }, 429);
     if (code && quote.code !== 'ok') return reply({ error: `promo_${quote.code}` }, 400);
+
+    // Everything that can be refused is refused here, before a single row is written. A failure
+    // after the clinic exists costs the promo code one of its places, so nothing reaches the
+    // database until the screenshot itself has been read and accepted.
     const paying = Number(quote.amount) > 0;
+    let proof: { type: string; ext: string } | null = null;
     if (paying) {
       if (!(file instanceof File) || file.size === 0) return reply({ error: 'Upload the transfer screenshot first' }, 400);
-      if (file.size > 8 * 1024 * 1024 || (file.type && !TYPES.includes(file.type))) return reply({ error: 'proof_bad' }, 400);
+      if (file.size > MAX_PROOF) return reply({ error: 'proof_bad' }, 400);
+      proof = await sniffProof(file);
+      if (!proof) return reply({ error: 'proof_bad' }, 400);
     }
     if (!s('clinic_ar') && !s('clinic_en')) return reply({ error: 'clinic_name_required' }, 400);
     if (!s('name_ar') && !s('name_en')) return reply({ error: 'your_name_required' }, 400);
@@ -69,12 +70,12 @@ Deno.serve(async (req) => {
       if (!EMAIL.test(email)) return reply({ error: 'enter_valid_email' }, 400);
       if (password.length < 10) return reply({ error: 'password_short' }, 400);
       const signUp = await createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } })
-        .auth.signUp({ email, password, options: { emailRedirectTo: `${appUrl}login` } });
+        .auth.signUp({ email, password, options: { emailRedirectTo: `${APP_URL}login` } });
       // An address that already has an account: the person signs in and subscribes from there.
       // Depending on the server's settings this comes back as an error or as a user with no identities.
       if (signUp.error) {
         if (/already registered|already exists|user_already/i.test(signUp.error.message)) return reply({ error: 'email_exists' }, 409);
-        return reply({ error: signUp.error.message }, 400);
+        return reply({ error: publicError(signUp.error) }, 400);
       }
       if (!signUp.data.user || !(signUp.data.user.identities || []).length) return reply({ error: 'email_exists' }, 409);
       uid = signUp.data.user.id;
@@ -89,21 +90,24 @@ Deno.serve(async (req) => {
       p_code: code || null, p_method: s('method') || null, p_sender: s('sender') || null, p_visit_at: visit || null,
     });
     if (mErr) throw new Error(mErr.message);
+    createdClinic = made.clinic_id;
 
-    if (made.request_id && file instanceof File) {
-      const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'png';
-      const path = `${made.clinic_id}/${crypto.randomUUID()}.${ext}`;
-      const up = await admin.storage.from('payment-proofs').upload(path, file, { contentType: file.type || undefined });
+    if (made.request_id && proof && file instanceof File) {
+      const path = `${made.clinic_id}/${crypto.randomUUID()}.${proof.ext}`;
+      const up = await admin.storage.from('payment-proofs').upload(path, file, { contentType: proof.type });
       if (up.error) throw new Error(up.error.message);
       const { error: pErr } = await admin.from('payment_requests').update({ proof_path: path }).eq('id', made.request_id);
       if (pErr) throw new Error(pErr.message);
     }
     createdUser = null;
+    createdClinic = null;
     return reply({ ok: true, ...made, needs_confirm: needsConfirm });
   } catch (e) {
-    // Nothing half-made stays behind: the new account goes with its clinic.
+    // Nothing half-made stays behind: the clinic goes, which gives the promo code its place back,
+    // and the new account goes with it.
+    if (createdClinic) await admin.rpc('checkout_undo', { p_clinic: createdClinic }).catch(() => null);
     if (createdUser) await admin.auth.admin.deleteUser(createdUser).catch(() => null);
-    const msg = (e as Error).message || 'Server error';
-    return reply({ error: msg.replace(/^promo_/, 'promo_') }, 400);
+    console.error('checkout failed:', (e as Error)?.message);
+    return reply({ error: publicError(e) }, 400);
   }
 });

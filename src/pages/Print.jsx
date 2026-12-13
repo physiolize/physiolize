@@ -5,10 +5,13 @@ import { useApp, useTable, useLookups, useRow, useSyncState } from '../lib/app.j
 import { t, L } from '../lib/i18n.js';
 import { patientName, patientOtherName, personName, fmtDate, money, age, today } from '../lib/format.js';
 import { conditionTypeLabel } from '../lib/labels.js';
-import { asset } from '../components/ui.jsx';
+import { asset, clinicLogoUrl } from '../components/ui.jsx';
 
 function Sheet({ title, children }) {
   const { clinic } = useApp();
+  // The sheet a patient takes home carries the clinic's name and mark, not ours. Ours is a small
+  // mark in the footer, the way a printer's imprint sits at the foot of a page.
+  const logo = clinicLogoUrl(clinic?.logo_path);
   return (
     <div className="min-h-screen bg-ink-100 dark:bg-night-bg py-6 print:py-0 print:bg-white">
       <div className="max-w-3xl mx-auto flex justify-end gap-2 mb-3 px-4 no-print">
@@ -17,9 +20,9 @@ function Sheet({ title, children }) {
       <article className="print-sheet max-w-3xl mx-auto bg-white text-ink-900 rounded-panel shadow-card p-8 sm:p-12">
         <header className="flex items-start justify-between gap-6 border-b-2 border-brand-600 pb-4 mb-6">
           <div className="flex items-center gap-4">
-            <img src={asset('brand/physiolize-horizontal-crimson-navy.svg')} alt="Physiolize" style={{ height: 34 }} />
-            <div className="border-s border-ink-200 ps-4">
-              <div className="text-title-3">{L(clinic)}</div>
+            {logo && <img src={logo} alt="" className="object-contain" style={{ maxHeight: 56, maxWidth: 190 }} />}
+            <div className={logo ? 'border-s border-ink-200 ps-4' : ''}>
+              <div className="text-title-2">{L(clinic)}</div>
               <div className="text-body-s text-ink-600">{clinic?.address}</div>
             </div>
           </div>
@@ -30,8 +33,12 @@ function Sheet({ title, children }) {
         </header>
         <h1 className="text-title-2 mb-5">{title}</h1>
         {children}
-        <footer className="mt-10 pt-4 border-t border-ink-200 text-caption text-ink-500 flex justify-between">
-          <span>{t('printed_on', { date: fmtDate(today()) })}</span><span>Physiolize</span>
+        <footer className="mt-10 pt-4 border-t border-ink-200 text-caption text-ink-500 flex items-center justify-between gap-4">
+          <span>{t('printed_on', { date: fmtDate(today()) })}</span>
+          <span className="flex items-center gap-1.5">
+            <img src={asset('brand/physiolize-icon-crimson.svg')} alt="" style={{ height: 13 }} />
+            Physiolize
+          </span>
         </footer>
       </article>
     </div>
@@ -215,6 +222,97 @@ function Receipt({ id }) {
   );
 }
 
+/**
+ * The handoff: what the therapist taking this patient needs before the first
+ * session, on one page. Everything here is already in the record; the sheet's
+ * only job is that nobody has to go looking for it.
+ */
+function HandoffSheet({ id }) {
+  const patient = useRow('patients', id);
+  const history = useRow('medical_history', id);
+  const plans = useTable('treatment_plans');
+  const staff = useTable('memberships');
+  const { A } = useCase(id);
+  const assessment = A[A.length - 1];
+  const plan = plans
+    .filter((x) => x.patient_id === id && !x.deleted_at && x.status === 'active')
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  if (!patient) return <Navigate to="/" replace />;
+  const therapist = staff.find((m) => m.id === plan?.therapist_id);
+  const author = staff.find((m) => m.id === (plan?.author_id ?? assessment?.author_id));
+
+  const Block = ({ label, children }) => (children ? (
+    <div className="mb-3 break-inside-avoid">
+      <div className="text-caption title uppercase tracking-wide text-ink-500">{label}</div>
+      <div className="text-body-s whitespace-pre-wrap">{children}</div>
+    </div>
+  ) : null);
+
+  return (
+    <Sheet title={t('handoff')}>
+      <section className="grid grid-cols-2 gap-x-8 gap-y-1 text-body-s mb-5 pb-4 border-b border-ink-200">
+        <div><b>{t('patient')}:</b> {patientName(patient)}</div>
+        <div><b>{t('age')}:</b> {age(patient.date_of_birth) ?? '—'}</div>
+        <div><b>{t('phone')}:</b> <span className="ltr">{patient.phone || '—'}</span></div>
+        <div><b>{t('diagnosis')}:</b> {patient.diagnosis || conditionTypeLabel(patient.condition_type) || '—'}</div>
+        <div><b>{t('treating_therapist')}:</b> {therapist ? personName(therapist) : '—'}</div>
+        <div><b>{t('assessed_on')}:</b> {assessment ? fmtDate(assessment.assessed_on) : '—'}</div>
+      </section>
+
+      {/* red flags first: the one thing that must not be read last */}
+      {(history?.special_history || history?.precautions || plan?.precautions) && (
+        <section className="mb-5 p-3 border-s-4 border-brand-600 bg-ink-50 break-inside-avoid">
+          <Block label={t('special_history')}>{history?.special_history}</Block>
+          <Block label={t('precautions')}>{history?.precautions}</Block>
+          <Block label={t('precautions_plan')}>{plan?.precautions}</Block>
+        </section>
+      )}
+
+      <section className="grid grid-cols-2 gap-x-8 mb-5">
+        <Block label={t('present_history')}>{history?.present_history}</Block>
+        <Block label={t('personal_history')}>{history?.personal_history}</Block>
+        <Block label={t('past_history')}>
+          {[history?.chronic_conditions, history?.past_surgeries].filter(Boolean).join(' · ') || null}
+        </Block>
+        <Block label={t('medications')}>{history?.medications}</Block>
+        <Block label={t('allergies')}>{history?.allergies}</Block>
+      </section>
+
+      <Block label={t('goals')}>{plan?.goals || assessment?.goals}</Block>
+
+      {(plan?.exercises || []).length > 0 && (
+        <section className="mt-4 break-inside-avoid">
+          <div className="text-caption title uppercase tracking-wide text-ink-500 mb-1">{t('exercises')}</div>
+          <table className="w-full text-body-s">
+            <thead>
+              <tr className="border-b border-ink-300 text-start">
+                <th className="text-start py-1">{t('exercise_name')}</th>
+                <th className="text-start py-1 w-16">{t('sets')}</th>
+                <th className="text-start py-1 w-16">{t('reps')}</th>
+                <th className="text-start py-1 w-20">{t('hold_s')}</th>
+                <th className="text-start py-1 w-28">{t('frequency')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {plan.exercises.map((e, i) => (
+                <tr key={i} className="border-b border-ink-100">
+                  <td className="py-1">{e.name}</td>
+                  <td className="py-1">{e.sets ?? '—'}</td>
+                  <td className="py-1">{e.reps ?? '—'}</td>
+                  <td className="py-1">{e.hold_s ?? '—'}</td>
+                  <td className="py-1">{e.frequency || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      <Signatures name={author ? personName(author) : ''} />
+    </Sheet>
+  );
+}
+
 export default function Print() {
   const { kind, id } = useParams();
   const { session, me } = useApp();
@@ -226,5 +324,6 @@ export default function Print() {
   if (kind === 'invoice') return <InvoiceDoc id={id} />;
   if (kind === 'insurance') return <InvoiceDoc id={id} insurance />;
   if (kind === 'receipt') return <Receipt id={id} />;
+  if (kind === 'handoff') return <HandoffSheet id={id} />;
   return <Navigate to="/" replace />;
 }

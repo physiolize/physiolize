@@ -5,7 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import './index.css';
 import { AppProvider, useApp, useSyncState } from './lib/app.jsx';
 import { sync as syncEngine } from './lib/sync.js';
-import { ToastProvider, Guard } from './components/ui.jsx';
+import { ToastProvider, Guard, asset } from './components/ui.jsx';
 import Shell from './components/Shell.jsx';
 import { Login, ForgotPassword, ResetPassword, Onboarding } from './pages/Auth.jsx';
 import { ClinicChooser, Locked, useClinicLocked, DemoStart, AdminPayments } from './pages/Access.jsx';
@@ -40,7 +40,12 @@ const Landing = lazy(() => import('./pages/Landing.jsx'));
 const Checkout = lazy(() => import('./pages/Checkout.jsx'));
 
 function Loading() {
-  return <div className="p-10 text-center muted" role="status">{t('loading')}</div>;
+  return (
+    <div className="loading-screen" role="status" aria-live="polite">
+      <img className="loading-mark" src={asset('brand/physiolize-icon-crimson.svg')} alt="" width="56" height="56" />
+      <span className="loading-word muted">{t('loading')}</span>
+    </div>
+  );
 }
 
 // A new version waits until the person chooses to reload, so a half-written note is never cut off.

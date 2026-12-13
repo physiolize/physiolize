@@ -30,7 +30,7 @@ export function AuthFrame({ children, after, wide }) {
         </div>
         <div className="bg-white dark:bg-night-surface rounded-xl2 shadow-lifted p-6 sm:p-8">{children}</div>
         {after}
-        <p className="text-center text-caption text-brand-300 mt-6">© {new Date().getFullYear()} Physiolize</p>
+        <p className="text-center text-caption text-brand-300 mt-6" dir="ltr">© {new Date().getFullYear()} Physiolize</p>
       </div>
     </div>
   );
@@ -196,10 +196,9 @@ export function ResetPassword() {
     setBusy(true);
     const { error: err } = await supabase.auth.updateUser({ password });
     if (err) { setBusy(false); return setError(err.message); }
-    if (session?.user?.app_metadata?.must_set_password) {
-      await supabase.rpc('password_set');
-      await supabase.auth.refreshSession();
-    }
+    // Setting the password is what clears "must set a password": the database does it on the
+    // account itself, so there is nothing to ask it for. Refreshing picks up the new state.
+    if (session?.user?.app_metadata?.must_set_password) await supabase.auth.refreshSession();
     setBusy(false);
     setRecovery(false);
     nav('/', { replace: true });

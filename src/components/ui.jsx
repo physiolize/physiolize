@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, createContext, useContext, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { X, Inbox, ShieldAlert, ChevronLeft, ChevronRight } from 'lucide-react';
+import { X, Inbox, ShieldAlert, ChevronLeft, ChevronRight, Image as ImageIcon, Plus, Trash2, MoreHorizontal } from 'lucide-react';
+import { supabase } from '../lib/supabase.js';
 import { t, getLang } from '../lib/i18n.js';
 import { toLatinDigits } from '../lib/format.js';
 import { useApp } from '../lib/app.jsx';
@@ -48,14 +49,16 @@ export function Panel({ title, actions, children, className = '', pad = true }) 
 }
 
 export function Stat({ icon: Icon, label, value, hint, tone = '', to }) {
+  // Four of these filled half a phone screen and pushed the day's actual list below
+  // the fold, so on a narrow screen they sit on one line and give the room back.
   const body = (
-    <div className="panel panel-pad h-full">
-      <div className="flex items-start justify-between gap-2">
-        <div className="text-label-s muted">{label}</div>
-        {Icon && <Icon size={18} className="muted flex-shrink-0" aria-hidden="true" />}
+    <div className="panel h-full p-3 sm:p-4 md:p-5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-label-s muted truncate">{label}</div>
+        {Icon && <Icon size={16} className="muted flex-shrink-0" aria-hidden="true" />}
       </div>
-      <div className={`text-title-1 mt-2 tabular ${tone || 'title'}`} style={{ fontWeight: 700 }}>{value}</div>
-      {hint && <div className="text-caption muted mt-1">{hint}</div>}
+      <div className={`text-title-2 sm:text-title-1 mt-0.5 sm:mt-2 tabular ${tone || 'title'}`} style={{ fontWeight: 700 }}>{value}</div>
+      {hint && <div className="text-caption muted mt-1 truncate">{hint}</div>}
     </div>
   );
   return to ? <Link to={to} className="block hover:opacity-90">{body}</Link> : body;
@@ -205,12 +208,14 @@ export function NeutralScale({ label, value, onChange }) {
   );
 }
 
+// On a phone eight tabs wrapped onto three lines and pushed the record off the screen.
+// One line that scrolls keeps the page where the reader left it.
 export function Tabs({ tabs, value, onChange }) {
   return (
-    <div className="inline-flex flex-wrap gap-1 p-1 rounded-field bg-ink-100 dark:bg-night-elevated mb-4" role="tablist">
+    <div className="tabs-scroll flex gap-1 p-1 rounded-field bg-ink-100 dark:bg-night-elevated mb-4 overflow-x-auto max-w-full" role="tablist">
       {tabs.map((tb) => (
         <button key={tb.value} type="button" role="tab" aria-selected={value === tb.value}
-          className={`tab ${value === tb.value ? 'tab-on' : ''}`} onClick={() => onChange(tb.value)}>
+          className={`tab shrink-0 whitespace-nowrap ${value === tb.value ? 'tab-on' : ''}`} onClick={() => onChange(tb.value)}>
           {tb.label}{tb.count != null && <span className="ms-1.5 subtle tabular">{tb.count}</span>}
         </button>
       ))}
@@ -220,6 +225,37 @@ export function Tabs({ tabs, value, onChange }) {
 
 // Open dialogs, newest last: only the top one answers Escape and keeps Tab inside it.
 const modalStack = [];
+
+/**
+ * Secondary actions behind one button. Nine buttons in a row read as nine equal
+ * choices; two and a menu say which two matter.
+ */
+export function MoreMenu({ label, children, className = 'btn-secondary btn-md' }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  return (
+    <div className="relative" ref={box}>
+      <button type="button" className={className} aria-expanded={open} aria-haspopup="menu"
+        onClick={() => setOpen((v) => !v)}>
+        <MoreHorizontal size={18} />{label}
+      </button>
+      {open && (
+        <div role="menu" onClick={() => setOpen(false)}
+          className="absolute z-30 mt-1 end-0 min-w-[13rem] panel p-1 shadow-lg flex flex-col">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function Modal({ title, onClose, children, footer, wide }) {
   const ref = useRef(null);
@@ -288,11 +324,81 @@ export function ToastProvider({ children }) {
 }
 export const useToast = () => useContext(ToastCtx);
 
-export function Avatar({ name, size = 36 }) {
+export function Avatar({ name, size = 36, src }) {
   const initials = (name || '').replace(/^(Dr\.|د\.)\s*/, '').split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2);
+  if (src) {
+    return (
+      <img src={src} alt="" className="rounded-full object-cover flex-shrink-0 bg-brand-100 dark:bg-night-elevated"
+        style={{ width: size, height: size }} />
+    );
+  }
   return (
     <span className="inline-flex items-center justify-center rounded-full bg-brand-100 text-brand-600 dark:bg-night-elevated dark:text-brand-300 text-label-s flex-shrink-0"
       style={{ width: size, height: size }} aria-hidden="true">{initials}</span>
+  );
+}
+
+// A clinic's logo is in a public bucket -- it is already on every invoice a patient takes home --
+// so its address is worked out here without asking the server for a link.
+export const clinicLogoUrl = (path) =>
+  (path ? supabase.storage.from('clinic-logos').getPublicUrl(path).data.publicUrl : null);
+
+// A picture of a member of staff is personal, so it is private and reached through a link that
+// expires. Links are kept for the session: a list of twenty people must not ask for twenty links
+// every time it draws.
+const photoLinks = new Map();
+export function useStaffPhoto(path) {
+  const fresh = () => {
+    const hit = path && photoLinks.get(path);
+    return hit && hit.until > Date.now() ? hit.url : null;
+  };
+  const [url, setUrl] = useState(fresh);
+  useEffect(() => {
+    const cached = fresh();
+    setUrl(cached);
+    if (!path || cached) return undefined;
+    let live = true;
+    supabase.storage.from('staff-photos').createSignedUrl(path, 3600).then(({ data }) => {
+      if (!live || !data?.signedUrl) return;
+      photoLinks.set(path, { url: data.signedUrl, until: Date.now() + 50 * 60 * 1000 });
+      setUrl(data.signedUrl);
+    });
+    return () => { live = false; };
+  }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  return url;
+}
+
+/** A colleague's face where one has been uploaded, their initials where it has not. */
+export function StaffAvatar({ name, path, size = 32 }) {
+  const url = useStaffPhoto(path);
+  return <Avatar name={name} size={size} src={url} />;
+}
+
+/** Shows the picture there is, and the two things anybody wants to do with it. */
+export function PicturePicker({ label, hint, url, round, busy, onPick, onRemove }) {
+  return (
+    <Field label={label} hint={hint}>
+      {(id) => (
+        <div className="flex items-center gap-4">
+          <span className={`overflow-hidden grid place-items-center bg-ink-50 dark:bg-night-elevated border line flex-shrink-0 ${round ? 'rounded-full' : 'rounded-xl'}`}
+            style={{ width: 72, height: 72 }}>
+            {url ? <img src={url} alt="" className={`w-full h-full ${round ? 'object-cover' : 'object-contain p-1.5'}`} />
+                 : <ImageIcon size={22} className="muted" aria-hidden="true" />}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor={id} className={`btn-secondary btn-sm ${busy ? 'opacity-60 pointer-events-none' : 'cursor-pointer'}`}>
+              {busy ? t('uploading') : t('choose_picture')}
+            </label>
+            <input id={id} type="file" className="sr-only" disabled={busy}
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onPick(f); }} />
+            {url && onRemove && (
+              <button type="button" className="btn-ghost btn-sm" onClick={onRemove} disabled={busy}>{t('remove')}</button>
+            )}
+          </div>
+        </div>
+      )}
+    </Field>
   );
 }
 
@@ -330,6 +436,42 @@ export function BarChart({ data, height = 180, series = [{ key: 'value', color: 
         </div>
       )}
     </div>
+  );
+}
+
+/** A small editable table: a list of like rows, each a few fields wide. */
+export function Rows({ title, rows, setRows, columns, disabled }) {
+  return (
+    <section className="panel panel-pad">
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="text-title-3 title">{title}</h2>
+        {!disabled && <button type="button" className="btn-ghost btn-sm" onClick={() => setRows([...rows, {}])}><Plus size={16} />{t('add_row')}</button>}
+      </div>
+      {rows.length === 0 && <p className="muted text-body-s">—</p>}
+      <div className="space-y-2">
+        {rows.map((r, i) => (
+          <div key={i} className="grid gap-2 items-end" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr)) auto` }}>
+            {columns.map((c) => (
+              <div key={c.key}>
+                {i === 0 && <div className="text-caption muted mb-1">{c.label}</div>}
+                {c.options ? (
+                  <select className="field" value={r[c.key] ?? ''} disabled={disabled} aria-label={c.label}
+                    onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, [c.key]: e.target.value } : x)))}>
+                    <option value="">—</option>
+                    {c.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                  </select>
+                ) : (
+                  <input className="field" type={c.type || 'text'} value={r[c.key] ?? ''} disabled={disabled} aria-label={c.label}
+                    min={c.min} max={c.max} inputMode={c.type === 'number' ? 'decimal' : undefined}
+                    onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, [c.key]: c.type === 'number' ? (e.target.value === '' ? '' : Number(e.target.value)) : e.target.value } : x)))} />
+                )}
+              </div>
+            ))}
+            {!disabled && <button type="button" className="btn-ghost btn-icon" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={t('remove')}><Trash2 size={16} /></button>}
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

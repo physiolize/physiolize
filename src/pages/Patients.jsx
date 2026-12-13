@@ -132,7 +132,7 @@ export function PatientForm() {
     if (existing) return { ...EMPTY, ...Object.fromEntries(Object.entries(existing).map(([k, v]) => [k, v ?? ''])) };
     return { ...EMPTY, primary_therapist_id: can('patients.view_all') ? '' : me?.id || '' };
   });
-  const [h, setH] = useState(() => ({ chronic_conditions: '', past_surgeries: '', medications: '', allergies: '', precautions: '', ...(history || {}), precaution_flags: history?.precaution_flags || [] }));
+  const [h, setH] = useState(() => ({ chronic_conditions: '', past_surgeries: '', medications: '', allergies: '', precautions: '', personal_history: '', present_history: '', special_history: '', ...(history || {}), precaution_flags: history?.precaution_flags || [] }));
   const [consent, setConsent] = useState(!!existing?.consent_given_at);
   const [errors, setErrors] = useState({});
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -169,7 +169,7 @@ export function PatientForm() {
       pid = row.id;
     }
     if (can('clinical.edit')) {
-      const hv = { chronic_conditions: h.chronic_conditions?.trim() || null, past_surgeries: h.past_surgeries?.trim() || null, medications: h.medications?.trim() || null, allergies: h.allergies?.trim() || null, precautions: h.precautions?.trim() || null };
+      const hv = { chronic_conditions: h.chronic_conditions?.trim() || null, past_surgeries: h.past_surgeries?.trim() || null, medications: h.medications?.trim() || null, allergies: h.allergies?.trim() || null, precautions: h.precautions?.trim() || null, personal_history: h.personal_history?.trim() || null, present_history: h.present_history?.trim() || null, special_history: h.special_history?.trim() || null };
       const flagsChanged = JSON.stringify([...(history?.precaution_flags || [])].sort()) !== JSON.stringify([...h.precaution_flags].sort());
       if (history) {
         const patch = Object.fromEntries(Object.entries(hv).filter(([k, v]) => (history[k] ?? null) !== v));
@@ -229,6 +229,9 @@ export function PatientForm() {
           <section className="panel panel-pad">
             <h2 className="text-title-3 title mb-4">{t('medical_history')}</h2>
             <div className="grid sm:grid-cols-2 gap-4">
+              <TextArea label={t('present_history')} hint={t('present_history_hint')} value={h.present_history || ''} onChange={setHist('present_history')} rows={2} />
+              <TextArea label={t('personal_history')} hint={t('personal_history_hint')} value={h.personal_history || ''} onChange={setHist('personal_history')} rows={2} />
+              <TextArea label={t('special_history')} hint={t('special_history_hint')} value={h.special_history || ''} onChange={setHist('special_history')} rows={2} />
               <TextArea label={t('chronic_conditions')} value={h.chronic_conditions || ''} onChange={setHist('chronic_conditions')} rows={2} />
               <TextArea label={t('past_surgeries')} value={h.past_surgeries || ''} onChange={setHist('past_surgeries')} rows={2} />
               <TextArea label={t('medications')} value={h.medications || ''} onChange={setHist('medications')} rows={2} />

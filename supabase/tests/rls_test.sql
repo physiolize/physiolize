@@ -399,10 +399,9 @@ select t.expect_error('select public.checkout_create(''00000000-0000-0000-0000-0
 select t.expect((select (public.quote_price('clinic', 12) ->> 'amount')::numeric) = 8990, 'a year costs ten months');
 reset role;
 insert into platform.promo_codes (code, label, percent_off, duration_months, max_clinics) values ('TEST-HALF-01', 'half', 50, null, 5);
-set role anon;
-select t.expect((select (public.quote_price('solo', 1, 'test-half-01') ->> 'amount')::numeric) = 199.5, 'a half code halves the price');
-select t.expect((select public.quote_price('solo', 1, 'NOPE-NOPE-1') ->> 'code') = 'invalid', 'a wrong code is reported');
-reset role;
+-- Checking a code is the server's own business now, so these run as the server does.
+select t.expect((select (public.quote_price_code('solo', 1, 'test-half-01') ->> 'amount')::numeric) = 199.5, 'a half code halves the price');
+select t.expect((select public.quote_price_code('solo', 1, 'NOPE-NOPE-1') ->> 'code') = 'invalid', 'a wrong code is reported');
 select set_config('request.jwt.claim.sub', '', false);
 -- a paying checkout opens a locked clinic with a waiting payment
 select t.expect((select (public.checkout_create('00000000-0000-0000-0000-00000000000f', 'عيادة و', 'Clinic F', 'و', 'F', '0100', 'EG', 'EGP', 'solo', 1, 'TEST-HALF-01', 'instapay', 'f@ipay', now() + interval '1 day') ->> 'amount')::numeric) = 199.5, 'checkout with a half code asks for half');
@@ -413,5 +412,265 @@ select t.expect_error('select public.checkout_create(''00000000-0000-0000-0000-0
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000011', 'free.g@test');
 select t.expect((select (public.checkout_create('00000000-0000-0000-0000-000000000011', null, 'Clinic G', null, 'G', null, 'EG', 'EGP', 'center', 12, 'TEST-LIFE-01', null, null, null) ->> 'active')::boolean), 'a full code opens the clinic without paying');
 select t.expect_error('select public.checkout_create(''00000000-0000-0000-0000-000000000011'', null, ''Clinic H'', null, ''G'', null, ''EG'', ''EGP'', ''solo'', 1, ''BAD-CODE-99'', null, null, null)', 'checkout with a wrong code');
+
+
+-- ---------------------------------------------------------------------------
+-- 18. Hardening, December 2026
+-- ---------------------------------------------------------------------------
+-- A promo code is not checked for whoever asks. Told freely, the answer says which codes are
+-- real, and a launch code is worth a lifetime subscription.
+set role anon;
+select t.expect_error('select public.quote_price_code(''solo'', 1, ''TEST-HALF-01'')', 'anonymous checks a promo code');
+select t.expect_error('select public.quote_code(''solo'', 1, ''TEST-HALF-01'', ''1.2.3.4'')', 'anonymous checks a code through the counted path');
+select t.expect((select (public.quote_price('solo', 1) ->> 'amount')::numeric) = 399, 'the plain price stays open to everybody');
+reset role;
+
+-- The server's own path works and counts the wrong tries, one address at a time and altogether.
+select t.expect((select public.quote_code('solo', 1, 'TEST-HALF-01', '10.0.0.1') ->> 'code') = 'ok', 'the server checks a code');
+select t.expect((select count(*) from platform.code_attempts where ip = '10.0.0.1') = 0, 'a right code costs no try');
+select t.expect((select public.quote_code('solo', 1, 'NOPE-NOPE-1', '10.0.0.1') ->> 'code') = 'invalid', 'a wrong code is reported to the server');
+select t.expect((select count(*) from platform.code_attempts where ip = '10.0.0.1') = 1, 'a wrong code costs a try');
+do $$ begin for i in 1..12 loop perform public.quote_code('solo', 1, 'NOPE-NOPE-' || i, '10.0.0.2'); end loop; end $$;
+select t.expect((select public.quote_code('solo', 1, 'TEST-HALF-01', '10.0.0.2') ->> 'code') = 'too_many', 'searching for codes is cut off');
+
+-- Nobody hands out access they do not hold themselves. The owner gives one person staff.manage
+-- and nothing else, the way a small clinic puts somebody on the front desk to add the staff.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+insert into public.memberships (clinic_id, full_name_en, email, role_key, permissions)
+values (t.id('clinicA'), 'Onboarder F', 'onboard.f@test', 'reception', '{staff.manage}');
+insert into t.ids select 'memF', id from public.memberships where full_name_en = 'Onboarder F';
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+update public.memberships set user_id = '00000000-0000-0000-0000-00000000000f' where id = t.id('memF');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000f', false);
+set role authenticated;
+select t.expect_error(format('insert into public.memberships (clinic_id, full_name_en, email, role_key, permissions) values (%L, ''Helper Bad'', ''helper.bad@test'', ''reception'', ''{settings.manage}'')', t.id('clinicA')), 'giving away access the giver has not got');
+insert into public.memberships (clinic_id, full_name_en, email, role_key, permissions)
+values (t.id('clinicA'), 'Helper OK', 'helper.ok@test', 'reception', '{staff.manage}');
+select t.expect((select count(*) from public.memberships where full_name_en = 'Helper OK') = 1, 'passing on access the giver does have');
+select t.expect_error(format('update public.memberships set permissions = ''{payroll.view}'' where id = %L', t.id('memC')), 'raising a colleague past the giver');
+select t.expect_error(format('insert into public.memberships (clinic_id, full_name_en, email, role_key, permissions, is_owner) values (%L, ''Helper Owner'', ''helper.owner@test'', ''manager'', ''{}'', true)', t.id('clinicA')), 'a staff manager adds an owner');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+
+-- A checkout that fails half way gives the code its place back. Without this, a code good for one
+-- clinic could be emptied by a checkout that never finished.
+insert into platform.promo_codes (code, label, percent_off, duration_months, max_clinics)
+values ('TEST-ONE-ONLY', 'one clinic', 100, null, 1);
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000012', 'undo.h@test');
+select t.expect((select (public.checkout_create('00000000-0000-0000-0000-000000000012', null, 'Clinic Undo', null, 'H', null, 'EG', 'EGP', 'solo', 1, 'TEST-ONE-ONLY', null, null, null) ->> 'active')::boolean), 'a one-clinic code opens its clinic');
+select t.expect((select count(*) from platform.promo_redemptions where code = 'TEST-ONE-ONLY') = 1, 'the code has taken its one place');
+select t.expect(public.checkout_undo((select id from public.clinics where name_en = 'Clinic Undo')), 'undoing a checkout that failed');
+select t.expect((select count(*) from platform.promo_redemptions where code = 'TEST-ONE-ONLY') = 0, 'the code has its place back');
+select t.expect((select count(*) from public.clinics where name_en = 'Clinic Undo') = 0, 'the half-made clinic is gone');
+
+-- Row level security is on everywhere, and the deploy fails if it ever is not.
+select t.expect((select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                  where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity) = 0,
+                'every table in public keeps row level security');
+
+
+-- ---------------------------------------------------------------------------
+-- 19. A person who owes a password gets nothing until they set one
+-- ---------------------------------------------------------------------------
+-- The invitation link signs somebody in before they have a password of their own. The app asked
+-- them to choose one, but the asking was the app's own: a flag cleared on request let a browser
+-- skip the question. Now the database itself refuses until the password exists.
+insert into auth.users (id, email, encrypted_password, raw_app_meta_data)
+values ('00000000-0000-0000-0000-000000000013', 'invited.k@test', null, '{"must_set_password": true}'::jsonb);
+insert into public.memberships (clinic_id, user_id, full_name_en, email, role_key, permissions)
+select t.id('clinicA'), '00000000-0000-0000-0000-000000000013', 'Invited K', 'invited.k@test', rt.key, rt.permissions
+  from public.role_templates rt where rt.key = 'manager';
+
+select t.expect(app.must_set_password() is false, 'nobody owes a password while signed out');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000013', false);
+select t.expect(app.must_set_password(), 'the invited person owes a password');
+select t.expect(app.is_member(t.id('clinicA')) is false, 'owing a password, they belong to no clinic');
+select t.expect(app.has_perm(t.id('clinicA'), 'patients.view') is false, 'owing a password, they hold no permission');
+set role authenticated;
+select t.expect((select count(*) from public.patients) = 0, 'owing a password, they read no patients');
+select t.expect((select count(*) from public.appointments) = 0, 'owing a password, they read no visits');
+select t.expect((select count(*) from public.invoices) = 0, 'owing a password, they read no invoices');
+reset role;
+
+-- Setting a password clears the flag by itself: no call the browser can make does it.
+select t.expect(to_regprocedure('public.password_set()') is null, 'the flag cannot be cleared by asking');
+update auth.users set encrypted_password = 'pbkdf2$sha256$1$aaaa$bbbb'
+ where id = '00000000-0000-0000-0000-000000000013';
+select t.expect(app.must_set_password() is false, 'setting a password clears the flag');
+select t.expect(app.is_member(t.id('clinicA')), 'and the clinic opens to them');
+select t.expect(app.has_perm(t.id('clinicA'), 'patients.view'), 'and their permissions come back');
+set role authenticated;
+select t.expect((select count(*) from public.patients) > 0, 'and they read the patients they should');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+
+
+-- ---------------------------------------------------------------------------
+-- 20. A clinic's logo and a person's picture
+-- ---------------------------------------------------------------------------
+-- The browser writes the path into the row, so the path is what has to be checked: a clinic must
+-- not be able to name another clinic's logo, and nobody puts their own face on a colleague.
+select t.expect((select count(*) from storage.buckets where id = 'clinic-logos' and public) = 1, 'the logo bucket is public');
+select t.expect((select count(*) from storage.buckets where id = 'staff-photos' and not public) = 1, 'the staff picture bucket is private');
+select t.expect(has_column_privilege('authenticated', 'public.memberships', 'photo_path', 'select'), 'a picture can actually be read');
+
+-- The junior therapist, setting their own picture.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+set role authenticated;
+update public.memberships set photo_path = t.id('clinicA') || '/' || t.id('memC') || '/me.png' where id = t.id('memC');
+select t.expect((select photo_path is not null from public.memberships where id = t.id('memC')), 'a person sets their own picture');
+-- A colleague's row is not even visible to change, so the update touches nothing rather than
+-- raising. What matters is that the picture is still theirs afterwards.
+update public.memberships set photo_path = t.id('clinicA') || '/' || t.id('memE') || '/x.png' where id = t.id('memE');
+select t.expect((select photo_path is null from public.memberships where id = t.id('memE')), 'a colleague''s picture is left alone');
+select t.expect_error(format('update public.memberships set photo_path = %L where id = %L',
+         t.id('clinicA') || '/' || t.id('memE') || '/x.png', t.id('memC')), 'pointing your picture at another staff record');
+-- the file itself
+insert into storage.objects (bucket_id, name) values ('staff-photos', t.id('clinicA') || '/' || t.id('memC') || '/me.png');
+select t.expect_error(format('insert into storage.objects (bucket_id, name) values (''staff-photos'', %L)',
+         t.id('clinicA') || '/' || t.id('memE') || '/x.png'), 'uploading a picture onto a colleague');
+select t.expect_error(format('insert into storage.objects (bucket_id, name) values (''clinic-logos'', %L)',
+         t.id('clinicA') || '/logo.png'), 'a therapist changes the clinic logo');
+reset role;
+
+-- The owner can see and change that row, and is still refused: a picture is its owner's own.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+select t.expect_error(format('update public.memberships set photo_path = %L where id = %L',
+         t.id('clinicA') || '/' || t.id('memC') || '/owner-put-this.png', t.id('memC')),
+         'the owner sets somebody else''s picture');
+reset role;
+
+-- A colleague can see the picture; somebody from another clinic cannot see the file.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+set role authenticated;
+select t.expect((select count(*) from public.memberships where id = t.id('memC') and photo_path is not null) = 1, 'a colleague sees the picture');
+select t.expect((select count(*) from storage.objects where bucket_id = 'staff-photos') = 1, 'a colleague reaches the file');
+reset role;
+-- Owner B was added to clinic A as staff earlier on, so they are a colleague here. The owner of
+-- clinic G belongs to no clinic of A's, and is the one who must see nothing.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000011', false);
+set role authenticated;
+select t.expect((select count(*) from storage.objects where bucket_id = 'staff-photos') = 0, 'somebody from another clinic reaches no picture');
+select t.expect((select count(*) from public.memberships where id = t.id('memC')) = 0, 'and sees no staff record of theirs');
+reset role;
+
+-- The owner sets the clinic logo, and only for their own clinic.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+update public.clinics set logo_path = t.id('clinicA') || '/logo.png' where id = t.id('clinicA');
+select t.expect((select logo_path is not null from public.clinics where id = t.id('clinicA')), 'the owner sets the clinic logo');
+select t.expect_error(format('update public.clinics set logo_path = %L where id = %L',
+         t.id('clinicB') || '/logo.png', t.id('clinicA')), 'naming another clinic''s logo');
+insert into storage.objects (bucket_id, name) values ('clinic-logos', t.id('clinicA') || '/logo.png');
+select t.expect_error(format('insert into storage.objects (bucket_id, name) values (''clinic-logos'', %L)',
+         t.id('clinicB') || '/logo.png'), 'uploading a logo into another clinic');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+
+
+-- ---------------------------------------------------------------------------
+-- 21. Outcome measures
+-- ---------------------------------------------------------------------------
+-- A measurement is a clinical row, so it answers to the same two gates as a note: the permission
+-- to write clinical records, and being allowed to see that particular patient. The score is the
+-- number a therapist will act on, so it must not be possible to write one onto somebody else's
+-- patient or read one out of another clinic.
+
+-- The junior therapist, on their own patient.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+set role authenticated;
+with r as (
+  insert into public.measurements (clinic_id, patient_id, measure_code, score, max_score, answers)
+  values (t.id('clinicA'), t.id('patC'), 'nprs', 7, 10, '{"pain":7}'::jsonb) returning id)
+insert into t.ids select 'meas1', id from r;
+select t.expect((select score = 7 from public.measurements where id = t.id('meas1')), 'a therapist records a measure for their own patient');
+
+-- Not on a patient they may not see.
+select t.expect_error(format('insert into public.measurements (clinic_id, patient_id, measure_code, score, max_score) values (%L, %L, ''nprs'', 5, 10)',
+         t.id('clinicA'), t.id('patE')), 'recording a measure on a patient who is not theirs');
+select t.expect((select count(*) from public.measurements where patient_id = t.id('patE')) = 0, 'and nothing of that patient is visible either');
+
+-- A score outside the scale it claims is not a score.
+select t.expect_error(format('insert into public.measurements (clinic_id, patient_id, measure_code, score, max_score) values (%L, %L, ''nprs'', 11, 10)',
+         t.id('clinicA'), t.id('patC')), 'a score above its own maximum');
+
+-- The clinic a row belongs to never moves.
+select t.expect_error(format('update public.measurements set clinic_id = %L where id = %L',
+         t.id('clinicB'), t.id('meas1')), 'moving a measurement to another clinic');
+
+-- A patient from another clinic cannot be measured under this one.
+select t.expect_error(format('insert into public.measurements (clinic_id, patient_id, measure_code, score, max_score) values (%L, %L, ''nprs'', 5, 10)',
+         t.id('clinicA'), t.id('patientB')), 'measuring another clinic''s patient');
+reset role;
+
+-- Reception keeps the books, not the clinical record.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', false);
+set role authenticated;
+select t.expect((select count(*) from public.measurements) = 0, 'reception reads no measurements');
+select t.expect_error(format('insert into public.measurements (clinic_id, patient_id, measure_code, score, max_score) values (%L, %L, ''nprs'', 5, 10)',
+         t.id('clinicA'), t.id('patC')), 'reception records a measure');
+reset role;
+
+-- And another clinic reaches none of it.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+select t.expect((select count(*) from public.measurements) = 0, 'another clinic reads no measurements');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+
+
+-- ---------------------------------------------------------------------------
+-- 22. The handoff to the treating therapist
+-- ---------------------------------------------------------------------------
+-- The plan tells one therapist what another decided, so it carries the same risk as a note: it
+-- must not be writable onto a patient the author cannot see, and it must not leave the clinic.
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+set role authenticated;
+
+-- The history a physiotherapist takes is part of the clinical record, not a new door.
+insert into public.medical_history (patient_id, clinic_id, present_history)
+values (t.id('patC'), t.id('clinicA'), 'Fell on an outstretched hand three weeks ago')
+on conflict (patient_id) do update set present_history = excluded.present_history;
+select t.expect((select present_history is not null from public.medical_history where patient_id = t.id('patC')),
+  'a therapist writes the present history');
+
+with r as (
+  insert into public.treatment_plans (clinic_id, patient_id, therapist_id, exercises, goals)
+  values (t.id('clinicA'), t.id('patC'), t.id('memC'),
+          '[{"name":"Isometric quads","sets":3,"reps":10,"hold_s":5}]'::jsonb,
+          'Full knee extension in six weeks') returning id)
+insert into t.ids select 'plan1', id from r;
+select t.expect((select jsonb_array_length(exercises) = 1 from public.treatment_plans where id = t.id('plan1')),
+  'a therapist writes a plan for their own patient');
+
+-- The exercise list is a list.
+select t.expect_error(format('update public.treatment_plans set exercises = ''{"name":"x"}''::jsonb where id = %L', t.id('plan1')),
+  'an exercise list that is not a list');
+
+select t.expect_error(format('insert into public.treatment_plans (clinic_id, patient_id) values (%L, %L)',
+         t.id('clinicA'), t.id('patE')), 'planning for a patient who is not theirs');
+select t.expect_error(format('insert into public.treatment_plans (clinic_id, patient_id) values (%L, %L)',
+         t.id('clinicA'), t.id('patientB')), 'planning for another clinic''s patient');
+select t.expect_error(format('update public.treatment_plans set clinic_id = %L where id = %L',
+         t.id('clinicB'), t.id('plan1')), 'moving a plan to another clinic');
+reset role;
+
+-- Reception schedules the visit; it does not decide the treatment.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', false);
+set role authenticated;
+select t.expect((select count(*) from public.treatment_plans) = 0, 'reception reads no plans');
+select t.expect_error(format('insert into public.treatment_plans (clinic_id, patient_id) values (%L, %L)',
+         t.id('clinicA'), t.id('patC')), 'reception writes a plan');
+reset role;
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+select t.expect((select count(*) from public.treatment_plans) = 0, 'another clinic reads no plans');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
 
 \echo ALL SECURITY TESTS PASSED

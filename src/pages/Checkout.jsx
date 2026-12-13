@@ -2,17 +2,32 @@
 // on one page. The clinic opens after a 100% code, or after Physiolize approves the transfer.
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Copy, Eye, EyeOff, MailCheck, Upload } from 'lucide-react';
+import { Check, CheckCircle2, Copy, Eye, EyeOff, MailCheck, Upload } from 'lucide-react';
 import { useApp } from '../lib/app.jsx';
 import { supabase } from '../lib/supabase.js';
 import { t, getLang, serverMessage } from '../lib/i18n.js';
-import { PLANS } from '../lib/subscription.js';
+import { PLANS, ANNUAL_MONTHS } from '../lib/subscription.js';
 import { AuthFrame } from './Auth.jsx';
 import { PAY_NUMBER } from './Access.jsx';
 import { Input, Select, useToast } from '../components/ui.jsx';
 
 const WHATSAPP = '201090120598';
 const HOURS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+
+// The price always comes from the server. A promo code is a different question: answered freely it
+// would tell anybody which codes are real, and a launch code is worth a lifetime subscription, so
+// the database no longer answers it to the browser at all. The code goes to a function that counts
+// the tries first and replies with the same shape as the plain price.
+async function askQuote(plan, months, code) {
+  if (!code) {
+    const { data } = await supabase.rpc('quote_price', { p_plan: plan, p_months: months });
+    return data || null;
+  }
+  const { data, error } = await supabase.functions.invoke('quote', { body: { plan, months, code } });
+  if (data && !data.error) return data;
+  const why = data?.error || (await error?.context?.json?.().catch(() => null))?.error || '';
+  return why ? { code: why.replace(/^promo_/, '') } : null;
+}
 function nextDays(n) {
   const out = [];
   const d = new Date();
@@ -57,7 +72,7 @@ export default function Checkout() {
   // The price comes from the server, with the promo code if one was applied.
   useEffect(() => {
     let live = true;
-    supabase.rpc('quote_price', { p_plan: plan, p_months: months, p_code: applied || null }).then(({ data }) => { if (live && data) setQuote(data); });
+    askQuote(plan, months, applied || '').then((q) => { if (live && q) setQuote(q); });
     return () => { live = false; };
   }, [plan, months, applied]);
 
@@ -74,9 +89,9 @@ export default function Checkout() {
   const applyCode = async () => {
     const c = code.trim();
     if (!c) { setApplied(''); return; }
-    const { data } = await supabase.rpc('quote_price', { p_plan: plan, p_months: months, p_code: c });
-    if (data?.code === 'ok') { setApplied(c); setErrors((x) => ({ ...x, code: undefined })); }
-    else setErrors((x) => ({ ...x, code: t(data?.code === 'limit_reached' ? 'promo_limit_reached' : 'promo_invalid') }));
+    const data = await askQuote(plan, months, c);
+    if (data?.code === 'ok') { setApplied(c); setQuote(data); setErrors((x) => ({ ...x, code: undefined })); }
+    else setErrors((x) => ({ ...x, code: t(data?.code === 'limit_reached' ? 'promo_limit_reached' : data?.code === 'too_many' ? 'promo_too_many' : 'promo_invalid') }));
   };
 
   const submit = async (e) => {
@@ -162,7 +177,7 @@ export default function Checkout() {
   const copy = async () => { try { await navigator.clipboard.writeText(PAY_NUMBER); toast(t('copied')); } catch { /* ignore */ } };
   const step = (n, title, children, note) => (
     <section className="space-y-3">
-      <h3 className="text-label title">{n}. {title}</h3>
+      <h3 className="text-label title"><bdi className="tabular">{n}.</bdi> {title}</h3>
       {note && <p className="text-body-s muted -mt-1">{note}</p>}
       {children}
     </section>
@@ -175,20 +190,37 @@ export default function Checkout() {
       <form onSubmit={submit} className="space-y-8" noValidate>
         {step(++n, t('choose_plan'), (
           <>
-            <div className="grid sm:grid-cols-3 gap-3" role="radiogroup" aria-label={t('choose_plan')}>
-              {PLANS.map((p) => (
-                <button key={p.id} type="button" role="radio" aria-checked={plan === p.id} onClick={() => setPlan(p.id)}
-                  className={`text-start rounded-panel border p-4 transition-colors ${plan === p.id ? 'border-brand-600 bg-brand-50 dark:bg-night-elevated' : 'line hover:border-brand-400'}`}>
-                  <div className="text-title-3 title">{t(`plan_${p.id}`)}</div>
-                  <div className="text-body-s muted">{t(`plan_${p.id}_desc`)}</div>
-                  <div className="mt-2"><span className="text-title-3 title ltr tabular">{fmt(p.price)}</span> <span className="text-body-s muted">{t('egp_month')}</span></div>
-                </button>
-              ))}
-            </div>
+            {/* The period comes first: it changes every price below it, so choosing it
+                afterwards means reading the prices twice. */}
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('billing_period')}>
               {[1, 12].map((m) => (
                 <button key={m} type="button" role="radio" aria-checked={months === m} onClick={() => setMonths(m)}
                   className={`chip ${months === m ? 'chip-brand' : 'chip-grey'} cursor-pointer`}>{m === 12 ? t('yearly_save') : t('monthly')}</button>
+              ))}
+            </div>
+            <div className="grid sm:grid-cols-3 gap-3" role="radiogroup" aria-label={t('choose_plan')}>
+              {PLANS.map((p) => (
+                <button key={p.id} type="button" role="radio" aria-checked={plan === p.id} onClick={() => setPlan(p.id)}
+                  className={`text-start rounded-panel border p-3 sm:p-4 transition-colors flex sm:block items-center gap-3 ${plan === p.id ? 'border-brand-600 bg-brand-50 dark:bg-night-elevated' : 'line hover:border-brand-400'}`}>
+                  {/* On a phone the card is a row, so three plans fit in a glance
+                      instead of three tall cards each half empty. */}
+                  <span className={`shrink-0 sm:hidden inline-flex items-center justify-center w-5 h-5 rounded-full border-2 ${plan === p.id ? 'border-brand-600 bg-brand-600 text-white' : 'border-ink-300'}`}>
+                    {plan === p.id && <Check size={13} strokeWidth={3} />}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-title-3 title">{t(`plan_${p.id}`)}</span>
+                    <span className="block text-body-s muted">{t(`plan_${p.id}_desc`)}</span>
+                  </span>
+                  <span className="text-end sm:text-start sm:mt-2 sm:block">
+                    <span className="text-title-3 title ltr tabular">{fmt(p.price)}</span>{' '}
+                    <span className="text-body-s muted">{t('egp_month')}</span>
+                    {months === 12 && (
+                      <span className="block text-caption muted">
+                        {t('billed_yearly', { total: fmt(p.price * ANNUAL_MONTHS) })}
+                      </span>
+                    )}
+                  </span>
+                </button>
               ))}
             </div>
           </>

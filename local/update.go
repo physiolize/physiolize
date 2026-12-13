@@ -2,13 +2,16 @@ package main
 
 import (
 	"archive/zip"
+	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,11 +24,57 @@ import (
 // Updates arrive on their own: the computer asks Physiolize whether a newer version exists, takes a
 // backup, and swaps the program in the quiet hours. The clinic's data is never part of an update.
 
+// Physiolize's own key. An update is a program that will run on the clinic's computer with the
+// clinic's records within reach, so the clinic takes one only when Physiolize has put its name to
+// it. The hash that comes with an update proves nothing on its own: it arrives in the same answer
+// as the address to download from, so whoever writes that answer -- anybody carrying a plain http
+// connection, anybody who can reach config.json -- used to choose what the computer would run at
+// two in the morning, and the clinic would check the file against their own hash and install it.
+// This is the public half of the same key pair that signs licences; tools/release signs with the
+// private half. To keep them apart, make a second pair with tools/licence -new-key and put its
+// public half here instead.
+const updatePublicKey = "3cZU3PJ_a0PeoPM7knwaHF2QiMXeJ1xfbgOAE6Dyd7o"
+
 type release struct {
-	Version string `json:"version"`
-	URL     string `json:"url"`
-	SHA256  string `json:"sha256"`
-	Notes   string `json:"notes"`
+	Version   string `json:"version"`
+	URL       string `json:"url"`
+	SHA256    string `json:"sha256"`
+	Notes     string `json:"notes"`
+	Signature string `json:"signature"`
+}
+
+// What the signature covers: the version, where the file is, and what the file must hash to.
+// Changing any of the three breaks the signature, so the three travel together or not at all.
+func (r release) signed() []byte {
+	return []byte(r.Version + "\n" + r.URL + "\n" + strings.ToLower(r.SHA256))
+}
+
+func verifyRelease(rel release) error { return verifyReleaseWith(updatePublicKey, rel) }
+
+// Split from the line above only so the tests can put their own key pair in place of Physiolize's.
+func verifyReleaseWith(publicKey string, rel release) error {
+	pub, err := base64.RawURLEncoding.DecodeString(publicKey)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return fmt.Errorf("this program carries no update key")
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(rel.Signature))
+	if err != nil || len(sig) != ed25519.SignatureSize {
+		return fmt.Errorf("this update carries no signature from Physiolize")
+	}
+	if !ed25519.Verify(ed25519.PublicKey(pub), rel.signed(), sig) {
+		return fmt.Errorf("this update was not signed by Physiolize")
+	}
+	return nil
+}
+
+// Both addresses must be https. Over a plain connection whoever carries the traffic writes the
+// answer, and a signature is the only thing left standing between them and the clinic's computer.
+func httpsOnly(raw, what string) error {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return fmt.Errorf("%s must be an https address", what)
+	}
+	return nil
 }
 
 type updateInfo struct {
@@ -78,6 +127,9 @@ func (a *App) checkUpdate() (*release, error) {
 	if a.cfg.UpdateURL == "" {
 		return nil, nil
 	}
+	if err := httpsOnly(a.cfg.UpdateURL, "the update list"); err != nil {
+		return nil, err
+	}
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Get(a.cfg.UpdateURL + "?v=" + Version)
 	if err != nil {
@@ -106,6 +158,13 @@ func (a *App) checkUpdate() (*release, error) {
 	if rel.URL == "" || len(rel.SHA256) != 64 {
 		return nil, fmt.Errorf("the update list is incomplete")
 	}
+	if err := httpsOnly(rel.URL, "the update file"); err != nil {
+		return nil, err
+	}
+	if err := verifyRelease(rel); err != nil {
+		setUpdate(func(u *updateInfo) { u.Available, u.Notes = "", ""; u.Error = err.Error() })
+		return nil, err
+	}
 	return &rel, nil
 }
 
@@ -129,6 +188,14 @@ func newerThan(a, b string) bool {
 // applyUpdate downloads the new version, checks it is exactly the file Physiolize published,
 // backs the clinic up, puts the new files in place and starts them.
 func (a *App) applyUpdate(rel release) error {
+	// Checked once when the list was read and once more here: nothing is downloaded, let alone
+	// written over the program, until Physiolize's signature on this exact file has been seen.
+	if err := httpsOnly(rel.URL, "the update file"); err != nil {
+		return err
+	}
+	if err := verifyRelease(rel); err != nil {
+		return err
+	}
 	log.Printf("updating to %s", rel.Version)
 	tmpDir, err := os.MkdirTemp("", "physiolize-update")
 	if err != nil {
@@ -238,8 +305,13 @@ func download(url, dst, want string) error {
 }
 
 func (a *App) handleUpdateNow(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.caller(r); !ok {
+	c, owner := a.callerIsOwner(r)
+	if c.Sub == "" {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "Please sign in again"})
+		return
+	}
+	if !owner {
+		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Only the clinic owner can install an update"})
 		return
 	}
 	rel, err := a.checkUpdate()

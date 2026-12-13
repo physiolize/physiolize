@@ -6,7 +6,7 @@ import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
 import { patientName, personName, fmtDate, fmtTime, today, addDays, localDateOf, toTimestamp, hhmmOf, waLink, relDay, searchKey } from '../lib/format.js';
 import { APPT_STATUS, VISIT_KINDS, label, tone } from '../lib/labels.js';
-import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, Checkbox, ConfirmButton, useToast, BackIcon, ForwardIcon, showFirstError, firstClick } from '../components/ui.jsx';
+import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, ConfirmButton, useToast, BackIcon, ForwardIcon, showFirstError, firstClick } from '../components/ui.jsx';
 import { isBilled } from '../lib/billing.js';
 import { recordPackageSession } from './Billing.jsx';
 
@@ -335,14 +335,13 @@ export function BookVisit() {
     if (!f.patient_id) er.patient = t('required');
     if (!existing && patients.find((p) => p.id === f.patient_id)?.status === 'discharged') er.patient = t('patient_discharged_note');
     if (!f.minutes || f.minutes < 5 || f.minutes > 480) er.minutes = t('minutes_range');
-    if (overlap && !f.allow_overlap) er.overlap = t('overlap_blocked');
     setErrors(er);
     if (Object.keys(er).length) { showFirstError(); return; }
     const starts = toTimestamp(f.date, f.time);
     const ends = new Date(new Date(starts).getTime() + Number(f.minutes) * 60000).toISOString();
     if (!firstClick('book')) return;
     const row = { patient_id: f.patient_id, therapist_id: f.therapist_id || null, service_id: f.service_id || null, kind: f.kind,
-      starts_at: starts, ends_at: ends, notes: f.notes.trim() || null, allow_overlap: !!(overlap && f.allow_overlap) };
+      starts_at: starts, ends_at: ends, notes: f.notes.trim() || null, allow_overlap: !!overlap };
     if (existing) {
       const patch = { ...row };
       if (existing.starts_at !== starts) patch.reminder_sent_at = null;
@@ -394,12 +393,10 @@ export function BookVisit() {
           <Input label={t('duration_minutes')} type="number" min="5" max="480" step="5" value={f.minutes} onChange={(e) => setF({ ...f, minutes: Number(e.target.value) })} error={errors.minutes} />
           <Select label={t('visit_kind')} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} options={VISIT_KINDS.map((k) => ({ value: k, label: t(`kind_${k}`) }))} />
         </div>
+        {/* A therapist may genuinely take two patients at once, so this tells the person and
+            books anyway. It used to refuse until a box was ticked. */}
         {overlap && (
-          <div className="space-y-2">
-            <p className="chip chip-warn whitespace-normal">{t('overlap_warning', { name: personName(staffById[f.therapist_id]) })} <span className="ltr">{fmtTime(overlap.starts_at)}</span></p>
-            <Checkbox label={t('allow_overlap')} checked={!!f.allow_overlap} onChange={(c) => setF({ ...f, allow_overlap: c })} />
-            {errors.overlap && <div className="error-text" role="alert">{errors.overlap}</div>}
-          </div>
+          <p className="chip chip-warn whitespace-normal">{t('overlap_warning', { name: personName(staffById[f.therapist_id]) })} <span className="ltr">{fmtTime(overlap.starts_at)}</span></p>
         )}
         <TextArea label={t('notes')} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} rows={2} />
         <div className="flex justify-end gap-2">

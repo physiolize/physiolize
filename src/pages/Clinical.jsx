@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Plus, Trash2, Lock, CheckCircle2, Undo2, AlertTriangle, MessageSquare } from 'lucide-react';
+import { Lock, CheckCircle2, Undo2, AlertTriangle, MessageSquare } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
 import { patientName, personName, fmtDate, fmtTime, today, localDateOf } from '../lib/format.js';
 import { NOTE_STATUS, CONDITION_TYPES, label, tone, conditionTypeLabel } from '../lib/labels.js';
-import { PageHead, Empty, StatusChip, Input, Select, TextArea, PainScale, NeutralScale, Checkbox, ConfirmButton, Modal, useToast, showFirstError, firstClick } from '../components/ui.jsx';
+import { PageHead, Empty, StatusChip, Input, Select, TextArea, PainScale, NeutralScale, Checkbox, ConfirmButton, Modal, Rows, useToast, showFirstError, firstClick } from '../components/ui.jsx';
 
 const FUNCTIONAL_SCALES = ['Oswestry (ODI)', 'Neck Disability Index', 'DASH', 'QuickDASH', 'LEFS', 'KOOS', 'WOMAC', 'Berg balance', 'Timed Up and Go (s)', 'SPADI', 'VISA-A', 'Other'];
 
@@ -39,6 +39,11 @@ function readAutosave(key, since) {
 function clearAutosave(key) { try { localStorage.removeItem(DRAFT_PREFIX + key); } catch { /* ignore */ } }
 
 // Allergies, precautions and red flags, shown wherever treatment is written.
+// Clinics write "none" rather than leaving a field empty, and a red warning that
+// announces there is nothing to warn about teaches people to ignore red warnings.
+const SAYS_NOTHING = /^\s*(لا\s*يوجد|لا\s*شيء|لاشيء|ولا\s*حاجة|مفيش|none|nil|no|n\/?a|نفي|غير\s*معروف|-+|—+)\s*[.،]?\s*$/i;
+const meaningful = (text) => (typeof text === 'string' && !SAYS_NOTHING.test(text) ? text : null);
+
 export function SafetyBanner({ patientId }) {
   const history = useRow('medical_history', patientId);
   const assessments = useTable('assessments');
@@ -46,10 +51,11 @@ export function SafetyBanner({ patientId }) {
     .sort((a, b) => (b.assessed_on || '').localeCompare(a.assessed_on || ''))[0], [assessments, patientId]);
   const flags = (latest?.answers?.red_flags || []).filter((x) => x !== 'none');
   const prec = history?.precaution_flags || [];
+  const allergies = meaningful(history?.allergies);
   const items = [
     ...prec.map((k) => t(`prec_${k}`)),
-    history?.precautions,
-    history?.allergies && `${t('allergies')}: ${history.allergies}`,
+    meaningful(history?.precautions),
+    allergies && `${t('allergies')}: ${allergies}`,
     flags.length ? `${t('red_flags')}: ${flags.map((k) => t(`rf_${k}`)).join('، ')}` : null,
   ].filter(Boolean);
   if (!items.length) return null;
@@ -115,41 +121,6 @@ function CosignBar({ table, note }) {
         </Modal>
       )}
     </div>
-  );
-}
-
-function Rows({ title, rows, setRows, columns, disabled }) {
-  return (
-    <section className="panel panel-pad">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-title-3 title">{title}</h2>
-        {!disabled && <button type="button" className="btn-ghost btn-sm" onClick={() => setRows([...rows, {}])}><Plus size={16} />{t('add_row')}</button>}
-      </div>
-      {rows.length === 0 && <p className="muted text-body-s">—</p>}
-      <div className="space-y-2">
-        {rows.map((r, i) => (
-          <div key={i} className="grid gap-2 items-end" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr)) auto` }}>
-            {columns.map((c) => (
-              <div key={c.key}>
-                {i === 0 && <div className="text-caption muted mb-1">{c.label}</div>}
-                {c.options ? (
-                  <select className="field" value={r[c.key] ?? ''} disabled={disabled} aria-label={c.label}
-                    onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, [c.key]: e.target.value } : x)))}>
-                    <option value="">—</option>
-                    {c.options.map((o) => <option key={o} value={o}>{o}</option>)}
-                  </select>
-                ) : (
-                  <input className="field" type={c.type || 'text'} value={r[c.key] ?? ''} disabled={disabled} aria-label={c.label}
-                    min={c.min} max={c.max} inputMode={c.type === 'number' ? 'decimal' : undefined}
-                    onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, [c.key]: c.type === 'number' ? (e.target.value === '' ? '' : Number(e.target.value)) : e.target.value } : x)))} />
-                )}
-              </div>
-            ))}
-            {!disabled && <button type="button" className="btn-ghost btn-icon" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={t('remove')}><Trash2 size={16} /></button>}
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }
 

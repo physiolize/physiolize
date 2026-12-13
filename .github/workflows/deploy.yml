@@ -31,6 +31,12 @@ jobs:
         env:
           # Served at https://<user>.github.io/<repo>/
           VITE_BASE: /${{ github.event.repository.name }}/
+          # Which Supabase project this site talks to. Set these as repository variables to point a
+          # copy of the site at another project; left unset, the build falls back to the values in
+          # src/lib/config.js. The publishable key is meant to ship in the browser: row level
+          # security in the database decides what each signed-in person may read or change.
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

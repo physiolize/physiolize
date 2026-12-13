@@ -13,13 +13,13 @@ const C = {
     nav: [['features', 'المميزات'], ['how', 'كيف يعمل'], ['pricing', 'الأسعار'], ['faq', 'الأسئلة الشائعة']],
     login: 'تسجيل الدخول', start: 'أنشئ حسابًا', other: 'English', skip: 'تخطَّ إلى المحتوى',
     hero_kicker: 'لعيادات العلاج الطبيعي',
-    hero_1: 'نظام العيادة الذي يعمل ', hero_hl: 'حتى بدون إنترنت', hero_2: '.',
-    hero_sub: 'المواعيد والتقييمات وملاحظات الجلسات والفواتير لكل أخصائي في العيادة، بالعربية والإنجليزية. ما تسجّله أثناء انقطاع الإنترنت يُرفع تلقائيًا عند عودته.',
+    hero_1: 'عيادتك في شاشة واحدة، ولا جلسة ', hero_hl: 'تمرّ دون فاتورة', hero_2: '.',
+    hero_sub: 'المواعيد وملفات المرضى والجلسات والفواتير مترابطة، ولوحة اليوم تُظهر الزيارات التي انتهت ولم تصدر لها فاتورة.',
     hero_cta: 'أنشئ حساب عيادتك', hero_cta2: 'لدي حساب',
-    hero_note: ['من 399 ج.م شهريًا للعيادة', 'يعمل على الموبايل والكمبيوتر'],
+    hero_note: ['من 399 ج.م شهريًا', 'بالعربية والإنجليزية', 'يعمل بدون إنترنت'],
     mock_day: 'مواعيد الثلاثاء', mock_visits: '4 مواعيد',
-    mock_appts: [['09:00', 'سارة أحمد', 'آلام أسفل الظهر', 'done', 'تمت'], ['10:30', 'محمد علي', 'بعد جراحة الركبة', 'in', 'وصل'], ['12:00', 'منى حسن', 'كتف متجمّد', 'ok', 'مؤكد'], ['13:30', 'كريم سامي', 'إصابة رياضية', 'ok', 'مؤكد']],
-    mock_note: 'ملاحظة الجلسة 6', mock_pain: 'الألم', mock_signed: 'موقّعة', mock_offline: 'محفوظ على الجهاز، ويُرفع عند عودة الإنترنت',
+    mock_appts: [['09:00', 'ياسمين فؤاد', 'آلام أسفل الظهر', 'done', 'تمت'], ['10:30', 'محمد علي', 'بعد جراحة الركبة', 'in', 'وصل'], ['12:00', 'منى حسن', 'كتف متجمّد', 'ok', 'مؤكد'], ['13:30', 'كريم سامي', 'إصابة رياضية', 'ok', 'مؤكد']],
+    mock_note: 'ملاحظة الجلسة 6', mock_pain: 'الألم', mock_signed: 'موقّعة', mock_alert: 'زيارة انتهت ولم تصدر لها فاتورة',
     spec_title: 'نماذج تقييم جاهزة لـ 6 تخصصات',
     specs: ['العظام والعضلات', 'الأعصاب', 'الإصابات الرياضية', 'ما بعد الجراحة', 'الأطفال', 'صحة المرأة'],
     how_kicker: 'كيف يعمل', how_title: 'كيف تمر الزيارة داخل Physiolize',
@@ -43,15 +43,15 @@ const C = {
     ],
     feat_kicker: 'المميزات', feat_title: 'المتاح من أول يوم',
     feats: [
-      ['يعمل بدون إنترنت', 'واصل الحجز وكتابة الملاحظات عند انقطاع الإنترنت. تُرفع التغييرات تلقائيًا عند عودته.'],
-      ['عربي وإنجليزي', 'بدّل لغة الواجهة في أي وقت، واطبع بأي من اللغتين.'],
-      ['علامات الخطر', 'يظهر أعلى ملف المريض شريط بالاحتياطات والحساسية وعلامات الخطر.'],
-      ['توقيع المشرف', 'تنتظر ملاحظات الأخصائيين الجدد مراجعة المشرف، فيوقّعها أو يعيدها بتعليق.'],
       ['باقات الجلسات', 'بِع باقة واخصم منها جلسة مع كل زيارة. لا تُخصم الزيارة الواحدة مرتين.'],
       ['التأمين والتقسيط', 'يحسب البرنامج نصيب شركة التأمين من نسبة التغطية، ويتابع الأقساط بتواريخ استحقاقها.'],
-      ['أكثر من فرع', 'لكل فرع بياناته وفريقه وصلاحياته، وتتنقّل بينها من الحساب نفسه.'],
+      ['علامات الخطر', 'يظهر أعلى ملف المريض شريط بالاحتياطات والحساسية وعلامات الخطر.'],
+      ['توقيع المشرف', 'تنتظر ملاحظات الأخصائيين الجدد مراجعة المشرف، فيوقّعها أو يعيدها بتعليق.'],
       ['طباعة جاهزة', 'تُطبع التقارير والتقييمات والفواتير وخطابات الخروج باسم العيادة وعنوانها ورقمها الضريبي.'],
+      ['أكثر من فرع', 'لكل فرع بياناته وفريقه وصلاحياته، وتتنقّل بينها من الحساب نفسه.'],
+      ['عربي وإنجليزي', 'بدّل لغة الواجهة في أي وقت، واطبع بأي من اللغتين.'],
       ['تطبيق على الموبايل', 'ثبّته من المتصفح على الموبايل أو التابلت أو الكمبيوتر، دون متجر تطبيقات.'],
+      ['يعمل بدون إنترنت', 'واصل الحجز وكتابة الملاحظات عند انقطاع الإنترنت. تُرفع التغييرات تلقائيًا عند عودته.'],
     ],
     trust_kicker: 'الأمان', trust_title: 'كيف نحمي بيانات المرضى',
     trust: [
@@ -66,16 +66,15 @@ const C = {
     plans: [['فردي', '399', 'أخصائي واحد'], ['عيادة', '899', 'حتى 5 أخصائيين'], ['مركز', '1,799', 'حتى 15 أخصائيًا']],
     annual: 'ادفع سنويًا واحصل على 12 شهرًا بسعر 10.', bigger: 'أكثر من 15 أخصائيًا؟ راسلنا.',
     included_title: 'في كل الباقات', included: ['المواعيد والجدول', 'ملفات المرضى والتقييمات والجلسات', 'الفواتير والباقات والتأمين', 'التقارير والمخزن والمصروفات', 'الموظفون والمرتبات والصلاحيات', 'العمل بدون إنترنت', 'أكثر من فرع'],
-    soon_title: 'قريبًا', soon_note: 'تُعلن أسعار الإضافات عند إطلاقها.', soon: ['تذكير تلقائي على واتساب', 'برنامج تمارين منزلية', 'استبيانات قياس النتائج', 'صفحة حجز أونلاين', 'روابط دفع', 'مساعد كتابة الملاحظات بالذكاء الاصطناعي', 'الإيصالات الإلكترونية لمصلحة الضرائب'],
     faq_kicker: 'الأسئلة الشائعة', faq_title: 'أسئلة قبل أن تبدأ',
     faqs: [
-      ['هل يعمل فعلًا بدون إنترنت؟', 'نعم. تُحفظ البيانات على الجهاز، فتستطيع الحجز وكتابة الملاحظات وإصدار الفواتير دون إنترنت. عند عودة الاتصال تُرفع التغييرات تلقائيًا. وإذا بقي تغيير لم يُرفع، يظهر تنبيه قبل تسجيل الخروج.'],
-      ['أين تُحفظ البيانات؟', 'على خوادم Supabase في فرانكفورت بالاتحاد الأوروبي، مشفّرة أثناء النقل والتخزين، مع نسخة احتياطية مشفّرة كل يوم.'],
+      ['كيف أدفع، وكيف أستخدم كود الخصم؟', 'الدفع حاليًا بالتواصل معنا عبر البريد الإلكتروني. وإذا كان معك كود خصم، أضفه عند إنشاء العيادة أو من الإعدادات، الاشتراك.'],
       ['هل يمكن استخدامه على الموبايل؟', 'نعم. افتح الموقع من الموبايل أو التابلت واختر "إضافة إلى الشاشة الرئيسية"، فيعمل كتطبيق.'],
+      ['ماذا يرى كل موظف بالضبط؟', 'لكل دور صلاحيات محددة. الاستقبال مثلًا يرى المواعيد وبيانات التواصل، ولا يرى الملاحظات الطبية ولا المرتبات.'],
       ['لدي أكثر من فرع، فهل يناسبني؟', 'نعم. لكل فرع بياناته وفريقه وإعداداته، وتتنقّل بينها من الحساب نفسه.'],
       ['هل تُراجَع ملاحظات الأخصائيين الجدد؟', 'نعم. تحدد من يحتاج إلى توقيع مشرف. تنتظر ملاحظته المراجعة، ثم يوقّعها المشرف أو يعيدها بتعليق.'],
-      ['كيف أدفع، وكيف أستخدم كود الخصم؟', 'الدفع حاليًا بالتواصل معنا عبر البريد الإلكتروني. وإذا كان معك كود خصم، أضفه عند إنشاء العيادة أو من الإعدادات، الاشتراك.'],
-      ['ماذا يرى كل موظف بالضبط؟', 'لكل دور صلاحيات محددة. الاستقبال مثلًا يرى المواعيد وبيانات التواصل، ولا يرى الملاحظات الطبية ولا المرتبات.'],
+      ['أين تُحفظ البيانات؟', 'على خوادم Supabase في فرانكفورت بالاتحاد الأوروبي، مشفّرة أثناء النقل والتخزين، مع نسخة احتياطية مشفّرة كل يوم.'],
+      ['هل يعمل فعلًا بدون إنترنت؟', 'نعم. تُحفظ البيانات على الجهاز، فتستطيع الحجز وكتابة الملاحظات وإصدار الفواتير دون إنترنت. عند عودة الاتصال تُرفع التغييرات تلقائيًا. وإذا بقي تغيير لم يُرفع، يظهر تنبيه قبل تسجيل الخروج.'],
     ],
     cta_title: 'جهّز عيادتك على Physiolize', cta_sub: 'أضف العيادة وفريقك، ثم احجز أول زيارة. ومعك كود خصم؟ أضفه عند إنشاء العيادة.',
     foot_tag: 'السجلات الطبية وإدارة عيادات العلاج الطبيعي.',
@@ -86,13 +85,13 @@ const C = {
     nav: [['features', 'Features'], ['how', 'How it works'], ['pricing', 'Pricing'], ['faq', 'FAQ']],
     login: 'Log in', start: 'Sign up', other: 'العربية', skip: 'Skip to content',
     hero_kicker: 'For physiotherapy clinics',
-    hero_1: 'The clinic system that works ', hero_hl: 'even offline', hero_2: '.',
-    hero_sub: 'Appointments, assessments, session notes and invoices for every therapist in the clinic, in Arabic and English. Anything you record offline uploads when the connection returns.',
+    hero_1: 'Your clinic on one screen, and no visit ', hero_hl: 'leaves without an invoice', hero_2: '.',
+    hero_sub: 'Appointments, patient records, sessions and invoices all joined up. The day board shows every visit that ended with no invoice raised.',
     hero_cta: 'Create your clinic account', hero_cta2: 'I have an account',
-    hero_note: ['From EGP 399 a month per clinic', 'Works on phone and desktop'],
+    hero_note: ['From EGP 399 a month', 'Arabic and English', 'Works offline'],
     mock_day: "Tuesday's visits", mock_visits: '4 visits',
-    mock_appts: [['09:00', 'Sara Ahmed', 'Low back pain', 'done', 'Done'], ['10:30', 'Mohamed Ali', 'Post knee surgery', 'in', 'Arrived'], ['12:00', 'Mona Hassan', 'Frozen shoulder', 'ok', 'Confirmed'], ['13:30', 'Karim Samy', 'Sports injury', 'ok', 'Confirmed']],
-    mock_note: 'Session note 6', mock_pain: 'Pain', mock_signed: 'Signed', mock_offline: 'Saved on this device. Uploads when you reconnect.',
+    mock_appts: [['09:00', 'Yasmin Fouad', 'Low back pain', 'done', 'Done'], ['10:30', 'Mohamed Ali', 'Post knee surgery', 'in', 'Arrived'], ['12:00', 'Mona Hassan', 'Frozen shoulder', 'ok', 'Confirmed'], ['13:30', 'Karim Samy', 'Sports injury', 'ok', 'Confirmed']],
+    mock_note: 'Session note 6', mock_pain: 'Pain', mock_signed: 'Signed', mock_alert: 'A visit ended with no invoice',
     spec_title: 'Ready assessment templates for 6 specialties',
     specs: ['Musculoskeletal', 'Neurology', 'Sports injuries', 'Post-surgical', 'Paediatrics', "Women's health"],
     how_kicker: 'How it works', how_title: 'How a visit moves through Physiolize',
@@ -116,15 +115,15 @@ const C = {
     ],
     feat_kicker: 'Features', feat_title: 'Available from day one',
     feats: [
-      ['Works offline', 'Keep booking and writing notes when the connection drops. Changes upload automatically when it returns.'],
-      ['Arabic and English', 'Switch the interface language at any time, and print in either language.'],
-      ['Red flags', 'A bar at the top of the patient record shows precautions, allergies and red flags.'],
-      ['Supervisor co-sign', 'Notes by new therapists wait for the supervisor, who signs them or returns them with a comment.'],
       ['Session packages', 'Sell a package and use one session per visit. A visit is never charged to a package twice.'],
       ['Insurance and instalments', "The app works out the insurer's share from the coverage rate and tracks instalments by due date."],
-      ['Multiple branches', 'Each branch has its own data, team and permissions. Switch between them from one account.'],
+      ['Red flags', 'A bar at the top of the patient record shows precautions, allergies and red flags.'],
+      ['Supervisor co-sign', 'Notes by new therapists wait for the supervisor, who signs them or returns them with a comment.'],
       ['Ready to print', "Reports, assessments, invoices and discharge letters print with the clinic's name, address and tax number."],
+      ['Multiple branches', 'Each branch has its own data, team and permissions. Switch between them from one account.'],
+      ['Arabic and English', 'Switch the interface language at any time, and print in either language.'],
       ['Installs as an app', 'Install it from the browser on a phone, tablet or computer, with no app store.'],
+      ['Works offline', 'Keep booking and writing notes when the connection drops. Changes upload automatically when it returns.'],
     ],
     trust_kicker: 'Security', trust_title: 'How patient data is protected',
     trust: [
@@ -139,16 +138,15 @@ const C = {
     plans: [['Solo', '399', '1 therapist'], ['Clinic', '899', 'Up to 5 therapists'], ['Center', '1,799', 'Up to 15 therapists']],
     annual: 'Pay yearly and get 12 months for the price of 10.', bigger: 'More than 15 therapists? Email us.',
     included_title: 'In every plan', included: ['Appointments and schedule', 'Patient records, assessments and sessions', 'Invoices, packages and insurance', 'Reports, inventory and expenses', 'Staff, payroll and permissions', 'Offline use', 'Multiple branches'],
-    soon_title: 'Soon', soon_note: 'Add-on prices are announced at launch.', soon: ['Automatic WhatsApp reminders', 'Home exercise programmes', 'Outcome questionnaires', 'Online booking page', 'Payment links', 'AI note-writing assistant', 'Electronic receipts for the Tax Authority'],
     faq_kicker: 'FAQ', faq_title: 'Questions before you start',
     faqs: [
-      ['Does it really work offline?', 'Yes. Data is kept on the device, so you can book, write notes and issue invoices offline. When the connection returns, changes upload automatically. If a change has not uploaded yet, you see a warning before signing out.'],
-      ['Where is the data stored?', 'On Supabase servers in Frankfurt, in the EU. Data is encrypted in transit and at rest, with an encrypted backup every day.'],
+      ['How do I pay, and how do I use a promo code?', 'For now, payment is arranged by email. If you have a promo code, add it when you create the clinic or later in Settings, Subscription.'],
       ['Can I use it on my phone?', 'Yes. Open the site on a phone or tablet and choose "Add to Home Screen". It then runs as an app.'],
+      ['What exactly can each staff member see?', 'Each role has set permissions. Reception, for example, sees appointments and contact details but not clinical notes or payroll.'],
       ['I have more than one branch. Will it work?', 'Yes. Each branch has its own data, team and settings, and you switch between them from the same account.'],
       ["Are new therapists' notes reviewed?", 'Yes. You choose who needs a supervisor co-sign. Their notes wait for review, and the supervisor signs them or returns them with a comment.'],
-      ['How do I pay, and how do I use a promo code?', 'For now, payment is arranged by email. If you have a promo code, add it when you create the clinic or later in Settings, Subscription.'],
-      ['What exactly can each staff member see?', 'Each role has set permissions. Reception, for example, sees appointments and contact details but not clinical notes or payroll.'],
+      ['Where is the data stored?', 'On Supabase servers in Frankfurt, in the EU. Data is encrypted in transit and at rest, with an encrypted backup every day.'],
+      ['Does it really work offline?', 'Yes. Data is kept on the device, so you can book, write notes and issue invoices offline. When the connection returns, changes upload automatically. If a change has not uploaded yet, you see a warning before signing out.'],
     ],
     cta_title: 'Set up your clinic on Physiolize', cta_sub: 'Add your clinic and your team, then book the first visit. Have a promo code? Add it when you create the clinic.',
     foot_tag: 'Clinical records and practice management for physiotherapy clinics.',
@@ -159,7 +157,7 @@ const C = {
 
 const STEP_ICONS = [CalendarDays, ClipboardCheck, Activity, Receipt];
 const ROLE_ICONS = [Building2, Stethoscope, UserRound, Calculator];
-const FEAT_ICONS = [WifiOff, Languages, AlertTriangle, FileSignature, Package, Wallet, Building2, Printer, Smartphone];
+const FEAT_ICONS = [Package, Wallet, AlertTriangle, FileSignature, Printer, Building2, Languages, Smartphone, WifiOff];
 const TRUST_ICONS = [Lock, ShieldCheck, CloudUpload, History];
 const EMAIL = 'physiolizems@gmail.com';
 
@@ -238,9 +236,9 @@ function HeroMock({ c }) {
         <div className="flex justify-between text-xs text-ink-500 mt-1 ltr tabular"><span>8/10</span><span>4/10</span></div>
       </div>
 
-      <div className="absolute top-2 start-6 hidden sm:flex items-center gap-2 bg-brand-600 text-white text-xs rounded-full ps-2 pe-4 py-2 shadow-lifted max-w-[240px] lp-float-3">
-        <span className="w-6 h-6 shrink-0 rounded-full bg-white/15 grid place-items-center"><WifiOff size={12} /></span>
-        <span className="leading-snug">{c.mock_offline}</span>
+      <div className="absolute top-2 start-6 hidden sm:flex items-center gap-2 bg-accent-600 text-white text-xs rounded-full ps-2 pe-4 py-2 shadow-lifted max-w-[240px] lp-float-3">
+        <span className="w-6 h-6 shrink-0 rounded-full bg-white/15 grid place-items-center"><Receipt size={12} /></span>
+        <span className="leading-snug">{c.mock_alert}</span>
       </div>
     </div>
   );
@@ -380,23 +378,26 @@ export default function Landing() {
       </header>
 
       <main id="main">
-        {/* Hero: two equal columns, text capped at 560px so lines stay readable. */}
-        <section className="lp-wrap pt-12 md:pt-20 pb-20 md:pb-28 grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
-          <Reveal className="max-w-[560px]">
-            <span className="inline-flex items-center gap-2 rounded-full bg-brand-50 text-teal-strong text-sm font-medium px-4 py-2 mb-6">
+        {/* Hero: the promise, then the product. Nothing here fades in -- on a phone a fade leaves
+            the first screen blank for anyone scrolling quickly, and this is the screen that sells. */}
+        <section className="lp-wrap pt-8 md:pt-20 pb-12 md:pb-28 grid lg:grid-cols-2 gap-8 lg:gap-16 items-center">
+          <div className="max-w-[620px]">
+            <span className="inline-flex items-center gap-2 rounded-full bg-brand-50 text-teal-strong text-sm font-medium px-4 py-2 mb-5">
               <Stethoscope size={16} />{c.hero_kicker}
             </span>
-            <h1 className="lp-h1">{c.hero_1}<span className="text-teal-strong whitespace-nowrap">{c.hero_hl}</span>{c.hero_2}</h1>
-            <p className="lp-lead mt-6">{c.hero_sub}</p>
-            <div className="mt-10 flex flex-col sm:flex-row gap-4">
-              <Link to="/subscribe" className="lp-btn-lg lp-primary shadow-card">{c.hero_cta}<Arrow size={20} /></Link>
-              <Link to="/login" className="lp-btn-lg lp-ghost">{c.hero_cta2}</Link>
+            <h1 className="lp-h1">{c.hero_1}<span className="text-teal-strong">{c.hero_hl}</span>{c.hero_2}</h1>
+            <p className="lp-lead mt-5">{c.hero_sub}</p>
+            {/* One action. Signing in is for people who already decided, so it is a link, not a
+                second button competing with it for the same space. */}
+            <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
+              <Link to="/subscribe" className="lp-btn-lg lp-primary shadow-card !px-6 sm:!px-8">{c.hero_cta}<Arrow size={20} /></Link>
+              <Link to="/login" className="font-medium text-brand-600 hover:underline">{c.hero_cta2}</Link>
             </div>
             <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-600">
               {c.hero_note.map((n) => <li key={n} className="inline-flex items-center gap-2"><Check size={16} className="text-teal-strong" />{n}</li>)}
             </ul>
-          </Reveal>
-          <Reveal delay={120}><HeroMock c={c} /></Reveal>
+          </div>
+          <HeroMock c={c} />
         </section>
 
         <section className="border-y border-ink-100 bg-white">
@@ -523,18 +524,11 @@ export default function Landing() {
               <span>{c.annual}</span>
               <a href={`mailto:${EMAIL}`} className="font-medium text-brand-600 hover:underline">{c.bigger}</a>
             </Reveal>
-            <div className="mt-12 grid md:grid-cols-2 gap-6">
-              <Reveal className="lp-card">
+            <div className="mt-12">
+              <Reveal className="lp-card max-w-[760px] mx-auto">
                 <h3 className="text-lg font-semibold text-ink-900 mb-6">{c.included_title}</h3>
-                <ul className="grid gap-4 text-ink-700">
+                <ul className="grid sm:grid-cols-2 gap-x-8 gap-y-4 text-ink-700">
                   {c.included.map((it) => <li key={it} className="flex gap-3"><Check size={20} className="shrink-0 mt-0.5 text-teal-strong" />{it}</li>)}
-                </ul>
-              </Reveal>
-              <Reveal delay={80} className="rounded-3xl bg-brand-50 p-6 md:p-8">
-                <h3 className="text-lg font-semibold text-ink-900 mb-2">{c.soon_title}</h3>
-                <p className="lp-text text-sm mb-6">{c.soon_note}</p>
-                <ul className="grid gap-4 text-ink-700">
-                  {c.soon.map((it) => <li key={it} className="flex gap-3"><span className="lp-chip bg-accent-50 text-accent-600">{c.soon_title}</span>{it}</li>)}
                 </ul>
               </Reveal>
             </div>

@@ -1,19 +1,7 @@
 // Sends a login invitation to a staff member and links the login to their membership.
 // Only people with the staff.manage permission in that clinic (or its owner) may call it.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-
-const ALLOWED_ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') || '').split(',').map((s) => s.trim()).filter(Boolean);
-
-function cors(req: Request) {
-  const origin = req.headers.get('origin') || '';
-  const allow = ALLOWED_ORIGINS.length === 0 || ALLOWED_ORIGINS.includes(origin) || /^http:\/\/localhost(:\d+)?$/.test(origin);
-  return {
-    'Access-Control-Allow-Origin': allow ? origin || '*' : 'null',
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    Vary: 'Origin',
-  };
-}
+import { APP_URL, cors, originAllowed, publicError, jsonReply } from '../_shared/http.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -22,7 +10,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers });
   if (req.method !== 'POST') return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers });
 
-  const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
+  const reply = jsonReply(headers);
   try {
     const url = Deno.env.get('SUPABASE_URL')!;
     const anon = Deno.env.get('SUPABASE_ANON_KEY')!;
@@ -37,10 +25,9 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const clinicId = String(body.clinic_id || '');
     const membershipId = String(body.membership_id || '');
-    // The link may only lead back to this app's own password page, never to an address the caller picks.
-    const appUrl = (Deno.env.get('APP_URL') || 'https://physiolize.github.io/physiolize/').replace(/\/?$/, '/');
+    // The link may only lead back to one of our own addresses, never to one the caller picks.
     const asked = typeof body.redirect_to === 'string' ? body.redirect_to : '';
-    const redirectTo = /^http:\/\/localhost(:\d+)?\//.test(asked) ? asked : `${appUrl}reset-password`;
+    const redirectTo = asked && originAllowed(asked) ? asked : `${APP_URL}reset-password`;
     if (!UUID.test(clinicId) || !UUID.test(membershipId)) return reply({ error: 'Bad request' }, 400);
 
     const admin = createClient(url, service, { auth: { persistSession: false } });
@@ -62,23 +49,26 @@ Deno.serve(async (req) => {
 
     const invited = await admin.auth.admin.inviteUserByEmail(email, { redirectTo });
     if (invited.error) {
-      if (!/already|registered|exists/i.test(invited.error.message)) return reply({ error: invited.error.message }, 400);
+      if (!/already|registered|exists/i.test(invited.error.message)) return reply({ error: publicError(invited.error, 'The invitation could not be sent.') }, 400);
       // This person already has an account. They are not added until they accept the invitation
       // in the app; a sign-in email lets them know there is something waiting.
       const notify = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
-      await notify.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: appUrl } }).catch(() => null);
+      await notify.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: APP_URL } }).catch(() => null);
       return reply({ ok: true, pending: true });
     }
 
     const userId = invited.data.user?.id || null;
     if (!userId) return reply({ error: 'Could not send the invitation' }, 500);
-    // Until this person sets a password, the app keeps them on the password page.
-    await admin.auth.admin.updateUserById(userId, { app_metadata: { must_set_password: true } });
+    // Until this person sets a password, the app keeps them on the password page. Whatever else
+    // the account already carries is kept: writing the flag on its own used to erase the rest.
+    const existing = (invited.data.user?.app_metadata ?? {}) as Record<string, unknown>;
+    await admin.auth.admin.updateUserById(userId, { app_metadata: { ...existing, must_set_password: true } });
 
     const { error: upErr } = await admin.from('memberships').update({ user_id: userId }).eq('id', m.id);
-    if (upErr) return reply({ error: upErr.message }, 400);
+    if (upErr) return reply({ error: publicError(upErr, 'The staff member could not be linked.') }, 400);
     return reply({ ok: true });
   } catch (e) {
-    return reply({ error: (e as Error).message || 'Server error' }, 500);
+    console.error('staff invite failed:', (e as Error)?.message);
+    return reply({ error: publicError(e, 'The invitation could not be sent.') }, 500);
   }
 });

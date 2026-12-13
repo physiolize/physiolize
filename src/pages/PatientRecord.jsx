@@ -8,7 +8,9 @@ import { t, L } from '../lib/i18n.js';
 import { SafetyBanner } from './Clinical.jsx';
 import { patientName, patientOtherName, personName, age, fmtDate, fmtDateTime, fmtTime, money, waLink } from '../lib/format.js';
 import { PATIENT_STATUS, APPT_STATUS, NOTE_STATUS, INVOICE_STATUS, FILE_KINDS, label, tone, conditionGroupLabel, conditionTypeLabel } from '../lib/labels.js';
-import { PageHead, Panel, Empty, StatusChip, Avatar, Tabs, LineChart, Modal, Select, Input, useToast, NotAllowed } from '../components/ui.jsx';
+import { PageHead, Panel, Empty, StatusChip, Avatar, Tabs, LineChart, Modal, MoreMenu, Select, Input, useToast, NotAllowed } from '../components/ui.jsx';
+import Progress from '../components/Progress.jsx';
+import Plan from '../components/Plan.jsx';
 
 function Row({ k, v, ltr }) {
   return (
@@ -111,6 +113,8 @@ export default function PatientRecord() {
     { value: 'overview', label: t('tab_overview') },
     can('schedule.view') && { value: 'visits', label: t('tab_visits'), count: mine.appts.length },
     can('clinical.view') && { value: 'assessments', label: t('tab_assessments'), count: mine.assessments.length },
+    can('clinical.view') && { value: 'progress', label: t('tab_progress') },
+    can('clinical.view') && { value: 'plan', label: t('tab_plan') },
     can('clinical.view') && { value: 'sessions', label: t('tab_sessions'), count: mine.sessions.length },
     can('clinical.view') && { value: 'files', label: t('tab_files'), count: mine.files.length },
     can('billing.view') && { value: 'billing', label: t('tab_billing'), count: mine.invoices.length },
@@ -129,19 +133,25 @@ export default function PatientRecord() {
         actions={<>
           {p.phone && <a href={`tel:${p.phone}`} className="btn-secondary btn-md"><Phone size={16} />{t('call')}</a>}
           {p.phone && <a href={waLink(p.phone, '')} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-md"><MessageCircle size={16} />{t('whatsapp')}</a>}
-          {can('patients.edit') && <Link to={`/patients/${id}/edit`} className="btn-secondary btn-md"><Pencil size={16} />{t('edit')}</Link>}
+          <MoreMenu label={t('more')}>
+            {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/assessment/new`} className="menu-item"><ClipboardList size={17} />{t('new_assessment')}</Link>}
+            {can('billing.edit') && <Link to={`/billing/invoice/new?patient=${id}`} className="menu-item"><Receipt size={17} />{t('new_invoice')}</Link>}
+            {can('clinical.view') && <a href={`${import.meta.env.BASE_URL}print/case/${id}`} target="_blank" rel="noopener noreferrer" className="menu-item"><Printer size={17} />{t('case_report')}</a>}
+            {can('clinical.view') && <a href={`${import.meta.env.BASE_URL}print/handoff/${id}`} target="_blank" rel="noopener noreferrer" className="menu-item"><FileText size={17} />{t('print_handoff')}</a>}
+            {can('patients.edit') && <Link to={`/patients/${id}/edit`} className="menu-item"><Pencil size={17} />{t('edit')}</Link>}
+            {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/discharge`} className="menu-item"><LogOut size={17} />{t('discharge')}</Link>}
+            {can('patients.edit') && p.status === 'discharged' && (
+              <button type="button" className="menu-item" onClick={() => sync.update('patients', id, { status: 'active' })}><RotateCcw size={17} />{t('reopen_case')}</button>
+            )}
+          </MoreMenu>
         </>} />
 
+      {/* The two things a therapist opens this page to do stay in the open; the rest
+          sit behind one button, so the page starts with the record and not with a wall
+          of equally loud choices. */}
       <div className="flex flex-wrap gap-2 mb-5 no-print">
         {can('schedule.edit') && p.status !== 'discharged' && <Link to={`/schedule/new?patient=${id}`} className="btn-accent btn-md"><CalendarPlus size={18} />{t('book_visit')}</Link>}
         {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/session/new`} className="btn-primary btn-md"><PenLine size={18} />{t('new_session')}</Link>}
-        {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/assessment/new`} className="btn-secondary btn-md"><ClipboardList size={18} />{t('new_assessment')}</Link>}
-        {can('billing.edit') && <Link to={`/billing/invoice/new?patient=${id}`} className="btn-secondary btn-md"><Receipt size={18} />{t('new_invoice')}</Link>}
-        {can('clinical.view') && <a href={`${import.meta.env.BASE_URL}print/case/${id}`} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-md"><Printer size={18} />{t('case_report')}</a>}
-        {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/discharge`} className="btn-ghost btn-md"><LogOut size={18} />{t('discharge')}</Link>}
-        {can('patients.edit') && p.status === 'discharged' && (
-          <button type="button" className="btn-ghost btn-md" onClick={() => sync.update('patients', id, { status: 'active' })}><RotateCcw size={18} />{t('reopen_case')}</button>
-        )}
       </div>
 
       <PatientAlerts p={p} />
@@ -241,6 +251,14 @@ export default function PatientRecord() {
           )) : <Empty />}
         </div>
       ) : <NotAllowed />)}
+
+      {tab === 'progress' && (can('clinical.view')
+        ? <Progress patient={p} canEdit={can('clinical.edit')} />
+        : <NotAllowed />)}
+
+      {tab === 'plan' && (can('clinical.view')
+        ? <Plan patient={p} canEdit={can('clinical.edit')} />
+        : <NotAllowed />)}
 
       {tab === 'sessions' && (can('clinical.view') ? (
         <div className="space-y-3">

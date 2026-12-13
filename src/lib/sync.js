@@ -12,7 +12,7 @@ import { supabase } from './supabase.js';
 export const TABLES = [
   { name: 'clinics', scope: 'self' },
   // Pay columns are private; they are read through the staff_pay() function instead.
-  { name: 'memberships', columns: 'id,clinic_id,user_id,full_name_en,full_name_ar,email,phone,role_key,permissions,is_owner,needs_cosign,branch_ids,home_route,active,created_at,updated_at' },
+  { name: 'memberships', columns: 'id,clinic_id,user_id,full_name_en,full_name_ar,email,phone,role_key,permissions,is_owner,needs_cosign,branch_ids,home_route,photo_path,active,created_at,updated_at' },
   { name: 'branches' },
   { name: 'insurers' },
   { name: 'services' },
@@ -24,6 +24,8 @@ export const TABLES = [
   { name: 'medical_history', key: 'patient_id' },
   { name: 'patient_files' },
   { name: 'assessments' },
+  { name: 'measurements' },
+  { name: 'treatment_plans' },
   { name: 'appointments' },
   { name: 'treatment_sessions' },
   { name: 'discharges' },

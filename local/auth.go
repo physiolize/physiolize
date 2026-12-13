@@ -228,6 +228,26 @@ func (a *App) caller(r *http.Request) (Claims, bool) {
 	return c, true
 }
 
+// callerIsOwner says whether the signed-in person owns the clinic on this computer. The clinic
+// edition answers every device on the clinic network, so the few pages that change the program
+// itself -- the licence, the updates, the backups -- ask for the owner and not merely for whoever
+// happens to be signed in at the front desk.
+func (a *App) callerIsOwner(r *http.Request) (Claims, bool) {
+	c, ok := a.caller(r)
+	if !ok {
+		return Claims{}, false
+	}
+	owner := false
+	if err := a.asUser(c.Sub, func(tx *sql.Tx) error {
+		return tx.QueryRow(`select exists (select 1 from public.memberships m
+		                     where m.user_id = $1::uuid and m.active and m.is_owner)`, c.Sub).Scan(&owner)
+	}); err != nil {
+		log.Printf("checking the owner: %v", err)
+		return c, false
+	}
+	return c, owner
+}
+
 func (a *App) handleUser(w http.ResponseWriter, r *http.Request) {
 	c, ok := a.caller(r)
 	if !ok {

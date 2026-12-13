@@ -9,14 +9,35 @@ Physiolize stores health data. This page explains how it is protected and what t
 - **Permissions per person.** Each membership has its own list of permissions (see
   `public.permission_catalog`). Junior therapists only see their own patients. Reception never sees
   clinical notes. Accountants never see clinical notes. Only payroll staff see salaries.
-- **Nobody raises their own access.** A trigger blocks changing your own permissions, role, pay or owner flag.
+- **Nobody raises their own access, or anybody else's past their own.** A trigger blocks changing your
+  own permissions, role, pay or owner flag, and someone who is not an owner can only pass on access
+  they hold themselves -- so a person trusted to add staff cannot write a colleague, or a second
+  account of their own, a membership that reaches further than theirs.
 - **Signed notes are final.** Assessments and session notes cannot be edited after signing. Notes from
   therapists who need a co-sign wait for a senior therapist, who cannot co-sign their own note.
 - **Files are private.** Patient files sit in a private bucket under `<clinic>/<patient>/`; links expire after 2 minutes.
 - **Activity log.** Changes to patients, notes, visits, invoices, payments, staff and settings are logged
   by the database itself and cannot be written by users.
-- **Tested.** `supabase/tests/rls_test.sql` tries cross-clinic access, privilege escalation, note
-  tampering, salary reads, storage tricks and access to the backups. It runs on every database change in GitHub Actions.
+- **Promo codes are not answered to the browser.** Checking a code tells you which codes are real,
+  and a launch code is worth a lifetime subscription, so the check happens on the server behind a
+  count of the tries -- by address and altogether. The browser is told the price, never the answer
+  to "does this code exist".
+- **Row level security cannot be forgotten.** The migrations refuse to apply if any table in `public`
+  has row level security switched off, so a table added later cannot quietly become readable by
+  every signed-in person.
+- **An update must be signed.** The clinic edition takes a new version only over https and only when
+  it carries Physiolize's signature over that exact file; the published hash on its own proves
+  nothing, because it arrives in the same answer as the download address.
+- **An invited person gets nothing until they choose a password.** The invitation link signs them
+  in before they have one. Until a password is set, the database treats them as a member of no
+  clinic and holder of no permission, and the flag that says so is cleared by setting a password
+  and by nothing else -- there is no call the browser can make to clear it.
+- **An owner's sign-in belongs to the owner.** In the clinic edition, where staff passwords are set
+  on the computer instead of by email, only an owner can change an owner's sign-in.
+- **Tested.** `supabase/tests/rls_test.sql` tries cross-clinic access, privilege escalation, giving
+  away access the giver has not got, promo-code guessing, note tampering, salary reads, storage
+  tricks and access to the backups. `local/update_test.go` tries to hand the clinic edition an
+  unsigned, re-pointed or re-hashed update. Both run on every change in GitHub Actions.
 
 ## Data on devices
 

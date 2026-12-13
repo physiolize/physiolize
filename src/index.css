@@ -169,7 +169,7 @@ html[lang="ar"] body { line-height: 26px; }
   .lp-section { @apply py-20 md:py-28; }
   .lp-head { @apply mx-auto max-w-[640px] text-center mb-12 md:mb-16; }
   .lp-kicker { @apply text-sm font-semibold mb-4; color: #41726b; }
-  .lp-h1 { @apply font-bold text-[40px] md:text-[56px]; line-height: 1.1; letter-spacing: -0.02em; color: #0b3954; }
+  .lp-h1 { @apply font-bold text-[32px] sm:text-[40px] md:text-[48px]; line-height: 1.1; letter-spacing: -0.02em; color: #0b3954; }
   .lp-h2 { @apply font-bold text-[32px] md:text-[40px]; line-height: 1.2; letter-spacing: -0.01em; color: #0b3954; }
   .lp-h1, .lp-h2 { text-wrap: balance; }
   .lp-lead, .lp-text { text-wrap: pretty; }
@@ -202,7 +202,25 @@ html[lang="ar"] body { line-height: 26px; }
 .lp-float-3 { animation: lp-float 8s ease-in-out .5s infinite; }
 @keyframes lp-swap { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .lp-swap { animation: lp-swap .4s cubic-bezier(.2,.7,.2,1); }
+/* The wait before a screen appears carries the mark rather than the word "loading". A slow
+   breath, not a spinner: it reads as the system thinking, not as something stuck. */
+.loading-screen { display: grid; place-items: center; gap: 14px; min-height: 60vh; padding: 40px 16px; }
+.loading-mark { width: 56px; height: 56px; animation: physiolize-breathe 1.6s ease-in-out infinite; }
+.loading-word { font-size: 13px; letter-spacing: .01em; animation: physiolize-fade 1.6s ease-in-out infinite; }
+@keyframes physiolize-breathe {
+  0%, 100% { opacity: .4; transform: scale(.9); }
+  50%      { opacity: 1;  transform: scale(1); }
+}
+@keyframes physiolize-fade { 0%, 100% { opacity: .45; } 50% { opacity: .85; } }
+
 @media (prefers-reduced-motion: reduce) {
   .lp-reveal { opacity: 1; transform: none; transition: none; }
   .lp-float, .lp-float-2, .lp-float-3, .lp-swap { animation: none; }
+  .loading-mark, .loading-word { animation: none; opacity: 1; transform: none; }
 }
+
+.tabs-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+.tabs-scroll::-webkit-scrollbar { display: none; }
+
+.menu-item { display:flex; align-items:center; gap:.6rem; width:100%; padding:.6rem .75rem; border-radius:var(--radius-field,.5rem); font-size:.9rem; text-align:start; }
+.menu-item:hover { background: var(--ink-100, #eef1f3); }

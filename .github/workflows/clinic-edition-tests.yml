@@ -1,0 +1,26 @@
+name: Clinic edition tests
+
+on:
+  push:
+    paths: ['local/**']
+  pull_request:
+    paths: ['local/**']
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: local/go.sum
+      - name: Build for Windows, which is where it runs
+        working-directory: local
+        run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./...
+      - name: Tests
+        working-directory: local
+        run: go test ./...
+      - name: Suspicious constructs
+        working-directory: local
+        run: go vet ./...

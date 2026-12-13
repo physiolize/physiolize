@@ -135,6 +135,18 @@ func (a *App) handleLicence(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"message": "Not allowed"})
 		return
 	}
+	// Before a clinic exists there is nobody to sign in, so the first licence is taken as it comes.
+	// After that the licence belongs to the clinic and only its owner may replace it: this program
+	// answers every device on the clinic network, not only the computer it runs on.
+	state.mu.RLock()
+	hasClinic := state.ready
+	state.mu.RUnlock()
+	if hasClinic {
+		if c, owner := a.callerIsOwner(r); c.Sub == "" || !owner {
+			writeJSON(w, http.StatusForbidden, map[string]string{"message": "Only the clinic owner can change the licence"})
+			return
+		}
+	}
 	var body struct {
 		Key string `json:"key"`
 	}
@@ -244,8 +256,8 @@ func (a *App) handleSetup(w http.ResponseWriter, r *http.Request) {
 // handleStaffPassword lets the clinic manager give a staff member their sign-in, since there is
 // no email service inside the clinic.
 func (a *App) handleStaffPassword(w http.ResponseWriter, r *http.Request) {
-	c, ok := a.caller(r)
-	if !ok {
+	c, callerOwner := a.callerIsOwner(r)
+	if c.Sub == "" {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "Please sign in again"})
 		return
 	}
@@ -261,7 +273,9 @@ func (a *App) handleStaffPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var clinicID string
-	if err := a.db.QueryRow(`select clinic_id::text from public.memberships where id = $1::uuid`, b.MembershipID).Scan(&clinicID); err != nil {
+	var targetIsOwner bool
+	if err := a.db.QueryRow(`select clinic_id::text, is_owner from public.memberships where id = $1::uuid`, b.MembershipID).
+		Scan(&clinicID, &targetIsOwner); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"message": "Staff member not found"})
 		return
 	}
@@ -272,13 +286,20 @@ func (a *App) handleStaffPassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Only the clinic manager can do this"})
 		return
 	}
+	// An owner's sign-in is changed by an owner alone. Whoever may add staff could otherwise give
+	// the owner's own address a password of their choosing and sign in as the owner, which is the
+	// whole clinic -- the pay, the settings, the licence -- in one step.
+	if targetIsOwner && !callerOwner {
+		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Only an owner can change an owner's sign-in"})
+		return
+	}
 	hash, err := hashPassword(b.Password)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"message": err.Error()})
 		return
 	}
 	var uid string
-	if err := a.db.QueryRow(`select local.set_staff_login($1::uuid, $2, $3)::text`, b.MembershipID, email, hash).Scan(&uid); err != nil {
+	if err := a.db.QueryRow(`select local.set_staff_login($1::uuid, $2, $3, $4::uuid)::text`, b.MembershipID, email, hash, c.Sub).Scan(&uid); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": cleanPGError(err)})
 		return
 	}
@@ -315,9 +336,23 @@ func nullIf(s string) any {
 }
 
 func (a *App) handleBackupNow(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.caller(r); !ok {
+	// A backup is a copy of every record in the clinic, and asking for one over and over fills the
+	// disk, so this is for the people who run the clinic rather than for anybody signed in.
+	c, owner := a.callerIsOwner(r)
+	if c.Sub == "" {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "Please sign in again"})
 		return
+	}
+	if !owner {
+		allowed := false
+		if err := a.asUser(c.Sub, func(tx *sql.Tx) error {
+			return tx.QueryRow(`select exists (select 1 from public.memberships m
+			                     where m.user_id = $1::uuid and m.active
+			                       and app.has_perm(m.clinic_id, 'settings.manage'))`, c.Sub).Scan(&allowed)
+		}); err != nil || !allowed {
+			writeJSON(w, http.StatusForbidden, map[string]string{"message": "Only the clinic manager can take a backup"})
+			return
+		}
 	}
 	path, err := a.TakeBackup("on request")
 	if err != nil {

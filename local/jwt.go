@@ -53,7 +53,9 @@ func (a *App) parseJWT(token string) (Claims, error) {
 	if err := json.Unmarshal(body, &c); err != nil {
 		return c, err
 	}
-	if c.Exp > 0 && time.Now().Unix() > c.Exp {
+	// A key with no end on it is not accepted. Every key this program issues carries one, so this
+	// refuses only something built by hand -- and a missing claim used to mean "never expires".
+	if c.Exp <= 0 || time.Now().Unix() > c.Exp {
 		return c, errors.New("this key has expired")
 	}
 	return c, nil

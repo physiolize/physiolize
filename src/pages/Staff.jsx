@@ -8,7 +8,7 @@ import { t, getLang, serverMessage } from '../lib/i18n.js';
 import { IS_LOCAL, SUPABASE_URL } from '../lib/config.js';
 import { personName, money, monthStart, addMonths, downloadCsv } from '../lib/format.js';
 import { HOME_ROUTES } from '../lib/labels.js';
-import { PageHead, Panel, Empty, Avatar, Input, Select, Checkbox, useToast, StatusChip, showFirstError, Modal } from '../components/ui.jsx';
+import { PageHead, Panel, Empty, StaffAvatar, Input, Select, Checkbox, useToast, StatusChip, showFirstError, Modal } from '../components/ui.jsx';
 import { appUrl } from './Auth.jsx';
 
 const AREA_LABELS = {
@@ -43,7 +43,7 @@ export function Staff() {
           <thead><tr><th>{t('name')}</th><th>{t('role')}</th><th className="hidden md:table-cell">{t('email')}</th><th>{t('has_login')}</th><th>{t('status')}</th></tr></thead>
           <tbody>{rows.map((m) => (
             <tr key={m.id} className="row-link" onClick={() => nav(`/staff/${m.id}`)}>
-              <td><div className="flex items-center gap-2.5"><Avatar name={personName(m)} size={32} /><span className="text-label title">{personName(m)}</span>{m.is_owner && <span className="chip chip-accent">{t('owner')}</span>}</div></td>
+              <td><div className="flex items-center gap-2.5"><StaffAvatar name={personName(m)} path={m.photo_path} size={32} /><span className="text-label title">{personName(m)}</span>{m.is_owner && <span className="chip chip-accent">{t('owner')}</span>}</div></td>
               <td>{roleLabel(m.role_key)}{m.needs_cosign && <span className="chip chip-warn ms-2">{t('needs_cosign')}</span>}</td>
               <td className="hidden md:table-cell ltr text-start">{m.email || '—'}</td>
               <td>{m.user_id ? <StatusChip tone="ok">{t('has_login')}</StatusChip> : <StatusChip tone="grey">{t('no_login')}</StatusChip>}</td>

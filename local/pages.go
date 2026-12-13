@@ -17,16 +17,16 @@ const pageShell = `<!doctype html>
  * { box-sizing: border-box; font-family: "Segoe UI", Tahoma, system-ui, sans-serif; }
  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
         background:var(--navy); color:#10242f; padding:24px; }
- .card { background:var(--cream); border-radius:16px; padding:28px; width:100%; max-width:560px;
+ .card { background:var(--cream); border-radius:16px; padding:28px; width:100%%; max-width:560px;
          box-shadow:0 18px 50px rgba(0,0,0,.25); }
  h1 { margin:0 0 6px; font-size:24px; color:var(--navy); }
  p { margin:0 0 18px; line-height:1.7; color:#44535c; }
  label { display:block; font-size:14px; font-weight:600; margin:14px 0 6px; }
- input { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; font-size:16px; background:#fff; }
+ input { width:100%%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; font-size:16px; background:#fff; }
  input:focus { outline:2px solid var(--navy); outline-offset:1px; }
  .row { display:flex; gap:12px; flex-wrap:wrap; }
  .row > div { flex:1 1 200px; }
- button { margin-top:20px; width:100%; padding:12px; border:0; border-radius:10px; background:var(--navy);
+ button { margin-top:20px; width:100%%; padding:12px; border:0; border-radius:10px; background:var(--navy);
           color:#fff; font-size:16px; font-weight:600; cursor:pointer; }
  button:disabled { opacity:.6; cursor:default; }
  .fp { font-family: Consolas, monospace; font-size:22px; letter-spacing:3px; background:#fff; border:1px dashed var(--line);
