@@ -8,6 +8,7 @@ import { useApp } from '../lib/app.jsx';
 import { SignOutButton } from '../components/SignOut.jsx';
 import { t, getLang } from '../lib/i18n.js';
 import { asset, Input, Select } from '../components/ui.jsx';
+import IosInstallHint from '../components/IosInstall.jsx';
 import { COUNTRIES } from '../lib/labels.js';
 import { redeemPromo } from '../lib/subscription.js';
 
@@ -70,6 +71,7 @@ export function Login() {
   return (
     <AuthFrame after={<p className="text-center text-body text-brand-200 mt-5">{t('no_account')} <Link to="/subscribe" className="text-white underline">{t('subscribe_open_clinic')}</Link></p>}>
       <h2 className="text-title-3 title mb-5">{t('sign_in_title')}</h2>
+      <IosInstallHint />
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Input label={t('email')} type="email" autoComplete="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />
         <PasswordInput label={t('password')} value={password} onChange={setPassword} autoComplete="current-password" />

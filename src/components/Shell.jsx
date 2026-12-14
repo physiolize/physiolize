@@ -11,6 +11,7 @@ import { sync } from '../lib/sync.js';
 import { t, L, serverMessage } from '../lib/i18n.js';
 import { fmtDateTime, patientName, patientOtherName, personName, searchKey } from '../lib/format.js';
 import { asset, Modal, Avatar, useToast, clinicLogoUrl, useStaffPhoto } from './ui.jsx';
+import IosInstallHint from './IosInstall.jsx';
 import { InvitePrompt } from '../pages/Access.jsx';
 
 export function useNav() {
@@ -296,6 +297,7 @@ export default function Shell() {
         )}
         <InvitePrompt />
         <main id="main" className="flex-1 p-4 lg:p-8 max-w-[1400px] w-full mx-auto">
+          <IosInstallHint />
           <Outlet />
         </main>
       </div>
