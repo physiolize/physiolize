@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { UserPlus, Mail, KeyRound, ShieldCheck, Save, Download, HandCoins } from 'lucide-react';
+import { UserPlus, Mail, KeyRound, ShieldCheck, Save, Download } from 'lucide-react';
 import { useApp, useTable, useRow, useSyncState } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { supabase } from '../lib/supabase.js';
@@ -10,6 +10,7 @@ import { personName, money, monthStart, addMonths, downloadCsv } from '../lib/fo
 import { HOME_ROUTES } from '../lib/labels.js';
 import { PageHead, Panel, Empty, StaffAvatar, Input, Select, Checkbox, useToast, StatusChip, showFirstError, Modal } from '../components/ui.jsx';
 import { appUrl } from './Auth.jsx';
+import { GiveAdvanceButton } from '../components/Advance.jsx';
 
 const AREA_LABELS = {
   patients: ['Patients', 'المرضى'], clinical: ['Clinical notes', 'الملاحظات الطبية'], schedule: ['Schedule', 'المواعيد'],
@@ -37,7 +38,10 @@ export function Staff() {
   const rows = [...staff].sort((a, b) => Number(b.active) - Number(a.active) || personName(a).localeCompare(personName(b)));
   return (
     <div className="rise">
-      <PageHead title={t('staff')} actions={can('staff.manage') && <Link to="/staff/new" className="btn-primary btn-md"><UserPlus size={18} />{t('add_staff')}</Link>} />
+      <PageHead title={t('staff')} actions={<>
+        <GiveAdvanceButton />
+        {can('staff.manage') && <Link to="/staff/new" className="btn-primary btn-md"><UserPlus size={18} />{t('add_staff')}</Link>}
+      </>} />
       <div className="panel overflow-x-auto">
         <table className="table">
           <thead><tr><th>{t('name')}</th><th>{t('role')}</th><th className="hidden md:table-cell">{t('email')}</th><th>{t('has_login')}</th><th>{t('status')}</th></tr></thead>
@@ -245,60 +249,6 @@ function commissionLabel(r) {
   return '\u2014';
 }
 
-/** Handing out an advance, and saying up front how it comes back. */
-function GiveAdvance({ staff, clinicId, onClose }) {
-  const toast = useToast();
-  const [memberId, setMemberId] = useState('');
-  const [amount, setAmount] = useState('');
-  const [repayKind, setRepayKind] = useState('instalments');
-  const [instalment, setInstalment] = useState('');
-  const [note, setNote] = useState('');
-  const [error, setError] = useState('');
-
-  const save = () => {
-    const amt = Number(amount);
-    const inst = Number(instalment);
-    if (!memberId || !(amt > 0)) return setError(t('required'));
-    if (repayKind === 'instalments' && !(inst > 0)) return setError(t('advance_needs_instalment'));
-    if (repayKind === 'instalments' && inst > amt) return setError(t('advance_instalment_too_big'));
-    sync.insert('staff_advances', {
-      id: crypto.randomUUID(), clinic_id: clinicId, membership_id: memberId,
-      amount: amt, repay_kind: repayKind,
-      instalment_amount: repayKind === 'instalments' ? inst : 0,
-      note: note.trim() || null,
-    });
-    toast(t('advance_given'));
-    onClose();
-  };
-
-  return (
-    <Modal title={t('give_advance')} onClose={onClose}
-      footer={<>
-        <button type="button" className="btn-secondary btn-md" onClick={onClose}>{t('cancel')}</button>
-        <button type="button" className="btn-primary btn-md" onClick={save}>{t('save')}</button>
-      </>}>
-      <div className="space-y-4">
-        <Select label={t('staff_member')} value={memberId} onChange={(e) => setMemberId(e.target.value)}
-          placeholder="\u2014"
-          options={staff.filter((m) => m.active).map((m) => ({ value: m.id, label: personName(m) }))} />
-        <Input label={t('amount')} type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        <Select label={t('advance_repay')} value={repayKind} onChange={(e) => setRepayKind(e.target.value)}
-          options={[
-            { value: 'instalments', label: t('advance_instalments') },
-            { value: 'full_next', label: t('advance_full_next') },
-          ]} />
-        {repayKind === 'instalments' && (
-          <Input label={t('advance_instalment')} type="number" min="1" value={instalment}
-            hint={t('advance_instalment_hint')}
-            onChange={(e) => setInstalment(e.target.value)} />
-        )}
-        <Input label={t('notes')} value={note} onChange={(e) => setNote(e.target.value)} />
-        {error && <p className="text-body-s text-danger">{error}</p>}
-      </div>
-    </Modal>
-  );
-}
-
 /**
  * The month in money: what was invoiced, what came in, and what is still out.
  * Profit is worked out from the invoices, so a partner paid on it should see
@@ -407,7 +357,6 @@ export function Payroll() {
   const [report, setReport] = useState(null);
   const [error, setError] = useState('');
   const [edits, setEdits] = useState({});
-  const [advancing, setAdvancing] = useState(false);
   const [debtors, setDebtors] = useState(false);
   const [debtCount, setDebtCount] = useState(0);
   const cur = clinic?.currency || 'EGP';
@@ -460,13 +409,12 @@ export function Payroll() {
     <div className="rise">
       <PageHead title={t('payroll')} actions={<>
         <input type="month" className="field w-auto" value={month.slice(0, 7)} onChange={(e) => setMonth(`${e.target.value}-01`)} aria-label={t('month')} />
-        {canPay && <button type="button" className="btn-secondary btn-md" onClick={() => setAdvancing(true)}><HandCoins size={16} />{t('give_advance')}</button>}
+        <GiveAdvanceButton />
         <button type="button" className="btn-secondary btn-md" onClick={() => downloadCsv(`payroll-${month.slice(0, 7)}.csv`, [
           ['Name', 'Sessions', 'Billed', 'Commission basis', 'Base', 'Commission', 'Bonus', 'Deductions', 'Advance', 'Net'],
           ...rows.map((x) => [x.r.full_name_en, x.r.sessions, x.r.billed, commissionLabel(x.r), x.base, x.commission, x.bonus, x.deductions, x.advance, x.net])])}><Download size={16} />{t('export_csv')}</button>
       </>} />
       {error && <p className="chip chip-warn mb-3">{error}</p>}
-      {advancing && <GiveAdvance staff={staff} clinicId={clinicId} onClose={() => setAdvancing(false)} />}
       {debtors && <Debtors clinicId={clinicId} cur={cur} onClose={() => setDebtors(false)} />}
       {can('billing.view') && <MonthMoney row={rows[0]?.r} cur={cur} debts={debtCount} onShowDebts={() => setDebtors(true)} />}
       <div className="panel overflow-x-auto">
@@ -483,9 +431,10 @@ export function Payroll() {
                   return <td key={k}><input className="field min-h-9 h-9 w-24 tabular" type="number" min="0" value={x[k]} disabled={!canPay} aria-label={t(field)}
                     onChange={(e) => setEdit(x.r.membership_id, field, e.target.value)} /></td>;
                 })}
-                <td>
-                  <input className="field min-h-9 h-9 w-24 tabular" type="number" min="0" value={x.advance} disabled={!canPay}
-                    aria-label={t('advance')} onChange={(e) => setEdit(x.r.membership_id, 'advance_deduction', e.target.value)} />
+                {/* Read only: the deduction follows the plan agreed when the advance
+                    was given, so it cannot be quietly changed on payday. */}
+                <td className="tabular">
+                  {x.advance > 0 ? money(x.advance, cur) : '—'}
                   {Number(x.r.advance_outstanding) > 0 && (
                     <div className="text-caption muted">{t('advance_left', { amount: money(x.r.advance_outstanding, cur) })}</div>
                   )}

@@ -7,6 +7,7 @@ import { t, L } from '../lib/i18n.js';
 import { patientName, fmtDate, money, today, addMonths, localDateOf, monthStart, downloadCsv, personName, searchKey } from '../lib/format.js';
 import { INVOICE_STATUS, CLAIM_STATUS, PAYMENT_METHODS, label, tone } from '../lib/labels.js';
 import { PageHead, Panel, Empty, StatusChip, Input, Select, TextArea, Modal, Tabs, Stat, useToast, ConfirmButton, firstClick } from '../components/ui.jsx';
+import { GiveAdvanceButton, AdvancesList, canGiveAdvance } from '../components/Advance.jsx';
 
 const round2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 
@@ -189,6 +190,7 @@ export function Billing() {
   const invoices = useTable('invoices');
   const payments = useTable('payments');
   const claims = useTable('insurance_claims');
+  const advances = useTable('staff_advances');
   const pkgs = useTable('patient_packages');
   const installments = useTable('installments');
   const { patientById, insurerById, packageById, staffById } = useLookups();
@@ -251,7 +253,14 @@ export function Billing() {
         { value: 'installments', label: t('installment_plan'), count: installments.filter((i) => !i.payment_id).length },
         { value: 'packages', label: t('patient_packages'), count: pkgs.length },
         { value: 'close', label: t('daily_close') },
+        ...(canGiveAdvance(can) ? [{ value: 'advances', label: t('staff_advances'), count: advances.filter((a) => !a.deleted_at && !a.acknowledged_at).length }] : []),
       ]} />
+      {tab === 'advances' && (
+        <div className="space-y-3">
+          <GiveAdvanceButton />
+          <AdvancesList cur={cur} />
+        </div>
+      )}
       {tab === 'close' && <DailyClose cur={cur} />}
 
       {tab === 'invoices' && (

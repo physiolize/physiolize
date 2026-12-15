@@ -701,7 +701,20 @@ reset role;
 -- The therapist it belongs to cannot see it, because they have no payroll permission.
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
 set role authenticated;
-select t.expect((select count(*) from public.staff_advances) = 0, 'a therapist reads no advances, not even their own');
+-- Their own advance is theirs to see now: a deduction nobody can check is a deduction
+-- anybody can invent. A colleague's is still none of their business.
+select t.expect((select count(*) from public.staff_advances where id = t.id('adv1')) = 1, 'a therapist sees their own advance');
+select t.expect((select count(*) from public.my_advances()) = 1, 'and finds it in their own list');
+select t.expect_error(format('update public.staff_advances set amount = 999999 where id = %L', t.id('adv1')),
+  'a therapist raises their own advance');
+select t.expect_error(format('update public.staff_advances set given_on = current_date - 90 where id = %L', t.id('adv1')),
+  'a therapist back-dates their own advance');
+update public.staff_advances
+   set acknowledged_at = now(), acknowledged_by = t.id('memC') where id = t.id('adv1');
+select t.expect((select acknowledged_at is not null from public.staff_advances where id = t.id('adv1')),
+  'a therapist confirms they received it');
+select t.expect_error(format('update public.staff_advances set acknowledged_at = now() - interval ''30 days'' where id = %L', t.id('adv1')),
+  'confirming a second time');
 select t.expect((select count(*) from public.staff_pay(t.id('clinicA'))) = 0, 'a therapist reads nobody''s pay arrangement');
 select t.expect_error('select commission_value from public.memberships limit 1', 'a therapist reads the commission column directly');
 select t.expect_error(format('insert into public.staff_advances (clinic_id, membership_id, amount) values (%L, %L, 500)',

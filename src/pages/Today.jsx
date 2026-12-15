@@ -5,6 +5,7 @@ import { useApp, useTable, useLookups } from '../lib/app.jsx';
 import { t } from '../lib/i18n.js';
 import { today, relDay, localDateOf, patientName, fmtDate } from '../lib/format.js';
 import { PageHead, Panel, Stat, Empty } from '../components/ui.jsx';
+import { MyAdvancesNotice } from '../components/Advance.jsx';
 import { VisitRow } from './Dashboard.jsx';
 
 export default function Today() {
@@ -38,6 +39,8 @@ export default function Today() {
         {can('sessions.cosign') && <Stat icon={ListChecks} label={t('notes_to_cosign')} value={data.toCosign.length} to="/cosign" />}
         <Stat icon={Users} label={t('my_patients')} value={data.myPatients.length} to="/patients?mine=1" />
       </div>
+      <MyAdvancesNotice />
+
       {data.handoffs.length > 0 && (
         <section className="panel panel-pad mb-4 border-s-4 border-accent-600">
           <div className="flex items-center gap-2 mb-2">
