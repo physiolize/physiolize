@@ -224,3 +224,7 @@ html[lang="ar"] body { line-height: 26px; }
 
 .menu-item { display:flex; align-items:center; gap:.6rem; width:100%; padding:.6rem .75rem; border-radius:var(--radius-field,.5rem); font-size:.9rem; text-align:start; }
 .menu-item:hover { background: var(--ink-100, #eef1f3); }
+
+/* Payroll has one column everyone looks for; it stays put while the rest scrolls. */
+.net-sticky { position: sticky; inset-inline-end: 0; background: var(--surface); }
+thead .net-sticky { background: var(--ink-50, #f5f7f8); }

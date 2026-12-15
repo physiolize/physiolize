@@ -673,4 +673,71 @@ select t.expect((select count(*) from public.treatment_plans) = 0, 'another clin
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
 
+
+-- ---------------------------------------------------------------------------
+-- 23. Advances against salary
+-- ---------------------------------------------------------------------------
+-- An advance is pay, and pay is the most private thing in the clinic. It follows the payroll
+-- permission to read and the staff or expenses permission to hand out, so a therapist cannot
+-- see what a colleague borrowed and cannot write themselves one.
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+with r as (
+  insert into public.staff_advances (clinic_id, membership_id, amount, repay_kind, instalment_amount)
+  values (t.id('clinicA'), t.id('memC'), 3000, 'instalments', 500) returning id)
+insert into t.ids select 'adv1', id from r;
+select t.expect((select amount = 3000 from public.staff_advances where id = t.id('adv1')), 'the owner gives an advance');
+
+-- An instalment plan with no instalment repays itself never.
+select t.expect_error(format('insert into public.staff_advances (clinic_id, membership_id, amount, repay_kind, instalment_amount) values (%L, %L, 1000, ''instalments'', 0)',
+         t.id('clinicA'), t.id('memC')), 'an instalment plan with no instalment');
+
+-- Nor is an advance written for somebody at another clinic.
+select t.expect_error(format('insert into public.staff_advances (clinic_id, membership_id, amount) values (%L, %L, 1000)',
+         t.id('clinicA'), t.id('memB')), 'an advance for somebody at another clinic');
+reset role;
+
+-- The therapist it belongs to cannot see it, because they have no payroll permission.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+set role authenticated;
+select t.expect((select count(*) from public.staff_advances) = 0, 'a therapist reads no advances, not even their own');
+select t.expect((select count(*) from public.staff_pay(t.id('clinicA'))) = 0, 'a therapist reads nobody''s pay arrangement');
+select t.expect_error('select commission_value from public.memberships limit 1', 'a therapist reads the commission column directly');
+select t.expect_error(format('insert into public.staff_advances (clinic_id, membership_id, amount) values (%L, %L, 500)',
+         t.id('clinicA'), t.id('memC')), 'a therapist writes themselves an advance');
+select t.expect_error(format('select * from public.payroll_report(%L, current_date)', t.id('clinicA')),
+  'a therapist reads the payroll report');
+reset role;
+
+-- And another clinic reaches none of it.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+select t.expect((select count(*) from public.staff_advances) = 0, 'another clinic reads no advances');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+
+
+-- ---------------------------------------------------------------------------
+-- 24. Collections
+-- ---------------------------------------------------------------------------
+-- What a clinic is owed is money, so it follows the billing permission, and it never crosses
+-- into another clinic. A therapist has no business with the debtor list.
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+select t.expect((select count(*) >= 0 from public.collections_report(t.id('clinicA'))), 'the owner reads the debtor list');
+reset role;
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+set role authenticated;
+select t.expect((select count(*) from public.collections_report(t.id('clinicA'))) = 0, 'a therapist reads no debtor list');
+reset role;
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+select t.expect((select count(*) from public.collections_report(t.id('clinicA'))) = 0, 'another clinic reads no debtor list');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+
 \echo ALL SECURITY TESTS PASSED

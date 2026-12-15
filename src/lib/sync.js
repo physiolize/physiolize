@@ -40,6 +40,7 @@ export const TABLES = [
   { name: 'expense_categories' },
   { name: 'expenses' },
   { name: 'payroll_entries' },
+  { name: 'staff_advances' },
   { name: 'cash_closings' },
 ];
 const KEY = Object.fromEntries(TABLES.map((t) => [t.name, t.key || 'id']));
