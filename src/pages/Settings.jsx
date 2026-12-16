@@ -11,6 +11,7 @@ import { t, getLang } from '../lib/i18n.js';
 import { money, fmtDate } from '../lib/format.js';
 import { COUNTRIES, CURRENCIES } from '../lib/labels.js';
 import { PageHead, Panel, Input, Select, Checkbox, Tabs, Modal, Empty, useToast, PicturePicker, clinicLogoUrl } from '../components/ui.jsx';
+import { ClinicHours, ClinicHolidays } from '../components/Hours.jsx';
 import { uploadPicture, forgetPicture } from '../lib/images.js';
 
 // A small editor for the simple lists a clinic keeps: services, packages, insurers...
@@ -233,9 +234,16 @@ export default function Settings() {
       <Tabs value={tab} onChange={setTab} tabs={[
         { value: 'clinic', label: t('clinic_profile') }, { value: 'subscription', label: IS_LOCAL ? t('clinic_server') : t('subscription') }, { value: 'services', label: t('services') }, { value: 'packages', label: t('packages') },
         { value: 'modalities', label: t('modalities') }, { value: 'insurers', label: t('insurers') }, { value: 'coupons', label: t('coupons') },
+        { value: 'hours', label: t('clinic_hours') },
         { value: 'branches', label: t('branches') }, { value: 'expense_categories', label: t('expense_categories') }, { value: 'device', label: t('data_on_device') },
       ]} />
       {tab === 'clinic' && <ClinicProfile key={clinic?.updated_at} />}
+      {tab === 'hours' && (
+        <div className="space-y-4">
+          <ClinicHours />
+          <ClinicHolidays />
+        </div>
+      )}
       {tab === 'subscription' && (IS_LOCAL ? <ServerPanel /> : <SubscriptionPanel />)}
       {tab === 'services' && <CatalogEditor table="services" title={t('services')} columns={[...nameCols,
         { key: 'price', label: t('price'), type: 'number', required: true, min: 0, render: (r) => money(r.price, cur) }, { key: 'default_minutes', label: t('default_minutes'), type: 'number', min: 5, max: 480 },

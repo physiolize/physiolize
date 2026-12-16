@@ -753,4 +753,61 @@ select t.expect((select count(*) from public.collections_report(t.id('clinicA'))
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
 
+
+-- ---------------------------------------------------------------------------
+-- 25. The clinic week, holidays and each person's shift
+-- ---------------------------------------------------------------------------
+-- Everybody in the clinic reads these: a therapist booking a follow-up has to know when the
+-- place is open and when a colleague is in, and none of it is pay or patient data. Setting the
+-- clinic's week is a settings job; setting who works when is a staff job. Neither crosses to
+-- another clinic.
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+insert into public.clinic_hours (clinic_id, weekday, opens_at, closes_at)
+  values (t.id('clinicA'), 0, '09:00', '17:00');
+insert into public.clinic_holidays (clinic_id, on_date, name_ar)
+  values (t.id('clinicA'), date '2027-01-07', 'عيد');
+insert into public.staff_hours (clinic_id, membership_id, weekday, starts_at, ends_at)
+  values (t.id('clinicA'), t.id('memC'), 0, '09:00', '13:00');
+select t.expect((select count(*) from public.clinic_hours) = 1, 'the owner sets the clinic week');
+select t.expect((select count(*) from public.staff_hours) = 1, 'and a therapist''s shift');
+
+-- An open day with no closing time is not an open day.
+select t.expect_error(format('insert into public.clinic_hours (clinic_id, weekday, opens_at) values (%L, 2, ''09:00'')', t.id('clinicA')),
+  'an open day with no closing time');
+select t.expect_error(format('insert into public.clinic_hours (clinic_id, weekday, opens_at, closes_at) values (%L, 3, ''17:00'', ''09:00'')', t.id('clinicA')),
+  'a day that closes before it opens');
+-- A shift belongs to somebody who works here.
+select t.expect_error(format('insert into public.staff_hours (clinic_id, membership_id, weekday, starts_at, ends_at) values (%L, %L, 4, ''09:00'', ''17:00'')',
+  t.id('clinicA'), t.id('memB')), 'a shift for somebody at another clinic');
+reset role;
+
+-- The therapist reads all three and changes none.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+set role authenticated;
+select t.expect((select count(*) from public.clinic_hours) = 1, 'a therapist reads the clinic week');
+select t.expect((select count(*) from public.clinic_holidays) = 1, 'and the holidays');
+select t.expect((select count(*) from public.staff_hours) = 1, 'and the shifts');
+select t.expect_error(format('insert into public.clinic_holidays (clinic_id, on_date) values (%L, date ''2027-05-01'')', t.id('clinicA')),
+  'a therapist declares a holiday');
+update public.staff_hours set starts_at = '06:00' where clinic_id = t.id('clinicA');
+select t.expect((select starts_at = time '09:00' from public.staff_hours where membership_id = t.id('memC')),
+  'a therapist cannot move their own shift');
+-- and the check answers them, because they book visits too
+select t.expect((select count(*) >= 0 from public.slot_check(t.id('clinicA'), now(), now() + interval '45 min')), 'a therapist can check a slot');
+reset role;
+
+-- Another clinic sees none of it, and gets no answer about it. Owner B was added to clinic A as
+-- staff earlier on, so they are a colleague here; the owner of clinic G is the real outsider.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000011', false);
+set role authenticated;
+select t.expect((select count(*) from public.clinic_hours) = 0, 'another clinic reads no hours');
+select t.expect((select count(*) from public.clinic_holidays) = 0, 'another clinic reads no holidays');
+select t.expect((select count(*) from public.staff_hours) = 0, 'another clinic reads no shifts');
+select t.expect((select count(*) from public.slot_check(t.id('clinicA'), now(), now() + interval '45 min')) = 0,
+  'another clinic gets no answer about our slots');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+
 \echo ALL SECURITY TESTS PASSED

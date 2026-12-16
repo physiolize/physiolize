@@ -11,6 +11,7 @@ import { HOME_ROUTES } from '../lib/labels.js';
 import { PageHead, Panel, Empty, StaffAvatar, Input, Select, Checkbox, useToast, StatusChip, showFirstError, Modal } from '../components/ui.jsx';
 import { appUrl } from './Auth.jsx';
 import { GiveAdvanceButton } from '../components/Advance.jsx';
+import { StaffHours } from '../components/Hours.jsx';
 
 const AREA_LABELS = {
   patients: ['Patients', 'المرضى'], clinical: ['Clinical notes', 'الملاحظات الطبية'], schedule: ['Schedule', 'المواعيد'],
@@ -206,6 +207,7 @@ export function StaffForm() {
             </div>
           )}
         </Panel>
+        {existing && <StaffHours membershipId={existing.id} />}
         {(can('payroll.view') || can('staff.manage')) && (
           <Panel title={t('payroll')}>
             <div className="grid sm:grid-cols-2 gap-4">

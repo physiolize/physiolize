@@ -7,6 +7,7 @@ import { t, L, getLang } from '../lib/i18n.js';
 import { patientName, personName, fmtDate, fmtTime, today, addDays, localDateOf, toTimestamp, hhmmOf, waLink, relDay, searchKey } from '../lib/format.js';
 import { APPT_STATUS, VISIT_KINDS, label, tone } from '../lib/labels.js';
 import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, ConfirmButton, useToast, BackIcon, ForwardIcon, showFirstError, firstClick } from '../components/ui.jsx';
+import { useSlotWarnings, SlotWarnings } from '../components/Hours.jsx';
 import { isBilled } from '../lib/billing.js';
 import { recordPackageSession } from './Billing.jsx';
 
@@ -292,7 +293,7 @@ export function BookVisit() {
   const { apptId } = useParams();
   const existing = useRow('appointments', apptId);
   const [params] = useSearchParams();
-  const { clinic, me } = useApp();
+  const { clinic, me, clinicId } = useApp();
   const appts = useTable('appointments');
   const { patients, therapists, services, staffById } = useLookups();
   const nav = useNavigate();
@@ -323,6 +324,14 @@ export function BookVisit() {
     return appts.find((a) => a.id !== apptId && a.therapist_id === f.therapist_id && !['cancelled', 'no_show'].includes(a.status)
       && new Date(a.starts_at) < e && new Date(a.ends_at) > s);
   }, [f, appts, apptId]);
+
+  // The same two moments the overlap check uses, as the database wants them.
+  const slot = useMemo(() => {
+    if (!f.date || !f.time) return { s: null, e: null };
+    const start = new Date(toTimestamp(f.date, f.time));
+    return { s: start.toISOString(), e: new Date(start.getTime() + f.minutes * 60000).toISOString() };
+  }, [f.date, f.time, f.minutes]);
+  const slotWarnings = useSlotWarnings(clinicId, slot.s, slot.e, f.therapist_id);
 
   const pickService = (id) => {
     const sv = services.find((s) => s.id === id);
@@ -398,6 +407,9 @@ export function BookVisit() {
         {overlap && (
           <p className="chip chip-warn whitespace-normal">{t('overlap_warning', { name: personName(staffById[f.therapist_id]) })} <span className="ltr">{fmtTime(overlap.starts_at)}</span></p>
         )}
+        {/* The clinic's week and this therapist's shift. Warns, never refuses:
+            a patient who can only come after closing is still a patient. */}
+        <SlotWarnings warnings={slotWarnings} />
         <TextArea label={t('notes')} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} rows={2} />
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-secondary btn-md" onClick={() => nav(-1)}>{t('cancel')}</button>
