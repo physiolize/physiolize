@@ -9,6 +9,7 @@ import { SafetyBanner } from './Clinical.jsx';
 import { patientName, patientOtherName, personName, age, fmtDate, fmtDateTime, fmtTime, money, waLink } from '../lib/format.js';
 import { PATIENT_STATUS, APPT_STATUS, NOTE_STATUS, INVOICE_STATUS, FILE_KINDS, label, tone, conditionGroupLabel, conditionTypeLabel } from '../lib/labels.js';
 import { PageHead, Panel, Empty, StatusChip, Avatar, Tabs, LineChart, Modal, MoreMenu, Select, Input, useToast, NotAllowed } from '../components/ui.jsx';
+import { PackageScheduleButton } from '../components/PackageSchedule.jsx';
 import Progress from '../components/Progress.jsx';
 import Plan from '../components/Plan.jsx';
 
@@ -200,9 +201,12 @@ export default function PatientRecord() {
               {mine.pkgs.length > 0 && (
                 <Panel title={t('patient_packages')}>
                   {mine.pkgs.map((k) => (
-                    <div key={k.id} className="flex justify-between text-body-s py-1">
+                    <div key={k.id} className="flex flex-wrap items-center justify-between gap-2 text-body-s py-1">
                       <span>{fmtDate(k.starts_on)} → {fmtDate(k.expires_on)}</span>
-                      <span className="chip chip-brand">{t('sessions_left', { n: k.sessions_total - k.sessions_used })}</span>
+                      <span className="flex items-center gap-2">
+                        <span className="chip chip-brand">{t('sessions_left', { n: k.sessions_total - k.sessions_used })}</span>
+                        <PackageScheduleButton pkg={k} />
+                      </span>
                     </div>
                   ))}
                 </Panel>

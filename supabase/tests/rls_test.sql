@@ -714,8 +714,10 @@ update public.staff_advances
 select t.expect((select acknowledged_at is not null from public.staff_advances where id = t.id('adv1')),
   'a therapist confirms they received it');
 select t.expect_error(format('update public.staff_advances set acknowledged_at = now() - interval ''30 days'' where id = %L', t.id('adv1')),
-  'confirming a second time');
-select t.expect((select count(*) from public.staff_pay(t.id('clinicA'))) = 0, 'a therapist reads nobody''s pay arrangement');
+  'confirming a second time');
+
+select t.expect((select count(*) from public.staff_pay(t.id('clinicA'))) = 0, 'a therapist reads nobody''s pay arrangement');
+
 select t.expect_error('select commission_value from public.memberships limit 1', 'a therapist reads the commission column directly');
 select t.expect_error(format('insert into public.staff_advances (clinic_id, membership_id, amount) values (%L, %L, 500)',
          t.id('clinicA'), t.id('memC')), 'a therapist writes themselves an advance');
@@ -807,6 +809,56 @@ select t.expect((select count(*) from public.clinic_holidays) = 0, 'another clin
 select t.expect((select count(*) from public.staff_hours) = 0, 'another clinic reads no shifts');
 select t.expect((select count(*) from public.slot_check(t.id('clinicA'), now(), now() + interval '45 min')) = 0,
   'another clinic gets no answer about our slots');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+
+-- ---------------------------------------------------------------------------
+-- 26. Fixed appointments for a package. A booking may only carry a package of
+--     the same clinic, for the same patient; the app proposes the dates but
+--     nothing is tied to a package it does not belong to.
+-- ---------------------------------------------------------------------------
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+insert into public.patient_packages (clinic_id, patient_id, sessions_total) values (t.id('clinicB'), t.id('patientB'), 8);
+insert into t.ids select 'pkgB', id from public.patient_packages where sessions_total = 8;
+reset role;
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+insert into public.patients (clinic_id, first_name_en, last_name_en, consent_given_at) values (t.id('clinicA'), 'Package', 'Buyer', now());
+insert into t.ids select 'patP', id from public.patients where first_name_en = 'Package';
+insert into public.patients (clinic_id, first_name_en, last_name_en, consent_given_at) values (t.id('clinicA'), 'Someone', 'Else', now());
+insert into t.ids select 'patQ', id from public.patients where first_name_en = 'Someone';
+insert into public.patient_packages (clinic_id, patient_id, sessions_total) values (t.id('clinicA'), t.id('patP'), 10);
+insert into t.ids select 'pkgA', id from public.patient_packages where sessions_total = 10;
+
+-- The booking the clinic meant to make.
+insert into public.appointments (clinic_id, patient_id, therapist_id, starts_at, ends_at, patient_package_id)
+  values (t.id('clinicA'), t.id('patP'), t.id('memC'), '2027-02-06 10:00+02', '2027-02-06 10:45+02', t.id('pkgA'));
+select t.expect((select count(*) from public.appointments where patient_package_id = t.id('pkgA')) = 1, 'a package session is on the books');
+
+-- Another patient's visit cannot be charged to this patient's package.
+select t.expect_error(format('insert into public.appointments (clinic_id, patient_id, starts_at, ends_at, patient_package_id) values (%L, %L, ''2027-02-07 10:00+02'', ''2027-02-07 10:45+02'', %L)',
+  t.id('clinicA'), t.id('patQ'), t.id('pkgA')), 'a visit for another patient on this package');
+
+-- Nor can a booking reach into another clinic's package.
+select t.expect_error(format('insert into public.appointments (clinic_id, patient_id, starts_at, ends_at, patient_package_id) values (%L, %L, ''2027-02-08 10:00+02'', ''2027-02-08 10:45+02'', %L)',
+  t.id('clinicA'), t.id('patP'), t.id('pkgB')), 'a booking on another clinic''s package');
+
+-- Moving a booking that exists onto a package it does not belong to is refused too.
+select t.expect_error(format('update public.appointments set patient_package_id = %L where patient_package_id = %L',
+  t.id('pkgB'), t.id('pkgA')), 'moving a booking onto another clinic''s package');
+
+-- A cancelled visit stops counting, so the clinic can rebook it by hand.
+update public.appointments set status = 'cancelled' where patient_package_id = t.id('pkgA');
+select t.expect((select count(*) from public.appointments where patient_package_id = t.id('pkgA') and status in ('scheduled','checked_in','completed')) = 0, 'a cancelled visit stops counting');
+update public.appointments set status = 'scheduled' where patient_package_id = t.id('pkgA');
+reset role;
+
+-- An outsider counts none of our bookings.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000011', false);
+set role authenticated;
+select t.expect((select count(*) from public.appointments where patient_package_id = t.id('pkgA')) = 0, 'another clinic sees none of our package bookings');
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
 

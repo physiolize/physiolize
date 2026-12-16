@@ -64,7 +64,7 @@ function GiveAdvanceModal({ onClose }) {
           <ShieldCheck size={14} className="shrink-0 mt-0.5" />
           {t('advance_will_notify')}
         </p>
-        {error && <p className="text-body-s text-danger">{error}</p>}
+        {error && <p className="error-text">{error}</p>}
       </div>
     </Modal>
   );

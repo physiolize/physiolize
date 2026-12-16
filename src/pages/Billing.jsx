@@ -8,6 +8,7 @@ import { patientName, fmtDate, money, today, addMonths, localDateOf, monthStart,
 import { INVOICE_STATUS, CLAIM_STATUS, PAYMENT_METHODS, label, tone } from '../lib/labels.js';
 import { PageHead, Panel, Empty, StatusChip, Input, Select, TextArea, Modal, Tabs, Stat, useToast, ConfirmButton, firstClick } from '../components/ui.jsx';
 import { GiveAdvanceButton, AdvancesList, canGiveAdvance } from '../components/Advance.jsx';
+import { PackageScheduleButton } from '../components/PackageSchedule.jsx';
 
 const round2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 
@@ -392,11 +393,12 @@ export function Billing() {
                     <td>{L(packageById[k.package_id]) || '—'}</td>
                     <td className="tabular">{k.sessions_used} / {k.sessions_total}</td>
                     <td className="tabular">{fmtDate(k.expires_on)} {expired && <span className="chip chip-bad">{t('overdue')}</span>}</td>
-                    <td>{can('billing.edit') && left > 0 && !expired && (
+                    <td><div className="flex items-center gap-2 whitespace-nowrap">{can('billing.edit') && left > 0 && !expired && (
                       <button type="button" className="btn-secondary btn-sm" onClick={() => {
                         recordPackageSession(k);
                         toast(t('sessions_left', { n: left - 1 }));
-                      }}>{t('package_session')}</button>)}</td>
+                      }}>{t('package_session')}</button>)}
+                      <PackageScheduleButton pkg={k} /></div></td>
                   </tr>);
               })}
               </tbody>
@@ -592,8 +594,9 @@ export function InvoiceView() {
   const inv = useRow('invoices', invId);
   const payments = useTable('payments');
   const installments = useTable('installments');
+  const invoicePkgs = useTable('patient_packages').filter((k) => k.invoice_id === invId && !k.deleted_at);
   const { can } = useApp();
-  const { patientById, insurerById, staffById } = useLookups();
+  const { patientById, insurerById, packageById, staffById } = useLookups();
   const [pay, setPay] = useState(false);
   const [refund, setRefund] = useState(false);
   if (!inv) return <Empty title={t('not_found')} />;
@@ -630,6 +633,16 @@ export function InvoiceView() {
         </dl>
         {inv.notes && <p className="text-body-s muted mt-3 whitespace-pre-line">{inv.notes}</p>}
       </Panel>
+      {invoicePkgs.length > 0 && (
+        <Panel title={t('patient_packages')} className="mt-4">
+          {invoicePkgs.map((k) => (
+            <div key={k.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+              <span className="text-body-s">{L(packageById[k.package_id]) || t('packages')} · {t('sessions_left', { n: k.sessions_total - k.sessions_used })}</span>
+              <PackageScheduleButton pkg={k} />
+            </div>
+          ))}
+        </Panel>
+      )}
       <Panel title={t('payments')} className="mt-4">
         {mine.length ? (
           <ul className="divide-y line">{mine.map((x) => (
