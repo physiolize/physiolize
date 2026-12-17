@@ -151,7 +151,7 @@ export default function PatientRecord() {
           sit behind one button, so the page starts with the record and not with a wall
           of equally loud choices. */}
       <div className="flex flex-wrap gap-2 mb-5 no-print">
-        {can('schedule.edit') && p.status !== 'discharged' && <Link to={`/schedule/new?patient=${id}`} className="btn-accent btn-md"><CalendarPlus size={18} />{t('book_visit')}</Link>}
+        {can('schedule.edit') && p.status !== 'discharged' && <Link to={`/schedule/new?patient=${id}`} className="btn-primary btn-md"><CalendarPlus size={18} />{t('book_visit')}</Link>}
         {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/session/new`} className="btn-primary btn-md"><PenLine size={18} />{t('new_session')}</Link>}
       </div>
 

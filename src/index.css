@@ -2,54 +2,105 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Readex Pro: one family for Arabic and Latin (SIL Open Font License, public/fonts). */
+/* Cairo: one family for Arabic and Latin, carried with the app so it still
+   renders offline (SIL Open Font License, public/fonts/Cairo-OFL.txt). */
 @font-face {
-  font-family: "Readex Pro";
-  src: url("/fonts/ReadexPro-Latin.woff2") format("woff2");
-  font-weight: 160 700; font-style: normal; font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2190-2199, U+2212, U+2215;
+  font-family: "Cairo";
+  src: url("/fonts/Cairo-Arabic.woff2") format("woff2");
+  font-weight: 200 1000; font-style: normal; font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+10E60-10E7E, U+1EE00-1EE03, U+1EE05-1EE1F, U+1EE21-1EE22, U+1EE24, U+1EE27, U+1EE29-1EE32, U+1EE34-1EE37, U+1EEF0-1EEF1;
 }
 @font-face {
-  font-family: "Readex Pro";
-  src: url("/fonts/ReadexPro-Arabic.woff2") format("woff2");
-  font-weight: 160 700; font-style: normal; font-display: swap;
-  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+  font-family: "Cairo";
+  src: url("/fonts/Cairo-Latin.woff2") format("woff2");
+  font-weight: 200 1000; font-style: normal; font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: "Readex Pro";
-  src: url("/fonts/ReadexPro-LatinExt.woff2") format("woff2");
-  font-weight: 160 700; font-style: normal; font-display: swap;
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  font-family: "Cairo";
+  src: url("/fonts/Cairo-LatinExt.woff2") format("woff2");
+  font-weight: 200 1000; font-style: normal; font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
+/* ── Five themes. Every pair below was checked against surface, surface-raised and
+   surface-soft: white on brand-600 ≥ 5.3, brand-600 on surface ≥ 4.6, ink-900 ≥ 11.2,
+   ink-500 ≥ 4.5 on the darkest of the three, brand-600 on brand-50 ≥ 4.8. ── */
+
+/* أزرق إكلينيكي */
+:root, [data-theme="blue"] {
+  --brand-50: 239 244 249; --brand-100: 222 233 242; --brand-200: 189 212 229; --brand-300: 150 186 214; --brand-400: 98 152 193; --brand-500: 56 124 177; --brand-600: 21 101 163; --brand-700: 18 87 140; --brand-800: 15 73 117; --brand-900: 12 59 95;
+  --ink-50: 223 229 236; --ink-100: 213 219 227; --ink-200: 201 208 216; --ink-300: 172 182 191; --ink-400: 79 96 107; --ink-500: 77 94 106; --ink-600: 68 86 98; --ink-700: 59 77 89; --ink-800: 45 64 76; --ink-900: 31 51 64;
+  --surface: 233 238 245; --surface-raised: 255 255 255; --surface-soft: 217 228 240;
+  --teal: 86 156 153; --teal-strong: 14 113 109; --teal-soft: 231 241 240;
+  --accent-50: 247 237 240; --accent-200: 225 184 196; --accent-300: 206 142 161; --accent-400: 183 86 115; --accent-500: 163 41 77; --accent-600: 147 3 46; --accent-100: 240 220 226; --accent-800: 106 2 33; --accent-900: 85 2 27; --accent-700: 126 3 40;
+}
+/* أخضر شفاء */
+[data-theme="green"] {
+  --brand-50: 239 245 242; --brand-100: 223 235 230; --brand-200: 191 214 204; --brand-300: 152 190 174; --brand-400: 102 158 134; --brand-500: 60 132 101; --brand-600: 26 110 74; --brand-700: 22 95 64; --brand-800: 19 79 53; --brand-900: 15 64 43;
+  --ink-50: 224 233 226; --ink-100: 213 223 216; --ink-200: 201 212 205; --ink-300: 172 185 177; --ink-400: 79 100 89; --ink-500: 75 96 85; --ink-600: 66 88 76; --ink-700: 56 79 67; --ink-800: 42 66 54; --ink-900: 27 53 40;
+  --surface: 234 242 236; --surface-raised: 255 255 255; --surface-soft: 215 232 221;
+  --teal: 95 143 173; --teal-strong: 26 95 138; --teal-soft: 232 239 243;
+  --accent-50: 247 237 240; --accent-200: 225 184 196; --accent-300: 206 142 161; --accent-400: 183 86 115; --accent-500: 163 41 77; --accent-600: 147 3 46; --accent-100: 240 220 226; --accent-800: 106 2 33; --accent-900: 85 2 27; --accent-700: 126 3 40;
+}
+/* وردي هادئ */
+[data-theme="pink"] {
+  --brand-50: 249 241 245; --brand-100: 243 227 235; --brand-200: 231 199 214; --brand-300: 216 165 190; --brand-400: 197 122 158; --brand-500: 181 86 132; --brand-600: 168 56 110; --brand-700: 144 48 95; --brand-800: 121 40 79; --brand-900: 97 32 64;
+  --ink-50: 237 226 231; --ink-100: 227 216 222; --ink-200: 216 205 210; --ink-300: 189 178 184; --ink-400: 104 90 98; --ink-500: 99 84 92; --ink-600: 91 76 84; --ink-700: 83 68 77; --ink-800: 70 54 64; --ink-900: 57 41 50;
+  --surface: 246 236 241; --surface-raised: 255 255 255; --surface-soft: 237 218 227;
+  --teal: 97 154 162; --teal-strong: 29 111 122; --teal-soft: 232 241 242;
+  --accent-50: 239 245 246; --accent-200: 192 215 218; --accent-300: 153 190 195; --accent-400: 104 159 166; --accent-500: 63 133 142; --accent-600: 29 111 122; --accent-100: 223 235 236; --accent-800: 21 80 88; --accent-900: 17 64 71; --accent-700: 25 95 105;
+}
+/* بنفسجي فاتح */
+[data-theme="violet"] {
+  --brand-50: 243 242 249; --brand-100: 232 230 243; --brand-200: 209 205 231; --brand-300: 181 174 217; --brand-400: 144 134 199; --brand-500: 115 102 184; --brand-600: 90 75 171; --brand-700: 77 64 147; --brand-800: 65 54 123; --brand-900: 52 44 99;
+  --ink-50: 230 227 239; --ink-100: 220 218 231; --ink-200: 209 206 221; --ink-300: 182 179 197; --ink-400: 95 90 118; --ink-500: 87 82 111; --ink-600: 82 76 106; --ink-700: 76 70 101; --ink-800: 62 56 89; --ink-900: 49 43 77;
+  --surface: 239 237 248; --surface-raised: 255 255 255; --surface-soft: 221 216 239;
+  --teal: 86 156 153; --teal-strong: 14 113 109; --teal-soft: 231 241 240;
+  --accent-50: 249 241 245; --accent-200: 231 199 214; --accent-300: 216 165 190; --accent-400: 197 122 158; --accent-500: 181 86 132; --accent-600: 168 56 110; --accent-100: 243 227 235; --accent-800: 121 40 79; --accent-900: 97 32 64; --accent-700: 144 48 95;
+}
+/* Dark mode is a theme of its own and keeps the palette the app already ships,
+   so every screen that already carries a dark: variant still matches. */
+.dark {
+  --surface: 6 32 47; --surface-raised: 13 44 62; --surface-soft: 18 58 80;
+  --ink-50: 18 58 80; --ink-100: 18 58 80; --ink-200: 30 68 89; --ink-300: 111 143 161; --ink-400: 146 167 179; --ink-500: 175 192 202; --ink-600: 175 192 202; --ink-700: 214 224 230; --ink-800: 235 239 241; --ink-900: 244 246 242;
+  --brand-50: 18 58 80; --brand-100: 18 58 80; --brand-200: 30 68 89; --brand-300: 174 209 204; --brand-400: 134 186 178; --brand-500: 93 163 153; --brand-600: 43 111 158; --brand-700: 203 226 222; --brand-800: 223 238 235; --brand-900: 240 248 246;
+  --teal: 134 186 178; --teal-strong: 134 186 178; --teal-soft: 18 58 80;
+  --accent-50: 59 1 18; --accent-200: 103 2 32; --accent-300: 201 129 150; --accent-400: 174 66 98; --accent-500: 201 129 150; --accent-600: 201 129 150; --accent-100: 247 237 240; --accent-800: 145 93 108; --accent-900: 117 75 87; --accent-700: 213 158 174;
+}
+/* Semantic names the component rules below use. They read from the scale above,
+   so a theme change moves all of them at once. */
 :root {
-  --surface: #fffffa; --surface-raised: #ffffff; --surface-soft: #e5f0ef;
-  --ink: #0f2433; --ink-muted: #4a5d6a; --ink-subtle: #5e6f7b;
-  --line: #d9e0e4; --line-strong: #6b7c88;
-  --primary: #0b3954; --on-primary: #fffffa;
-  --accent: #93032e; --on-accent: #fffffa; --accent-text: #93032e;
-  --teal: #5da399; --teal-strong: #41726b;
-  --success: #2f7a55; --warning: #9a5b00; --error: #c2271f;
-  --focus-ring: #0b3954;
+  --ink: rgb(var(--ink-900)); --ink-muted: rgb(var(--ink-500)); --ink-subtle: rgb(var(--ink-400));
+  --line: rgb(var(--ink-200)); --line-strong: rgb(var(--ink-400));
+  --primary: rgb(var(--brand-600)); --on-primary: #ffffff; --primary-text: rgb(var(--brand-600));
+  --accent: rgb(var(--accent-600)); --on-accent: #ffffff; --accent-text: rgb(var(--accent-600));
+  --success: #2a7050; --warning: #9a5b00; --error: #c2271f;
+  --focus-ring: rgb(var(--brand-600));
+  /* One light source, top-start. Every raised thing uses these three. */
+  --lift:   6px 6px 14px rgb(var(--ink-200)), -6px -6px 14px rgb(var(--surface-raised));
+  --lift-s: 3px 3px 7px  rgb(var(--ink-200)), -3px -3px 7px  rgb(var(--surface-raised));
+  --press:  inset 3px 3px 7px rgb(var(--ink-200)), inset -3px -3px 7px rgb(var(--surface-raised));
   color-scheme: light;
 }
 .dark {
-  --surface: #06202f; --surface-raised: #0d2c3e; --surface-soft: #123a50;
-  --ink: #f4f6f2; --ink-muted: #afc0ca; --ink-subtle: #8499a6;
-  --line: #1e4459; --line-strong: #6f8fa1;
-  --primary: #aed1cc; --on-primary: #06202f;
-  --accent-text: #c98196; --teal-strong: #86bab2; --chart-line: #86bab2;
+  --primary: rgb(var(--brand-600)); --on-primary: #ffffff; --primary-text: rgb(var(--brand-300));
+  --accent-text: rgb(var(--accent-600));
   --success: #5cc191; --warning: #f0b34a; --error: #f2726b;
-  --focus-ring: #aed1cc;
+  --focus-ring: rgb(var(--brand-300));
+  --line: rgb(var(--ink-200)); --line-strong: rgb(var(--ink-300));
+  --lift:   6px 6px 14px #03151f, -6px -6px 14px rgb(var(--surface-soft));
+  --lift-s: 3px 3px 7px  #03151f, -3px -3px 7px  rgb(var(--surface-soft));
+  --press:  inset 3px 3px 7px #03151f, inset -3px -3px 7px rgb(var(--surface-soft));
   color-scheme: dark;
 }
 
 html, body { margin: 0; }
 body {
-  font-family: "Readex Pro", Tahoma, Arial, sans-serif;
+  font-family: "Cairo", Tahoma, Arial, sans-serif;
   font-size: 15px; line-height: 22px;
   color: var(--ink);
-  background: var(--surface);
+  background: rgb(var(--surface));
   -webkit-font-smoothing: antialiased;
 }
 /* Arabic gets taller lines so diacritics never clip. */
@@ -60,32 +111,36 @@ html[lang="ar"] body { line-height: 26px; }
 .tabular { font-variant-numeric: tabular-nums; }
 
 @layer components {
+  /* A field is pressed into the page: sunken shadow plus a real border, so it can
+     never be mistaken for a button. */
   .field {
-    @apply w-full min-h-11 rounded-field border bg-white px-3.5 text-body outline-none transition-colors duration-100;
+    @apply w-full min-h-11 rounded-field border px-3.5 text-body outline-none transition-colors duration-100;
     color: var(--ink); border-color: var(--line-strong);
+    background: rgb(var(--surface-raised)); box-shadow: var(--press);
   }
   .field::placeholder { color: var(--ink-subtle); }
-  .field:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(11, 57, 84, .15); }
+  .field:focus { border-color: var(--primary); box-shadow: var(--press), 0 0 0 3px rgb(var(--brand-600) / .22); }
   .field:disabled { opacity: .6; }
   .field[aria-invalid="true"] { border-color: var(--error); }
   textarea.field { padding-top: 10px; padding-bottom: 10px; min-height: 88px; }
   select.field { padding-inline-end: 32px; }
-  .dark .field { background: #123a50; border-color: #2b5a72; }
+  .dark .field { background: rgb(var(--surface-soft)); }
 
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-field font-medium cursor-pointer select-none transition-colors duration-100 whitespace-nowrap; }
   .btn:disabled, .btn[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
-  .btn-primary { @apply btn; background: var(--primary); color: var(--on-primary); }
-  .btn-primary:hover:not(:disabled) { background: #093047; }
-  .dark .btn-primary:hover:not(:disabled) { background: #cbe2de; }
+  /* A filled button stays filled. In this style a flat control would read as an
+     input box, so the one thing you press keeps solid colour and its own shadow. */
+  .btn-primary { @apply btn; background: var(--primary); color: var(--on-primary); box-shadow: var(--lift-s); }
+  .btn-primary:hover:not(:disabled) { background: rgb(var(--brand-700)); }
+  .btn-primary:active:not(:disabled) { box-shadow: none; transform: translateY(1px); }
   .btn-accent { @apply btn; background: var(--accent); color: var(--on-accent); }
-  .btn-accent:hover:not(:disabled) { background: #7d0327; }
-  .btn-secondary { @apply btn border bg-white; border-color: var(--line-strong); color: var(--primary); }
-  .btn-secondary:hover:not(:disabled) { background: #f2f8f7; }
-  .dark .btn-secondary { background: #0d2c3e; border-color: #1e4459; }
-  .dark .btn-secondary:hover:not(:disabled) { background: #123a50; }
-  .btn-ghost { @apply btn bg-transparent; color: var(--primary); }
-  .btn-ghost:hover:not(:disabled) { background: #f2f8f7; }
-  .dark .btn-ghost:hover:not(:disabled) { background: #123a50; }
+  .btn-accent:hover:not(:disabled) { background: rgb(var(--accent-700)); }
+  .btn-secondary { @apply btn; background: rgb(var(--surface)); color: var(--primary-text); box-shadow: var(--lift-s); }
+  .btn-secondary:hover:not(:disabled) { background: rgb(var(--brand-50)); }
+  .btn-secondary:active:not(:disabled) { box-shadow: var(--press); }
+  .btn-ghost { @apply btn bg-transparent; color: var(--primary-text); }
+  .btn-ghost:hover:not(:disabled) { background: rgb(var(--brand-50)); }
+  .dark .btn-ghost:hover:not(:disabled) { background: rgb(var(--surface-soft)); }
   .btn-danger { @apply btn border bg-white; border-color: var(--error); color: var(--error); }
   .dark .btn-danger { background: transparent; }
   .btn-lg { @apply h-12 px-6 text-body-l; }
@@ -93,36 +148,41 @@ html[lang="ar"] body { line-height: 26px; }
   .btn-sm { @apply h-9 px-3 text-label-s; }
   .btn-icon { @apply h-9 w-9 p-0; }
 
-  .panel { @apply rounded-panel border bg-white; border-color: var(--line); }
-  .dark .panel { background: #0d2c3e; }
+  /* Soft tactile: a panel is the page itself, raised. Same colour as the surface,
+     lifted by one light and one dark shadow — not a white box with a border. */
+  .panel { @apply rounded-panel; background: rgb(var(--surface)); box-shadow: var(--lift); }
+  /* Rows are raised on their own now, so the panel around a table drops its own
+     lift: one card inside another reads as a mistake in this style. */
+  .panel:has(> .panel-pad > .table), .panel:has(> .table),
+  .panel:has(> div > .table), .panel:has(> div > div > .table) { box-shadow: none; background: transparent; }
   .panel-pad { @apply p-4 sm:p-5; }
 
   .chip { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-label-s whitespace-nowrap; }
   .chip-ok { @apply bg-ok-50 text-ok-600; }
   .chip-warn { @apply bg-warn-50 text-warn-600; }
   .chip-bad { @apply bg-bad-50 text-bad-600; }
-  .chip-brand { @apply bg-brand-100 text-brand-600; }
-  .chip-grey { @apply bg-ink-100 text-ink-600; }
+  .chip-brand { @apply bg-brand-100 text-brand-700; }
+  .chip-grey { @apply bg-ink-100 text-ink-700; }
   .chip-accent { @apply bg-accent-50 text-accent-600; }
   .dark .chip-ok { background: #10392d; color: #5cc191; }
   .dark .chip-warn { background: #3a2e12; color: #f0b34a; }
   .dark .chip-bad { background: #3d1a1c; color: #f2726b; }
-  .dark .chip-brand { background: #123a50; color: #aed1cc; }
-  .dark .chip-grey { background: #123a50; color: #afc0ca; }
-  .dark .chip-accent { background: #3b0112; color: #c98196; }
+  .dark .chip-brand { background: rgb(var(--surface-soft)); color: rgb(var(--brand-300)); }
+  .dark .chip-grey { background: rgb(var(--surface-soft)); color: rgb(var(--ink-500)); }
+  .dark .chip-accent { background: rgb(var(--accent-50)); color: rgb(var(--accent-600)); }
   /* Status colours written as plain utilities must stay readable on dark surfaces. */
   .dark .text-ok-600 { color: #5cc191; }
   .dark .text-warn-600, .dark .text-warn-700 { color: #f0b34a; }
   .dark .text-bad-600, .dark .text-bad-700 { color: #f2726b; }
-  .dark .text-brand-600 { color: #aed1cc; }
-  .dark .text-teal-strong { color: var(--teal-strong); }
-  .dark .field { border-color: #2b5a72; }
+  .dark .text-brand-600 { color: rgb(var(--brand-300)); }
+  .dark .text-teal-strong { color: rgb(var(--teal-strong)); }
+  .dark .field { border-color: rgb(var(--ink-300)); }
 
   .navlink { @apply flex items-center gap-3 rounded-field px-3 py-2.5 text-label transition-colors; color: var(--ink-muted); }
-  .navlink:hover { background: #ebeff1; color: var(--ink); }
-  .navlink-on, .navlink-on:hover { background: #e5f0ef; color: #0b3954; }
-  .dark .navlink:hover { background: #123a50; }
-  .dark .navlink-on, .dark .navlink-on:hover { background: #123a50; color: #aed1cc; }
+  .navlink:hover { background: rgb(var(--ink-100)); color: var(--ink); }
+  .navlink-on, .navlink-on:hover { background: rgb(var(--brand-50)); color: var(--primary-text); }
+  .dark .navlink:hover { background: rgb(var(--surface-soft)); }
+  .dark .navlink-on, .dark .navlink-on:hover { background: rgb(var(--surface-soft)); color: rgb(var(--brand-300)); }
 
   .label { @apply block text-label mb-1.5; color: var(--ink); }
   .hint { @apply text-caption mt-1; color: var(--ink-muted); }
@@ -132,19 +192,23 @@ html[lang="ar"] body { line-height: 26px; }
   .title { color: var(--ink); }
   .line { border-color: var(--line); }
 
-  .table { @apply w-full text-body-s; }
-  .table th { @apply text-start text-label-s px-3 py-2.5 whitespace-nowrap; color: var(--ink-muted); background: #f5f7f8; }
-  .dark .table th { background: #123a50; }
-  .table td { @apply px-3 py-3 border-t align-middle; border-color: var(--line); }
-  .table tr.row-link { cursor: pointer; }
-  .table tr.row-link:hover td { background: #f2f8f7; }
-  .dark .table tr.row-link:hover td { background: #123a50; }
+  /* Each row is its own raised card, spaced apart, in the same soft style as the
+     panels. The header sits above them with no fill of its own. */
+  .table { @apply w-full text-body-s; border-collapse: separate; border-spacing: 0 8px; }
+  .table th { @apply text-start text-label-s px-3 pb-1 whitespace-nowrap; color: var(--ink-muted); background: transparent; }
+  .table td { @apply px-3 py-3 align-middle; border: 0; background: rgb(var(--surface)); box-shadow: 0 0 0 0 transparent; }
+  .table tbody tr { box-shadow: var(--lift-s); border-radius: 13px; }
+  .table tbody tr td:first-child { border-start-start-radius: 13px; border-end-start-radius: 13px; }
+  .table tbody tr td:last-child { border-start-end-radius: 13px; border-end-end-radius: 13px; }
+  .table tr.row-link { cursor: pointer; transition: transform .35s cubic-bezier(.16,1,.3,1), box-shadow .35s; }
+  .table tr.row-link:hover { transform: translateY(-2px); box-shadow: var(--lift); }
+  .table tr.row-link:hover td { background: rgb(var(--brand-50)); }
+  .dark .table tr.row-link:hover td { background: rgb(var(--surface-soft)); }
 
   .tab { @apply px-3 py-2 text-label-s rounded-field transition-colors whitespace-nowrap; color: var(--ink-muted); }
-  .tab:hover { background: #ebeff1; }
-  .tab-on, .tab-on:hover { background: #fff; color: #0b3954; box-shadow: 0 1px 2px rgba(11,57,84,.08); }
-  .dark .tab:hover { background: #123a50; }
-  .dark .tab-on, .dark .tab-on:hover { background: #0d2c3e; color: #aed1cc; }
+  .tab:hover { background: rgb(var(--ink-100)); }
+  .tab-on, .tab-on:hover { background: rgb(var(--surface)); color: var(--primary-text); box-shadow: var(--lift-s); }
+  .dark .tab:hover { background: rgb(var(--surface-soft)); }
 }
 
 @keyframes pz-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -160,48 +224,52 @@ html[lang="ar"] body { line-height: 26px; }
   .dark { --ink: #0f2433; }
 }
 
-/* Public homepage. Every size comes from one scale:
-   spacing on an 8px grid, type 12/14/16/18/20/24/32/40/56, radius 12/16/24/32/48. */
+/* Public homepage. Same soft-tactile surfaces, same five themes and same Cairo as
+   the app behind it, so the page a clinic sees first is the product they get. */
 @layer components {
-  .lp { font-size: 16px; line-height: 1.6; color: #0f2433; background: #fffffa; }
+  .lp { font-size: 16px; line-height: 1.6; color: var(--ink); background: rgb(var(--surface)); }
   html[lang="ar"] .lp { line-height: 1.75; }
   .lp-wrap { @apply mx-auto w-full max-w-[1200px] px-5 md:px-8; }
   .lp-section { @apply py-20 md:py-28; }
   .lp-head { @apply mx-auto max-w-[640px] text-center mb-12 md:mb-16; }
-  .lp-kicker { @apply text-sm font-semibold mb-4; color: #41726b; }
-  .lp-h1 { @apply font-bold text-[32px] sm:text-[40px] md:text-[48px]; line-height: 1.1; letter-spacing: -0.02em; color: #0b3954; }
-  .lp-h2 { @apply font-bold text-[32px] md:text-[40px]; line-height: 1.2; letter-spacing: -0.01em; color: #0b3954; }
+  .lp-kicker { @apply text-sm font-semibold mb-4; color: var(--primary-text); }
+  .lp-h1 { @apply font-bold text-[32px] sm:text-[40px] md:text-[48px]; line-height: 1.1; letter-spacing: -0.02em; color: var(--ink); }
+  .lp-h2 { @apply font-bold text-[32px] md:text-[40px]; line-height: 1.2; letter-spacing: -0.01em; color: var(--ink); }
   .lp-h1, .lp-h2 { text-wrap: balance; }
   .lp-lead, .lp-text { text-wrap: pretty; }
-  .lp-h3 { @apply text-xl font-semibold; line-height: 1.4; color: #0f2433; }
+  .lp-h3 { @apply text-xl font-semibold; line-height: 1.4; color: var(--ink); }
   html[lang="ar"] .lp-h1 { line-height: 1.35; letter-spacing: 0; }
   html[lang="ar"] .lp-h2 { line-height: 1.4; letter-spacing: 0; }
-  .lp-lead { @apply text-lg md:text-xl; line-height: 1.6; color: #4a5d6a; }
+  .lp-lead { @apply text-lg md:text-xl; line-height: 1.6; color: var(--ink-muted); }
   html[lang="ar"] .lp-lead { line-height: 1.8; }
-  .lp-text { color: #4a5d6a; }
-  .lp-btn { @apply inline-flex items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap transition-colors duration-150; }
+  .lp-text { color: var(--ink-muted); }
+  .lp-btn { @apply inline-flex items-center justify-center gap-2 rounded-2xl font-medium whitespace-nowrap;
+    transition: background-color .2s, color .2s, box-shadow .35s, transform .45s cubic-bezier(.16,1,.3,1); }
   .lp-btn-sm { @apply lp-btn h-11 px-5 text-base; }
   .lp-btn-md { @apply lp-btn h-12 px-6 text-base; }
   .lp-btn-lg { @apply lp-btn h-14 px-8 text-lg; }
-  .lp-primary { background: #0b3954; color: #ffffff; }
-  .lp-primary:hover { background: #093047; }
-  .lp-ghost { border: 1px solid #b1c0c8; color: #0f2433; background: transparent; }
-  .lp-ghost:hover { border-color: #0b3954; color: #0b3954; }
-  .lp-card { @apply rounded-3xl border bg-white p-6 md:p-8; border-color: #ebeff1; }
+  /* The filled action keeps solid colour; the quiet one is the page, raised. */
+  .lp-primary { background: var(--primary); color: var(--on-primary); box-shadow: var(--lift-s); }
+  .lp-primary:hover { background: rgb(var(--brand-700)); transform: translateY(-2px); }
+  .lp-ghost { background: rgb(var(--surface)); color: var(--ink); box-shadow: var(--lift-s); }
+  .lp-ghost:hover { color: var(--primary-text); transform: translateY(-2px); }
+  .lp-card { @apply rounded-3xl p-6 md:p-8; background: rgb(var(--surface)); box-shadow: var(--lift); }
   .lp-icon { @apply grid place-items-center shrink-0 w-12 h-12 rounded-2xl; }
   .lp-icon-sm { @apply grid place-items-center shrink-0 w-10 h-10 rounded-xl; }
   .lp-chip { @apply inline-flex items-center rounded-full text-xs font-medium px-2.5 py-1 shrink-0; }
+  .lp-accent { color: var(--primary-text); }
+  /* The bar gains an edge once the page moves under it. */
+  .lp-bar { background: rgb(var(--surface) / .92); backdrop-filter: blur(8px);
+    border-bottom: 1px solid rgb(var(--ink-200)); }
 }
 
-/* Public homepage motion. Turned off for people who ask for less motion. */
-.lp-reveal { opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .6s cubic-bezier(.2,.7,.2,1); }
+/* Public homepage motion: every card and every line comes down out of nothing and
+   settles. Exponential ease-out, so it never overshoots. */
+.lp-reveal { opacity: 0; transform: translateY(-46px) scale(.986);
+  transition: opacity .78s cubic-bezier(.16,1,.3,1), transform .9s cubic-bezier(.16,1,.3,1); }
 .lp-reveal.lp-in { opacity: 1; transform: none; }
-@keyframes lp-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
-.lp-float { animation: lp-float 7s ease-in-out infinite; }
-.lp-float-2 { animation: lp-float 6s ease-in-out 1s infinite; }
-.lp-float-3 { animation: lp-float 8s ease-in-out .5s infinite; }
-@keyframes lp-swap { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.lp-swap { animation: lp-swap .4s cubic-bezier(.2,.7,.2,1); }
+@keyframes lp-swap { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: none; } }
+.lp-swap { animation: lp-swap .6s cubic-bezier(.16,1,.3,1); }
 /* The wait before a screen appears carries the mark rather than the word "loading". A slow
    breath, not a spinner: it reads as the system thinking, not as something stuck. */
 .loading-screen { display: grid; place-items: center; gap: 14px; min-height: 60vh; padding: 40px 16px; }
@@ -215,7 +283,7 @@ html[lang="ar"] body { line-height: 26px; }
 
 @media (prefers-reduced-motion: reduce) {
   .lp-reveal { opacity: 1; transform: none; transition: none; }
-  .lp-float, .lp-float-2, .lp-float-3, .lp-swap { animation: none; }
+  .lp-swap { animation: none; }
   .loading-mark, .loading-word { animation: none; opacity: 1; transform: none; }
 }
 
@@ -223,8 +291,8 @@ html[lang="ar"] body { line-height: 26px; }
 .tabs-scroll::-webkit-scrollbar { display: none; }
 
 .menu-item { display:flex; align-items:center; gap:.6rem; width:100%; padding:.6rem .75rem; border-radius:var(--radius-field,.5rem); font-size:.9rem; text-align:start; }
-.menu-item:hover { background: var(--ink-100, #eef1f3); }
+.menu-item:hover { background: rgb(var(--ink-100)); }
 
 /* Payroll has one column everyone looks for; it stays put while the rest scrolls. */
-.net-sticky { position: sticky; inset-inline-end: 0; background: var(--surface); }
-thead .net-sticky { background: var(--ink-50, #f5f7f8); }
+.net-sticky { position: sticky; inset-inline-end: 0; background: rgb(var(--surface)); }
+thead .net-sticky { background: rgb(var(--ink-50)); }

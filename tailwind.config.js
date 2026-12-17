@@ -1,17 +1,18 @@
-/** Physiolize theme from the design system tokens (docs/design-system/tokens.css). */
+/** Physiolize theme. Colour comes from CSS variables so one data-theme on <html>
+ *  re-skins every screen; the five palettes live in src/index.css. */
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   darkMode: 'class',
   theme: {
     extend: {
-      fontFamily: { sans: ['"Readex Pro"', 'Tahoma', 'Arial', 'sans-serif'] },
+      fontFamily: { sans: ['"Cairo"', 'Tahoma', 'Arial', 'sans-serif'] },
       colors: {
-        brand: { 50: '#f2f8f7', 100: '#e5f0ef', 200: '#cbe2de', 300: '#aed1cc', 400: '#86bab2', 500: '#5da399', 600: '#0b3954', 700: '#093047', 800: '#08283b', 900: '#061f2e' },
-        teal: { DEFAULT: '#5da399', strong: '#41726b', soft: '#e5f0ef' },
-        accent: { 50: '#f6ebee', 100: '#eed7de', 200: '#dcaebc', 300: '#c98196', 400: '#ae4262', 500: '#93032e', 600: '#93032e', 700: '#7d0327', 800: '#670220', 900: '#510219' },
-        ink: { 50: '#f5f7f8', 100: '#ebeff1', 200: '#d9e0e4', 300: '#b1c0c8', 400: '#859caa', 500: '#5e6f7b', 600: '#4a5d6a', 700: '#2f4352', 800: '#1d3342', 900: '#0f2433' },
-        surface: { DEFAULT: '#fffffa', raised: '#ffffff', soft: '#e5f0ef' },
-        ok: { 50: '#e6f2ec', 100: '#d3e9dd', 600: '#2f7a55', 700: '#25603f' },
+        brand: { 50: 'rgb(var(--brand-50) / <alpha-value>)', 100: 'rgb(var(--brand-100) / <alpha-value>)', 200: 'rgb(var(--brand-200) / <alpha-value>)', 300: 'rgb(var(--brand-300) / <alpha-value>)', 400: 'rgb(var(--brand-400) / <alpha-value>)', 500: 'rgb(var(--brand-500) / <alpha-value>)', 600: 'rgb(var(--brand-600) / <alpha-value>)', 700: 'rgb(var(--brand-700) / <alpha-value>)', 800: 'rgb(var(--brand-800) / <alpha-value>)', 900: 'rgb(var(--brand-900) / <alpha-value>)' },
+        teal: { DEFAULT: 'rgb(var(--teal) / <alpha-value>)', strong: 'rgb(var(--teal-strong) / <alpha-value>)', soft: 'rgb(var(--teal-soft) / <alpha-value>)' },
+        accent: { 50: 'rgb(var(--accent-50) / <alpha-value>)', 100: 'rgb(var(--accent-100) / <alpha-value>)', 200: 'rgb(var(--accent-200) / <alpha-value>)', 300: 'rgb(var(--accent-300) / <alpha-value>)', 400: 'rgb(var(--accent-400) / <alpha-value>)', 500: 'rgb(var(--accent-500) / <alpha-value>)', 600: 'rgb(var(--accent-600) / <alpha-value>)', 700: 'rgb(var(--accent-700) / <alpha-value>)', 800: 'rgb(var(--accent-800) / <alpha-value>)', 900: 'rgb(var(--accent-900) / <alpha-value>)' },
+        ink: { 50: 'rgb(var(--ink-50) / <alpha-value>)', 100: 'rgb(var(--ink-100) / <alpha-value>)', 200: 'rgb(var(--ink-200) / <alpha-value>)', 300: 'rgb(var(--ink-300) / <alpha-value>)', 400: 'rgb(var(--ink-400) / <alpha-value>)', 500: 'rgb(var(--ink-500) / <alpha-value>)', 600: 'rgb(var(--ink-600) / <alpha-value>)', 700: 'rgb(var(--ink-700) / <alpha-value>)', 800: 'rgb(var(--ink-800) / <alpha-value>)', 900: 'rgb(var(--ink-900) / <alpha-value>)' },
+        surface: { DEFAULT: 'rgb(var(--surface) / <alpha-value>)', raised: 'rgb(var(--surface-raised) / <alpha-value>)', soft: 'rgb(var(--surface-soft) / <alpha-value>)' },
+        ok: { 50: '#e6f2ec', 100: '#d3e9dd', 600: '#2a7050', 700: '#25603f' },
         warn: { 50: '#fbf1e0', 100: '#f6e2bd', 400: '#d99a2b', 600: '#9a5b00', 700: '#7d4a00' },
         bad: { 50: '#fbeae9', 100: '#f6d4d2', 600: '#c2271f', 700: '#9e1f19' },
         night: { bg: '#06202f', surface: '#0d2c3e', elevated: '#123a50', border: '#1e4459', text: '#f4f6f2', muted: '#afc0ca' },

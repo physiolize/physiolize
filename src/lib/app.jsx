@@ -5,6 +5,7 @@ import { setLang as setI18nLang, t } from './i18n.js';
 
 const Ctx = createContext(null);
 const PREFS = 'physiolize:prefs';
+export const LIGHT_THEMES = ['blue', 'green', 'pink', 'violet'];
 const MEMBERSHIPS = 'physiolize:memberships';
 
 function readCachedMemberships() {
@@ -41,8 +42,11 @@ export function AppProvider({ children }) {
     document.title = t('app_name');
   }, [prefs.lang]);
   useEffect(() => {
-    const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    // 'light' is what installs before the five themes have saved; it is the clinical blue.
+    const theme = prefs.theme === 'light' ? 'blue' : (prefs.theme || 'blue');
+    const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.dataset.theme = LIGHT_THEMES.includes(theme) ? theme : 'blue';
   }, [prefs.theme]);
 
   useEffect(() => {

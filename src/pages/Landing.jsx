@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, CalendarDays, ClipboardCheck, Activity, Receipt, WifiOff, Languages, ShieldCheck,
   Stethoscope, Package, Building2, Printer, Smartphone, History, Lock, CloudUpload, Check, ChevronDown, Menu, X,
-  FileSignature, AlertTriangle, Wallet, UserRound, Calculator, BadgeCheck, Mail,
+  FileSignature, AlertTriangle, Wallet, UserRound, Calculator, BadgeCheck, Mail, Globe,
 } from 'lucide-react';
 import { useApp } from '../lib/app.jsx';
 import { asset } from '../components/ui.jsx';
@@ -25,7 +25,7 @@ const C = {
     how_kicker: 'كيف يعمل', how_title: 'كيف تمر الزيارة داخل Physiolize',
     how_sub: 'الحجز والتقييم والجلسة والفاتورة مرتبطة ببعضها. ولوحة اليوم تعرض الزيارات التي انتهت ولم تصدر لها فاتورة.',
     steps: [
-      ['احجز دون تضارب', 'يرفض الجدول حجز الأخصائي مرتين في الموعد نفسه. ويرى الاستقبال مواعيد كل الأخصائيين في صفحة واحدة.'],
+      ['احجز', 'يرى الاستقبال مواعيد كل الأخصائيين في صفحة واحدة، والتعارض يظهر أمامك قبل تأكيد الحجز.'],
       ['قيّم بأمان', 'لكل تخصص نموذج تقييم. ولا تُوقَّع الملاحظة قبل إكمال فحص علامات الخطر.'],
       ['تابع التحسّن', 'تسجّل كل ملاحظة جلسة درجة الألم من 0 إلى 10. وإذا أُغلقت الصفحة قبل الحفظ تبقى المسودّة على الجهاز.'],
       ['حاسب وأغلق اليوم', 'فواتير بالضريبة، وباقات جلسات، ونصيب التأمين، ومرتجعات، وإغلاق يومي للخزينة.'],
@@ -34,6 +34,18 @@ const C = {
     m_screen: 'فحص علامات الخطر', m_flags: ['ألم ليلي مستمر', 'فقدان وزن غير مبرَّر', 'تنميل في المنطقة السرجية', 'لا يوجد'], m_sign: 'وقّع الملاحظة',
     m_progress: 'الألم عبر الجلسات', m_sessions: 'جلسة',
     m_inv: 'فاتورة', m_lines: [['جلسة علاج طبيعي', '400'], ['باقة 10 جلسات', '3,500'], ['خصم الباقة', '−350']], m_vat: 'ضريبة 14%', m_total: 'الإجمالي', m_ins: 'نصيب التأمين', m_cur: 'ج.م',
+    screen_kicker: 'شاشة واحدة', screen_t1: 'ليست شاشة واحدة — ', screen_hl: 'طبقات تعمل معًا', screen_t2: '.',
+    screen_sub: 'المواعيد فوق، والأرقام بجوارها، والتنبيه تحتها. كلها تقرأ من الزيارة نفسها، فلا شيء يُكتب مرتين.',
+    collected: 'محصّل اليوم', theme_label: 'لون الواجهة',
+    themes: [['blue', 'أزرق إكلينيكي'], ['green', 'أخضر شفاء'], ['pink', 'وردي هادئ'], ['violet', 'بنفسجي فاتح']],
+    price_badge: 'الأكثر اختيارًا',
+    role_rows: [
+      [['إيراد الشهر', '128,400'], ['زيارات', '312'], ['مستحق', '9,300']],
+      [['09:00 ياسمين فؤاد', 'الجلسة 6'], ['10:30 محمد علي', 'بعد جراحة الركبة'], ['12:00 منى حسن', 'كتف متجمّد']],
+      [['وصل الآن', 'محمد علي'], ['في الانتظار', '3'], ['تأكيدات الغد', '7']],
+      [['فواتير اليوم', '4,200'], ['أقساط مستحقة', '2,100'], ['مطالبات تأمين', '5']],
+    ],
+    sess: 'الجلسة', ready_sign: 'جاهزة للتوقيع', no: 'لا',
     roles_kicker: 'لكل فرد في الفريق', roles_title: 'كل دور يرى ما يحتاجه فقط',
     roles: [
       ['مدير العيادة', 'تقارير الإيراد والأداء، وصلاحيات لكل دور، وسجل بكل تعديل.'],
@@ -59,6 +71,8 @@ const C = {
       ['الملاحظة الموقّعة لا تتغيّر', 'تُقفل الملاحظة بعد التوقيع. ولا تُحذف المدفوعات، ويُصحَّح الخطأ بمرتجع.'],
       ['نسخ احتياطي مشفّر يوميًا', 'نسخة داخلية تُحفظ 7 أيام، ونسخة مشفّرة خارج قاعدة البيانات تُحفظ 30 يومًا.'],
       ['سجل لكل تعديل', 'يسجّل النظام من غيّر ماذا ومتى.'],
+      ['بيانات كل عيادة منفصلة', 'كل صف في قاعدة البيانات مربوط بعيادته، ولا ترى عيادة بيانات غيرها.'],
+      ['خوادم داخل الاتحاد الأوروبي', 'على خوادم Supabase في فرانكفورت، مشفّرة أثناء النقل والتخزين.'],
     ],
     price_kicker: 'الأسعار', price_title: 'سعر واحد للعيادة حسب عدد الأخصائيين',
     price_sub: 'كل المميزات في كل الباقات، وحسابات الاستقبال والمحاسبة مجانية. الأسعار بالجنيه المصري شهريًا.',
@@ -97,7 +111,7 @@ const C = {
     how_kicker: 'How it works', how_title: 'How a visit moves through Physiolize',
     how_sub: 'Booking, assessment, session note and invoice are linked. The dashboard lists finished visits that have no invoice yet.',
     steps: [
-      ['Book without clashes', "The schedule refuses a second booking for the same therapist at the same time. Reception sees every therapist's day on one page."],
+      ['Book', "Reception sees every therapist's day on one page, and a clash is shown before you confirm the booking."],
       ['Assess safely', 'Each specialty has its own assessment template. A note cannot be signed until the red-flag screening is complete.'],
       ['Track progress', 'Each session note records pain from 0 to 10. If the page closes before saving, the draft stays on the device.'],
       ['Bill and close the day', 'Invoices with VAT, session packages, insurer shares, refunds and a daily cash close.'],
@@ -106,6 +120,18 @@ const C = {
     m_screen: 'Red-flag screening', m_flags: ['Constant night pain', 'Unexplained weight loss', 'Saddle numbness', 'None'], m_sign: 'Sign note',
     m_progress: 'Pain across sessions', m_sessions: 'Session',
     m_inv: 'Invoice', m_lines: [['Physiotherapy session', '400'], ['10-session package', '3,500'], ['Package discount', '−350']], m_vat: 'VAT 14%', m_total: 'Total', m_ins: 'Insurer share', m_cur: 'EGP',
+    screen_kicker: 'One screen', screen_t1: 'Not one screen — ', screen_hl: 'layers working together', screen_t2: '.',
+    screen_sub: 'Appointments on top, the numbers beside them, the alert underneath. All read from the same visit, so nothing is typed twice.',
+    collected: 'Collected today', theme_label: 'Interface colour',
+    themes: [['blue', 'Clinical blue'], ['green', 'Healing green'], ['pink', 'Calm pink'], ['violet', 'Soft violet']],
+    price_badge: 'Most chosen',
+    role_rows: [
+      [['Revenue this month', '128,400'], ['Visits', '312'], ['Outstanding', '9,300']],
+      [['09:00 Yasmin Fouad', 'Session 6'], ['10:30 Mohamed Ali', 'Post knee surgery'], ['12:00 Mona Hassan', 'Frozen shoulder']],
+      [['Just arrived', 'Mohamed Ali'], ['Waiting', '3'], ["Tomorrow's confirmations", '7']],
+      [["Today's invoices", '4,200'], ['Instalments due', '2,100'], ['Insurance claims', '5']],
+    ],
+    sess: 'Session', ready_sign: 'Ready to sign', no: 'No',
     roles_kicker: 'For everyone on the team', roles_title: 'Each role sees only what it needs',
     roles: [
       ['Clinic manager', 'Revenue and performance reports, permissions per role, and a log of every change.'],
@@ -131,6 +157,8 @@ const C = {
       ['Signed notes stay signed', 'A note is locked once signed. Payments are never deleted, and a mistake is corrected with a refund.'],
       ['Encrypted daily backups', 'An internal copy kept for 7 days, and an encrypted copy outside the database kept for 30 days.'],
       ['A log of every change', 'The system records who changed what, and when.'],
+      ['Each clinic kept apart', "Every row in the database belongs to its clinic, and no clinic sees another's data."],
+      ['Servers inside the EU', 'On Supabase servers in Frankfurt, encrypted in transit and at rest.'],
     ],
     price_kicker: 'Pricing', price_title: 'One price per clinic, by number of therapists',
     price_sub: 'Every plan has every feature, and reception and accounting seats are free. Prices in Egyptian pounds per month.',
@@ -155,171 +183,119 @@ const C = {
   },
 };
 
-const STEP_ICONS = [CalendarDays, ClipboardCheck, Activity, Receipt];
-const ROLE_ICONS = [Building2, Stethoscope, UserRound, Calculator];
 const FEAT_ICONS = [Package, Wallet, AlertTriangle, FileSignature, Printer, Building2, Languages, Smartphone, WifiOff];
-const TRUST_ICONS = [Lock, ShieldCheck, CloudUpload, History];
+const TRUST_ICONS = [Lock, ShieldCheck, CloudUpload, History, Building2, Globe];
+const ROLE_ICONS = [BadgeCheck, Stethoscope, UserRound, Calculator];
+const STEP_ICONS = [CalendarDays, ClipboardCheck, Activity, Receipt];
 const EMAIL = 'physiolizems@gmail.com';
 
-/** Fades a block in once it scrolls into view. Off when the person prefers less motion. */
-function Reveal({ children, className = '', delay = 0 }) {
+/** Brings a block down out of nothing once it scrolls into view. Off when the person asks for less motion. */
+function Reveal({ children, className = '', delay = 0, as: Tag = 'div' }) {
   const ref = useRef(null);
   const [shown, setShown] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof IntersectionObserver === 'undefined') { setShown(true); return undefined; }
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setShown(true); io.disconnect(); } }, { rootMargin: '0px 0px -10% 0px' });
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setShown(true); io.disconnect(); } }, { rootMargin: '0px 0px -8% 0px' });
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  return <div ref={ref} style={{ transitionDelay: `${delay}ms` }} className={`lp-reveal ${shown ? 'lp-in' : ''} ${className}`}>{children}</div>;
+  return <Tag ref={ref} style={{ transitionDelay: `${delay}ms` }} className={`lp-reveal ${shown ? 'lp-in' : ''} ${className}`}>{children}</Tag>;
 }
 
 function SectionHead({ kicker, title, sub, center = true, light }) {
   return (
-    <Reveal className={center ? 'lp-head' : 'max-w-[640px] mb-12 md:mb-16'}>
+    <Reveal className={center ? 'lp-head' : 'max-w-[640px] mb-10 md:mb-14'}>
       <p className={`lp-kicker ${light ? '!text-brand-300' : ''}`}>{kicker}</p>
       <h2 className={`lp-h2 ${light ? '!text-white' : ''}`}>{title}</h2>
-      {sub && <p className="lp-lead mt-6">{sub}</p>}
+      {sub && <p className={`lp-lead mt-5 ${light ? '!text-brand-200' : ''}`}>{sub}</p>}
     </Reveal>
   );
 }
 
-const STATUS = { done: 'bg-ok-50 text-ok-700', in: 'bg-brand-100 text-brand-600', ok: 'bg-ink-100 text-ink-700' };
+/** The sunken strip inside a card: a few label/value lines from a real screen. */
+function Mini({ rows, lastBold = false }) {
+  return (
+    <div className="mt-4 rounded-2xl px-4 py-2" style={{ boxShadow: 'var(--press)' }}>
+      {rows.map(([k, v], i) => (
+        <div key={k} className={`flex items-center justify-between gap-3 py-2 text-[13px] ${i < rows.length - 1 ? 'border-b border-ink-200' : ''} ${lastBold && i === rows.length - 1 ? 'font-semibold' : ''}`}>
+          <span className="text-ink-900">{k}</span>
+          <span className="text-ink-500 ltr tabular">{v}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
+const STATUS = { done: 'bg-ok-50 text-ok-700', in: 'bg-brand-100 text-brand-700', ok: 'bg-ink-100 text-ink-700' };
+
+/** The product, as three cards that sit at different depths. */
 function HeroMock({ c }) {
   const pain = [8, 7, 7, 6, 5, 4];
   return (
-    <div className="relative mx-auto w-full max-w-[480px] lg:max-w-[520px] pt-14 pb-16" aria-hidden="true">
-      {/* Shapes behind the product. Proportions follow the card: 80% wide, offset by one grid step. */}
-      <div className="absolute top-6 -end-8 w-[80%] h-[85%] rounded-[48px] bg-gradient-to-br from-brand-300 via-brand-500 to-brand-400 rotate-3" />
-      <div className="absolute bottom-0 -start-8 w-40 h-40 rounded-full bg-brand-600" />
-      <div className="absolute top-1/3 -start-4 w-8 h-8 rounded-full bg-accent-500" />
-
-      <div className="relative bg-white rounded-3xl shadow-lifted border border-ink-100 p-6 me-0 sm:me-8 lp-float">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-3">
-            <span className="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 grid place-items-center"><CalendarDays size={20} /></span>
-            <div>
-              <div className="font-semibold text-ink-900">{c.mock_day}</div>
-              <div className="text-xs text-ink-500">{c.mock_visits}</div>
-            </div>
-          </div>
-          <span className="flex -space-x-2 rtl:space-x-reverse">
-            {['bg-brand-500', 'bg-accent-400', 'bg-brand-600'].map((b) => <span key={b} className={`w-8 h-8 rounded-full ${b} ring-2 ring-white`} />)}
-          </span>
-        </div>
-        <ul className="space-y-2">
-          {c.mock_appts.map(([time, name, why, st, label], i) => (
-            <li key={time} className={`flex items-center gap-3 rounded-2xl border p-3 ${i === 1 ? 'border-brand-300 bg-brand-50' : 'border-ink-100'}`}>
-              <span className="text-xs font-medium text-ink-600 w-12 ltr tabular">{time}</span>
-              <span className={`w-1 self-stretch rounded-full ${['bg-brand-500', 'bg-brand-600', 'bg-accent-400', 'bg-brand-500'][i]}`} />
-              <span className="flex-1 min-w-0">
-                <span className="block text-sm font-medium text-ink-900 truncate">{name}</span>
-                <span className="block text-xs text-ink-500 truncate">{why}</span>
-              </span>
-              <span className={`lp-chip ${STATUS[st]}`}>{label}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="absolute bottom-0 end-0 w-60 bg-white rounded-2xl shadow-lifted border border-ink-100 p-4 lp-float-2">
+    <div className="relative mx-auto w-full max-w-[480px] lg:max-w-[520px] pt-10 pb-20 min-h-[420px]" aria-hidden="true">
+      <Reveal className="relative lp-card p-5 md:p-5 me-0 sm:me-10" delay={60}>
         <div className="flex items-center justify-between mb-3">
-          <span className="text-sm font-semibold text-ink-900">{c.mock_note}</span>
-          <span className="lp-chip gap-1 bg-ok-50 text-ok-700"><BadgeCheck size={12} />{c.mock_signed}</span>
+          <div>
+            <p className="font-semibold text-[15px] text-ink-900">{c.mock_day}</p>
+            <p className="text-xs text-ink-500">{c.mock_visits}</p>
+          </div>
+          <span className="lp-icon-sm bg-brand-50 text-brand-600"><CalendarDays size={18} /></span>
         </div>
-        <div className="text-xs text-ink-500 mb-2">{c.mock_pain}</div>
-        <div className="flex items-end gap-2 h-14" dir="ltr">
-          {pain.map((p, i) => <span key={i} className={`flex-1 rounded-t ${i === pain.length - 1 ? 'bg-brand-600' : 'bg-brand-300'}`} style={{ height: `${p * 10}%` }} />)}
-        </div>
-        <div className="flex justify-between text-xs text-ink-500 mt-1 ltr tabular"><span>8/10</span><span>4/10</span></div>
-      </div>
-
-      <div className="absolute top-2 start-6 hidden sm:flex items-center gap-2 bg-accent-600 text-white text-xs rounded-full ps-2 pe-4 py-2 shadow-lifted max-w-[240px] lp-float-3">
-        <span className="w-6 h-6 shrink-0 rounded-full bg-white/15 grid place-items-center"><Receipt size={12} /></span>
-        <span className="leading-snug">{c.mock_alert}</span>
-      </div>
-    </div>
-  );
-}
-
-function StepMock({ step, c }) {
-  const card = 'bg-white rounded-3xl shadow-lifted border border-ink-100 p-6';
-  if (step === 0) {
-    return (
-      <div className={card}>
-        <div className="grid grid-cols-5 gap-2 text-center text-xs text-ink-500 mb-3">{c.m_week.map((d) => <span key={d}>{d}</span>)}</div>
-        <div className="grid grid-cols-5 gap-2">
-          {Array.from({ length: 20 }).map((_, i) => {
-            const busy = [0, 2, 6, 7, 11, 13, 17, 19].includes(i);
-            return <span key={i} className={`h-10 rounded-lg ${i === 8 ? 'bg-accent-50 ring-2 ring-accent-500' : busy ? 'bg-brand-500' : 'bg-brand-50'}`} />;
-          })}
-        </div>
-        <div className="mt-4 flex items-center gap-2 text-sm text-accent-600 bg-accent-50 rounded-xl px-4 py-3"><AlertTriangle size={16} className="shrink-0" />{c.m_busy}</div>
-      </div>
-    );
-  }
-  if (step === 1) {
-    return (
-      <div className={card}>
-        <div className="flex items-center gap-2 font-semibold text-ink-900 mb-4"><ShieldCheck size={20} className="text-teal-strong" />{c.m_screen}</div>
-        <ul className="space-y-2">
-          {c.m_flags.map((f, i) => (
-            <li key={f} className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-sm ${i === 3 ? 'border-brand-500 bg-brand-50 text-ink-900' : 'border-ink-100 text-ink-700'}`}>
-              <span className={`w-5 h-5 rounded-md grid place-items-center ${i === 3 ? 'bg-brand-600 text-white' : 'border border-ink-300'}`}>{i === 3 && <Check size={12} />}</span>{f}
+        <ul>
+          {c.mock_appts.map(([time, name, why, tone, label]) => (
+            <li key={time} className="flex items-center gap-3 py-2 border-b border-ink-200 last:border-0">
+              <span className="text-xs text-ink-500 ltr tabular w-11 shrink-0">{time}</span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-[13px] font-medium text-ink-900 truncate">{name}</span>
+                <span className="block text-[11px] text-ink-500 truncate">{why}</span>
+              </span>
+              <span className={`lp-chip ${STATUS[tone]}`}>{label}</span>
             </li>
           ))}
         </ul>
-        <div className="mt-6 flex justify-end"><span className="lp-btn h-10 px-4 text-sm bg-brand-600 text-white"><FileSignature size={16} />{c.m_sign}</span></div>
-      </div>
-    );
-  }
-  if (step === 2) {
-    const pts = [8, 7.5, 7, 6, 5.5, 4.5, 4, 3];
-    const w = 320; const h = 160; const pad = 16;
-    const pos = pts.map((p, i) => [pad + (i * (w - 2 * pad)) / (pts.length - 1), h - pad - (p / 10) * (h - 2 * pad)]);
-    const d = pos.map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join(' ');
-    return (
-      <div className={card}>
-        <div className="font-semibold text-ink-900 mb-4">{c.m_progress}</div>
-        <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-auto" dir="ltr">
-          {[0.25, 0.5, 0.75].map((g) => <line key={g} x1="0" x2={w} y1={h * g} y2={h * g} stroke="#ebeff1" />)}
-          <path d={`${d} L${pos[pos.length - 1][0]},${h} L${pos[0][0]},${h} Z`} fill="#e5f0ef" />
-          <path d={d} fill="none" stroke="#0b3954" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-          {pos.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={i === pos.length - 1 ? 6 : 4} fill={i === pos.length - 1 ? '#93032e' : '#5da399'} />)}
-        </svg>
-        <div className="flex justify-between text-xs text-ink-500 mt-2">{[1, 4, 8].map((n) => <span key={n}>{c.m_sessions} {n}</span>)}</div>
-      </div>
-    );
-  }
-  return (
-    <div className={card}>
-      <div className="flex items-center justify-between mb-4">
-        <span className="font-semibold text-ink-900">{c.m_inv} <span className="ltr tabular text-ink-500 font-normal">#1042</span></span>
-        <Receipt size={20} className="text-teal-strong" />
-      </div>
-      <ul className="space-y-2 text-sm">
-        {c.m_lines.map(([l, v]) => <li key={l} className="flex justify-between text-ink-700"><span>{l}</span><span className="ltr tabular">{v}</span></li>)}
-        <li className="flex justify-between text-ink-700"><span>{c.m_vat}</span><span className="ltr tabular">497</span></li>
-      </ul>
-      <div className="border-t border-ink-100 mt-4 pt-4 flex justify-between font-semibold text-ink-900"><span>{c.m_total}</span><span className="ltr tabular">4,047 {c.m_cur}</span></div>
-      <div className="mt-4 flex justify-between text-sm bg-brand-50 text-brand-600 rounded-xl px-4 py-3"><span>{c.m_ins} 30%</span><span className="ltr tabular">1,214</span></div>
+      </Reveal>
+
+      <Reveal className="absolute bottom-6 end-0 w-52 lp-card rounded-2xl p-4 md:p-4" delay={200}>
+        <p className="text-[11px] text-ink-500 mb-1">{c.m_progress}</p>
+        <div className="flex items-end gap-1 h-12">
+          {pain.map((v, i) => (
+            <span key={i} className={`flex-1 rounded-t ${i === pain.length - 1 ? 'bg-brand-600' : 'bg-brand-300'}`} style={{ height: `${v * 11}%` }} />
+          ))}
+        </div>
+        <p className="mt-2 text-[12px] font-semibold text-brand-700 ltr tabular">8/10 → 4/10</p>
+      </Reveal>
+
+      <Reveal className="absolute top-0 start-0 inline-flex items-center gap-2 bg-brand-600 text-white text-xs rounded-full ps-3 pe-4 py-2 max-w-[260px]" delay={330}>
+        <AlertTriangle size={14} className="shrink-0" />{c.mock_alert}
+      </Reveal>
     </div>
   );
 }
 
-function Faq({ q, a }) {
-  const [open, setOpen] = useState(false);
+/** The same product again, this time pulled apart so the layers show. */
+function LayerMock({ c }) {
   return (
-    <div className="border-b border-ink-200">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
-        className="w-full flex items-center justify-between gap-6 py-6 text-start text-lg font-medium text-ink-900 hover:text-brand-600">
-        {q}<ChevronDown size={20} className={`shrink-0 text-ink-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
-      </button>
-      <div className={`grid transition-all duration-300 ${open ? 'grid-rows-[1fr] opacity-100 pb-6' : 'grid-rows-[0fr] opacity-0'}`}>
-        <p className="overflow-hidden lp-text max-w-[640px]">{a}</p>
-      </div>
+    <div className="relative mx-auto w-full max-w-[460px] min-h-[340px]" aria-hidden="true">
+      <Reveal className="absolute inset-x-0 top-6 bottom-0 rounded-[32px]" delay={0}>
+        <div className="w-full h-full rounded-[32px]" style={{ background: 'rgb(var(--surface))', boxShadow: 'var(--lift)' }} />
+      </Reveal>
+      <Reveal className="relative lp-card p-5 md:p-5 me-0 sm:me-12" delay={110}>
+        <p className="font-semibold text-[15px] text-ink-900 mb-3">{c.mock_day}</p>
+        <ul>
+          {c.mock_appts.slice(0, 3).map(([time, name, , tone, label]) => (
+            <li key={time} className="flex items-center gap-3 py-2 border-b border-ink-200 last:border-0">
+              <span className="text-xs text-ink-500 ltr tabular w-11">{time}</span>
+              <span className="flex-1 text-[13px] text-ink-900 truncate">{name}</span>
+              <span className={`lp-chip ${STATUS[tone]}`}>{label}</span>
+            </li>
+          ))}
+        </ul>
+      </Reveal>
+      <Reveal className="absolute -bottom-4 end-0 w-44 lp-card rounded-2xl p-4 md:p-4" delay={240}>
+        <p className="text-[11px] text-ink-500">{c.collected}</p>
+        <p className="text-2xl font-bold text-brand-600 ltr tabular">4,200</p>
+      </Reveal>
     </div>
   );
 }
@@ -329,11 +305,12 @@ export default function Landing() {
   const ar = prefs.lang !== 'en';
   const c = C[ar ? 'ar' : 'en'];
   const Arrow = ar ? ArrowLeft : ArrowRight;
-  const [step, setStep] = useState(0);
   const [scrolled, setScrolled] = useState(false);
   const [menu, setMenu] = useState(false);
+  const theme = prefs.theme === 'light' || !prefs.theme ? 'blue' : prefs.theme;
 
   useEffect(() => {
+    // The public page is always light; the app restores the person's own mode on the way out.
     const wasDark = document.documentElement.classList.contains('dark');
     document.documentElement.classList.remove('dark');
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -345,31 +322,45 @@ export default function Landing() {
 
   const go = (id) => { setMenu(false); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   const toggleLang = () => setPrefs({ lang: ar ? 'en' : 'ar' });
+  const swatch = { blue: '#1565a3', green: '#1a6e4a', pink: '#a8386e', violet: '#5a4bab' };
+
+  const Themes = ({ size = 18 }) => (
+    <div className="flex items-center gap-1.5 p-1 rounded-full" style={{ boxShadow: 'var(--press)' }} role="group" aria-label={c.theme_label}>
+      {c.themes.map(([id, label]) => (
+        <button key={id} type="button" onClick={() => setPrefs({ theme: id })} aria-pressed={theme === id} aria-label={label}
+          className="rounded-full block" style={{ width: size, height: size, background: swatch[id], outline: theme === id ? '2px solid var(--primary-text)' : 'none', outlineOffset: 2 }} />
+      ))}
+    </div>
+  );
 
   return (
     <div className="lp min-h-screen overflow-x-hidden">
-      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 bg-white px-4 py-2 rounded-xl">{c.skip}</a>
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 bg-surface px-4 py-2 rounded-xl">{c.skip}</a>
 
-      <header className={`sticky top-0 z-40 transition-all ${scrolled ? 'bg-white/90 backdrop-blur shadow-card' : ''}`}>
+      <header className={`sticky top-0 z-40 transition-all ${scrolled ? 'lp-bar' : ''}`}>
         <div className="lp-wrap h-[72px] flex items-center gap-8">
-          <Link to="/" className="shrink-0" aria-label="Physiolize"><img src={asset('brand/physiolize-horizontal-crimson-navy.svg')} alt="Physiolize" className="h-8 w-auto" /></Link>
-          <nav className="hidden lg:flex items-center gap-8 text-ink-700" aria-label={c.menu}>
+          <Link to="/" className="shrink-0" aria-label="Physiolize"><img src={asset('brand/physiolize-horizontal-crimson-navy.svg')} alt="Physiolize" className="h-7 w-auto" /></Link>
+          <nav className="hidden lg:flex items-center gap-7 text-ink-700" aria-label={c.menu}>
             {c.nav.map(([id, label]) => <button key={id} type="button" onClick={() => go(id)} className="hover:text-brand-600">{label}</button>)}
           </nav>
-          <div className="ms-auto hidden lg:flex items-center gap-6">
+          <div className="ms-auto hidden lg:flex items-center gap-5">
+            <Themes />
             <button type="button" onClick={toggleLang} className="inline-flex items-center gap-2 text-ink-700 hover:text-brand-600"><Languages size={16} />{c.other}</button>
             <Link to="/login" className="font-medium text-ink-900 hover:text-brand-600">{c.login}</Link>
             <Link to="/subscribe" className="lp-btn-sm lp-primary">{c.start}</Link>
           </div>
-          <button type="button" className="ms-auto lg:hidden w-11 h-11 grid place-items-center rounded-full hover:bg-ink-100" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label={c.menu}>
+          <button type="button" className="ms-auto lg:hidden w-11 h-11 grid place-items-center rounded-full hover:bg-ink-100" onClick={() => setMenu(!menu)} aria-label={c.menu} aria-expanded={menu}>
             {menu ? <X size={24} /> : <Menu size={24} />}
           </button>
         </div>
         {menu && (
-          <div className="lg:hidden bg-white border-t border-ink-100 shadow-lifted px-5 py-4">
+          <div className="lg:hidden bg-surface border-t border-ink-200 px-5 py-4">
             {c.nav.map(([id, label]) => <button key={id} type="button" onClick={() => go(id)} className="block w-full text-start py-3 text-lg text-ink-900">{label}</button>)}
-            <button type="button" onClick={toggleLang} className="flex items-center gap-2 w-full py-3 text-lg text-ink-700"><Languages size={20} />{c.other}</button>
-            <div className="grid grid-cols-2 gap-4 pt-4">
+            <div className="flex items-center justify-between py-3">
+              <button type="button" onClick={toggleLang} className="flex items-center gap-2 text-lg text-ink-700"><Languages size={20} />{c.other}</button>
+              <Themes size={22} />
+            </div>
+            <div className="grid grid-cols-2 gap-4 pt-2">
               <Link to="/login" className="lp-btn-md lp-ghost">{c.login}</Link>
               <Link to="/subscribe" className="lp-btn-md lp-primary">{c.start}</Link>
             </div>
@@ -378,96 +369,110 @@ export default function Landing() {
       </header>
 
       <main id="main">
-        {/* Hero: the promise, then the product. Nothing here fades in -- on a phone a fade leaves
-            the first screen blank for anyone scrolling quickly, and this is the screen that sells. */}
-        <section className="lp-wrap pt-8 md:pt-20 pb-12 md:pb-28 grid lg:grid-cols-2 gap-8 lg:gap-16 items-center">
+        {/* Hero. The promise first, the product beside it. */}
+        <section className="lp-wrap pt-8 md:pt-16 pb-10 md:pb-20 grid lg:grid-cols-2 gap-8 lg:gap-14 items-center">
           <div className="max-w-[620px]">
-            <span className="inline-flex items-center gap-2 rounded-full bg-brand-50 text-teal-strong text-sm font-medium px-4 py-2 mb-5">
+            <span className="inline-flex items-center gap-2 rounded-full bg-brand-50 lp-accent text-sm font-medium px-4 py-2 mb-5">
               <Stethoscope size={16} />{c.hero_kicker}
             </span>
-            <h1 className="lp-h1">{c.hero_1}<span className="text-teal-strong">{c.hero_hl}</span>{c.hero_2}</h1>
+            <h1 className="lp-h1">{c.hero_1}<span className="lp-accent">{c.hero_hl}</span>{c.hero_2}</h1>
             <p className="lp-lead mt-5">{c.hero_sub}</p>
-            {/* One action. Signing in is for people who already decided, so it is a link, not a
-                second button competing with it for the same space. */}
             <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
-              <Link to="/subscribe" className="lp-btn-lg lp-primary shadow-card !px-6 sm:!px-8">{c.hero_cta}<Arrow size={20} /></Link>
-              <Link to="/login" className="font-medium text-brand-600 hover:underline">{c.hero_cta2}</Link>
+              <Link to="/subscribe" className="lp-btn-lg lp-primary !px-6 sm:!px-8">{c.hero_cta}<Arrow size={20} /></Link>
+              <Link to="/login" className="font-medium lp-accent hover:underline">{c.hero_cta2}</Link>
             </div>
             <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-600">
-              {c.hero_note.map((n) => <li key={n} className="inline-flex items-center gap-2"><Check size={16} className="text-teal-strong" />{n}</li>)}
+              {c.hero_note.map((n) => <li key={n} className="inline-flex items-center gap-2"><Check size={16} className="lp-accent" />{n}</li>)}
             </ul>
           </div>
           <HeroMock c={c} />
         </section>
 
-        <section className="border-y border-ink-100 bg-white">
-          <div className="lp-wrap py-10">
-            <p className="text-center text-sm text-ink-500 mb-6">{c.spec_title}</p>
-            <ul className="flex flex-wrap justify-center gap-x-10 gap-y-4 text-lg font-semibold text-ink-400">
-              {c.specs.map((s) => <li key={s}>{s}</li>)}
+        {/* Specialties: one raised strip. */}
+        <section className="lp-wrap pb-14">
+          <Reveal className="lp-card p-6 md:p-7">
+            <h2 className="lp-h3 mb-4">{c.spec_title}</h2>
+            <ul className="flex flex-wrap gap-2.5">
+              {c.specs.map((sp) => (
+                <li key={sp} className="text-sm text-ink-600 px-4 py-2 rounded-full" style={{ boxShadow: 'var(--press)' }}>{sp}</li>
+              ))}
             </ul>
+          </Reveal>
+        </section>
+
+        {/* Everything that is there on day one. */}
+        <section id="features" className="lp-section lp-wrap !pt-10">
+          <SectionHead kicker={c.feat_kicker} title={c.feat_title} />
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {c.feats.map(([title, body], i) => {
+              const Icon = FEAT_ICONS[i];
+              return (
+                <Reveal key={title} className="lp-card !p-6" delay={i * 55}>
+                  <span className="lp-icon bg-brand-600 text-white mb-5"><Icon size={22} /></span>
+                  <h3 className="lp-h3 mb-2">{title}</h3>
+                  <p className="lp-text text-[15px]">{body}</p>
+                </Reveal>
+              );
+            })}
           </div>
         </section>
 
-        <section id="how" className="lp-section scroll-mt-16">
+        {/* How a visit moves: four cards, each showing the screen it happens on. */}
+        <section id="how" className="lp-section" style={{ background: 'rgb(var(--brand-50))' }}>
           <div className="lp-wrap">
             <SectionHead kicker={c.how_kicker} title={c.how_title} sub={c.how_sub} />
-            <div className="grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
-              <div role="tablist" aria-orientation="vertical" className="space-y-2">
-                {c.steps.map(([title, body], i) => {
-                  const Icon = STEP_ICONS[i];
-                  const on = step === i;
-                  return (
-                    <button key={title} type="button" role="tab" aria-selected={on} id={`step-${i}`} aria-controls="step-panel" onClick={() => setStep(i)}
-                      className={`w-full text-start flex gap-4 rounded-3xl p-6 border transition-all ${on ? 'bg-white border-brand-200 shadow-card' : 'border-transparent hover:bg-white/70'}`}>
-                      <span className={`lp-icon transition-colors ${on ? 'bg-brand-600 text-white' : 'bg-brand-50 text-brand-600'}`}><Icon size={24} /></span>
-                      <span className="pt-2">
-                        <span className="flex items-center gap-3 lp-h3"><span className="text-sm text-ink-400 ltr tabular">0{i + 1}</span>{title}</span>
-                        <span className={`block lp-text overflow-hidden transition-all duration-300 ${on ? 'max-h-40 mt-2 opacity-100' : 'max-h-0 opacity-0'}`}>{body}</span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div id="step-panel" role="tabpanel" aria-labelledby={`step-${step}`} className="relative py-10 px-6 md:p-12">
-                <div className="absolute inset-0 rounded-[48px] bg-gradient-to-br from-brand-100 to-brand-300" aria-hidden="true" />
-                <div key={step} className="relative max-w-[400px] mx-auto lp-swap"><StepMock step={step} c={c} /></div>
-              </div>
+            <div className="grid md:grid-cols-2 gap-5">
+              {c.steps.map(([title, body], i) => {
+                const Icon = STEP_ICONS[i];
+                const rows = [
+                  c.mock_appts.slice(0, 3).map(([t, n, , , label]) => [`${t} · ${n}`, label]),
+                  [[c.m_flags[0], c.no], [c.m_flags[1], c.no], [c.m_screen, c.ready_sign]],
+                  [[`${c.sess} 1`, '8 / 10'], [`${c.sess} 6`, '4 / 10'], [`${c.sess} 10`, '2 / 10']],
+                  [...c.m_lines.slice(0, 2).map(([k, v]) => [k, v]), [c.m_total, `3,591 ${c.m_cur}`]],
+                ][i];
+                return (
+                  <Reveal key={title} className="lp-card !p-6" delay={i * 70}>
+                    <div className="flex items-start gap-4">
+                      <span className="lp-icon-sm bg-brand-600 text-white shrink-0"><Icon size={18} /></span>
+                      <div>
+                        <h3 className="lp-h3 mb-1">{title}</h3>
+                        <p className="lp-text text-[15px]">{body}</p>
+                      </div>
+                    </div>
+                    <Mini rows={rows} lastBold />
+                  </Reveal>
+                );
+              })}
             </div>
           </div>
         </section>
 
-        <section className="lp-section bg-white">
+        {/* One screen, pulled apart. */}
+        <section className="lp-section lp-wrap grid lg:grid-cols-2 gap-10 lg:gap-16 items-center">
+          <div>
+            <SectionHead center={false} kicker={c.screen_kicker}
+              title={<>{c.screen_t1}<span className="lp-accent">{c.screen_hl}</span>{c.screen_t2}</>} sub={c.screen_sub} />
+            <Reveal delay={120}><Link to="/subscribe" className="lp-btn-md lp-primary">{c.hero_cta}<Arrow size={18} /></Link></Reveal>
+          </div>
+          <LayerMock c={c} />
+        </section>
+
+        {/* What each role sees. */}
+        <section id="roles" className="lp-section" style={{ background: 'rgb(var(--brand-50))' }}>
           <div className="lp-wrap">
-            <SectionHead kicker={c.roles_kicker} title={c.roles_title} center={false} />
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <SectionHead kicker={c.roles_kicker} title={c.roles_title} />
+            <div className="grid md:grid-cols-2 gap-5">
               {c.roles.map(([title, body], i) => {
                 const Icon = ROLE_ICONS[i];
                 return (
-                  <Reveal key={title} delay={i * 80} className="lp-card !bg-surface group hover:-translate-y-1 hover:shadow-lifted transition-all duration-300">
-                    <span className="lp-icon bg-brand-600 text-white mb-6 group-hover:bg-accent-500 transition-colors"><Icon size={24} /></span>
-                    <h3 className="lp-h3 mb-2">{title}</h3>
-                    <p className="lp-text">{body}</p>
-                  </Reveal>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        <section id="features" className="lp-section scroll-mt-16">
-          <div className="lp-wrap">
-            <SectionHead kicker={c.feat_kicker} title={c.feat_title} />
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10">
-              {c.feats.map(([title, body], i) => {
-                const Icon = FEAT_ICONS[i];
-                return (
-                  <Reveal key={title} delay={(i % 3) * 80} className="flex gap-4">
-                    <span className="lp-icon-sm bg-brand-50 text-teal-strong"><Icon size={20} /></span>
-                    <div>
-                      <h3 className="text-lg font-semibold text-ink-900 mb-2">{title}</h3>
-                      <p className="lp-text">{body}</p>
+                  <Reveal key={title} className="lp-card !p-6" delay={i * 70}>
+                    <div className="flex items-start justify-between mb-4">
+                      <span className="lp-icon-sm bg-brand-600 text-white"><Icon size={18} /></span>
+                      <span aria-hidden="true" className="text-3xl font-bold text-ink-200 ltr tabular leading-none">{`0${i + 1}`}</span>
                     </div>
+                    <h3 className="lp-h3 mb-1">{title}</h3>
+                    <p className="lp-text text-[15px] max-w-[44ch]">{body}</p>
+                    <Mini rows={c.role_rows[i]} />
                   </Reveal>
                 );
               })}
@@ -475,23 +480,20 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="lp-wrap">
-          <div className="relative overflow-hidden rounded-[32px] bg-brand-600 text-white px-6 py-16 md:px-16 md:py-20">
-            <div className="absolute -top-24 -end-24 w-80 h-80 rounded-full bg-brand-500/25" aria-hidden="true" />
-            <div className="absolute -bottom-32 start-1/3 w-72 h-72 rounded-full border-[40px] border-white/5" aria-hidden="true" />
-            <div className="relative grid lg:grid-cols-5 gap-12">
-              <Reveal className="lg:col-span-2">
-                <p className="lp-kicker !text-brand-300">{c.trust_kicker}</p>
-                <h2 className="lp-h2 !text-white">{c.trust_title}</h2>
-              </Reveal>
-              <div className="lg:col-span-3 grid sm:grid-cols-2 gap-x-8 gap-y-10">
+        {/* Security: the one deep panel on the page. */}
+        <section id="security" className="lp-section lp-wrap">
+          <div className="relative overflow-hidden rounded-[32px] bg-brand-800 text-white px-6 py-14 md:px-14 md:py-16">
+            <div className="absolute -top-24 -end-24 w-80 h-80 rounded-full bg-brand-700 opacity-60" />
+            <div className="relative">
+              <SectionHead light kicker={c.trust_kicker} title={c.trust_title} />
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 {c.trust.map(([title, body], i) => {
                   const Icon = TRUST_ICONS[i];
                   return (
-                    <Reveal key={title} delay={i * 80}>
-                      <span className="lp-icon-sm bg-white/10 text-brand-300 mb-4"><Icon size={20} /></span>
-                      <h3 className="text-lg font-semibold mb-2">{title}</h3>
-                      <p className="text-brand-200">{body}</p>
+                    <Reveal key={title} className="rounded-2xl bg-brand-700 p-5" delay={i * 60}>
+                      <span className="lp-icon-sm bg-brand-800 text-white mb-3"><Icon size={18} /></span>
+                      <h3 className="font-semibold mb-1.5">{title}</h3>
+                      <p className="text-[14px] leading-relaxed text-brand-200">{body}</p>
                     </Reveal>
                   );
                 })}
@@ -500,84 +502,89 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="pricing" className="lp-section scroll-mt-16">
+        {/* Pricing. */}
+        <section id="pricing" className="lp-section" style={{ background: 'rgb(var(--brand-50))' }}>
           <div className="lp-wrap">
             <SectionHead kicker={c.price_kicker} title={c.price_title} sub={c.price_sub} />
-            <div className="grid md:grid-cols-3 gap-6 items-stretch">
-              {c.plans.map(([name, price, seats], i) => {
-                const planId = ['solo', 'clinic', 'center'][i];
-                const mid = i === 1;
-                return (
-                  <Reveal key={name} delay={i * 80} className={`lp-card flex flex-col ${mid ? '!border-2 !border-brand-600 shadow-lifted' : '!border-ink-200'}`}>
-                    <h3 className="text-2xl font-bold text-ink-900">{name}</h3>
-                    <p className="lp-text mt-2">{seats}</p>
-                    <div className="mt-6 flex items-baseline gap-2">
-                      <span className="text-5xl font-bold text-brand-600 ltr tabular">{price}</span>
-                      <span className="lp-text text-sm">{c.per}</span>
-                    </div>
-                    <Link to={`/subscribe?plan=${planId}`} className={`lp-btn-md mt-8 ${mid ? 'lp-primary' : 'lp-ghost'}`}>{c.choose}</Link>
-                  </Reveal>
-                );
-              })}
+            <div className="grid md:grid-cols-3 gap-5">
+              {c.plans.map(([name, price, who], i) => (
+                <Reveal key={name} className={`lp-card !p-7 flex flex-col gap-2 relative ${i === 1 ? 'outline outline-2 -outline-offset-2 outline-brand-600' : ''}`} delay={i * 80}>
+                  {i === 1 && <span className="absolute -top-3 end-6 bg-brand-600 text-white text-[11px] font-semibold px-3 py-1 rounded-full">{c.price_badge}</span>}
+                  <span className="font-semibold text-ink-900">{name}</span>
+                  <span className="text-[32px] font-bold text-brand-600 leading-tight ltr tabular">{price} <span className="text-[13px] font-medium text-ink-500">{c.per}</span></span>
+                  <span className="text-sm text-ink-500">{who}</span>
+                  <Link to="/subscribe" className={`lp-btn-md mt-3 ${i === 1 ? 'lp-primary' : 'lp-ghost'}`}>{c.choose}</Link>
+                </Reveal>
+              ))}
             </div>
-            <Reveal className="mt-6 flex flex-col sm:flex-row gap-2 sm:gap-6 justify-center text-center text-sm lp-text">
-              <span>{c.annual}</span>
-              <a href={`mailto:${EMAIL}`} className="font-medium text-brand-600 hover:underline">{c.bigger}</a>
+            <Reveal className="text-center text-sm text-ink-500 mt-6" delay={120}>{c.annual} &nbsp;·&nbsp; {c.bigger}</Reveal>
+            <Reveal className="lp-card !p-7 mt-7" delay={180}>
+              <h3 className="lp-h3 mb-4">{c.included_title}</h3>
+              <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {c.included.map((it) => (
+                  <li key={it} className="flex items-start gap-2 text-[15px] text-ink-600"><Check size={18} className="lp-accent shrink-0 mt-0.5" />{it}</li>
+                ))}
+              </ul>
             </Reveal>
-            <div className="mt-12">
-              <Reveal className="lp-card max-w-[760px] mx-auto">
-                <h3 className="text-lg font-semibold text-ink-900 mb-6">{c.included_title}</h3>
-                <ul className="grid sm:grid-cols-2 gap-x-8 gap-y-4 text-ink-700">
-                  {c.included.map((it) => <li key={it} className="flex gap-3"><Check size={20} className="shrink-0 mt-0.5 text-teal-strong" />{it}</li>)}
-                </ul>
+          </div>
+        </section>
+
+        {/* Questions people ask before they start. */}
+        <section id="faq" className="lp-section lp-wrap">
+          <SectionHead kicker={c.faq_kicker} title={c.faq_title} />
+          <div className="max-w-[820px] mx-auto grid gap-3">
+            {c.faqs.map(([q, a], i) => (
+              <Reveal key={q} delay={i * 45}>
+                <details className="lp-card !p-0 overflow-hidden group">
+                  <summary className="flex items-center gap-4 cursor-pointer px-6 py-5 font-semibold text-ink-900 list-none [&::-webkit-details-marker]:hidden">
+                    <span className="flex-1">{q}</span>
+                    <ChevronDown size={20} className="lp-accent shrink-0 transition-transform duration-300 group-open:rotate-180" />
+                  </summary>
+                  <p className="px-6 pb-5 lp-text text-[15px]">{a}</p>
+                </details>
               </Reveal>
-            </div>
+            ))}
           </div>
         </section>
 
-        <section id="faq" className="lp-section scroll-mt-16 bg-white">
-          <div className="lp-wrap max-w-[800px]">
-            <SectionHead kicker={c.faq_kicker} title={c.faq_title} />
-            <div className="border-t border-ink-200">{c.faqs.map(([q, a]) => <Faq key={q} q={q} a={a} />)}</div>
-          </div>
-        </section>
-
-        <section className="lp-section">
-          <Reveal className="lp-wrap max-w-[800px] text-center">
+        {/* The last ask. */}
+        <section className="lp-wrap pb-20">
+          <Reveal className="lp-card !p-10 md:!p-14 text-center">
             <h2 className="lp-h2">{c.cta_title}</h2>
-            <p className="lp-lead mt-6">{c.cta_sub}</p>
-            <div className="mt-10 flex flex-col sm:flex-row gap-4 justify-center">
-              <Link to="/subscribe" className="lp-btn-lg lp-primary shadow-card">{c.hero_cta}<Arrow size={20} /></Link>
-              <a href={`mailto:${EMAIL}`} className="lp-btn-lg lp-ghost"><Mail size={20} />{c.contact}</a>
+            <p className="lp-lead mt-4 mx-auto max-w-[46ch]">{c.cta_sub}</p>
+            <div className="mt-7 flex flex-wrap justify-center gap-4">
+              <Link to="/subscribe" className="lp-btn-lg lp-primary">{c.hero_cta}<Arrow size={20} /></Link>
+              <Link to="/login" className="lp-btn-lg lp-ghost">{c.hero_cta2}</Link>
             </div>
           </Reveal>
         </section>
       </main>
 
-      <footer className="bg-brand-600 text-brand-200">
-        <div className="lp-wrap py-16 grid gap-12 md:grid-cols-4">
-          <div className="md:col-span-2 max-w-[400px]">
-            <img src={asset('brand/physiolize-horizontal-ivory.svg')} alt="Physiolize" className="h-8 w-auto mb-6" />
-            <p>{c.foot_tag}</p>
-            <a href={`mailto:${EMAIL}`} className="mt-6 inline-flex items-center gap-2 text-white hover:text-brand-300"><Mail size={16} /><span className="ltr">{EMAIL}</span></a>
-          </div>
-          {c.foot_cols.map(([title, links]) => (
-            <div key={title}>
-              <h3 className="text-white font-semibold mb-4">{title}</h3>
-              <ul className="space-y-3">
-                {links.map(([to, label]) => (
-                  <li key={to}>{to.startsWith('/')
-                    ? <Link to={to} className="hover:text-white">{label}</Link>
-                    : <button type="button" onClick={() => go(to)} className="hover:text-white">{label}</button>}</li>
-                ))}
-              </ul>
+      <footer className="bg-brand-800 text-brand-200">
+        <div className="lp-wrap py-14">
+          <div className="grid gap-10 md:grid-cols-[2fr_1fr_1fr]">
+            <div>
+              <img src={asset('brand/physiolize-horizontal-ivory.svg')} alt="Physiolize" className="h-7 w-auto mb-3" />
+              <p className="text-sm max-w-[34ch]">{c.foot_tag}</p>
             </div>
-          ))}
-        </div>
-        <div className="border-t border-white/10">
-          <div className="lp-wrap py-6 flex flex-col sm:flex-row gap-4 justify-between text-sm">
-            <span>© {new Date().getFullYear()} Physiolize. {c.rights}</span>
-            <button type="button" onClick={toggleLang} className="inline-flex items-center gap-2 hover:text-white"><Languages size={16} />{c.other}</button>
+            {c.foot_cols.map(([heading, links]) => (
+              <div key={heading}>
+                <h3 className="text-white font-semibold text-sm mb-3">{heading}</h3>
+                <ul className="grid gap-2 text-sm">
+                  {links.map(([href, label]) => (
+                    <li key={label}>
+                      {href.startsWith('/')
+                        ? <Link to={href} className="hover:text-white">{label}</Link>
+                        : <button type="button" onClick={() => go(href)} className="hover:text-white">{label}</button>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <div className="mt-10 pt-6 border-t border-brand-700 flex flex-wrap justify-between gap-3 text-sm">
+            <span>© {new Date().getFullYear()} Physiolize — {c.rights}</span>
+            <a href={`mailto:${EMAIL}`} className="inline-flex items-center gap-2 hover:text-white"><Mail size={15} />{c.contact}</a>
           </div>
         </div>
       </footer>

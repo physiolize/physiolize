@@ -180,7 +180,7 @@ export function PainScale({ label, value, onChange, name }) {
         {Array.from({ length: 11 }, (_, n) => (
           <button key={n} type="button" role="radio" aria-checked={value === n} name={name}
             onClick={() => onChange(value === n ? null : n)}
-            className={`h-11 w-11 rounded-field border text-label tabular ${value === n ? tone(n) : 'line bg-white dark:bg-night-elevated title'}`}>
+            className={`h-11 w-11 rounded-field border text-label tabular ${value === n ? tone(n) : 'line bg-surface-raised title'}`}>
             {n}
           </button>
         ))}
@@ -199,7 +199,7 @@ export function NeutralScale({ label, value, onChange }) {
         {Array.from({ length: 11 }, (_, n) => (
           <button key={n} type="button" role="radio" aria-checked={value === n}
             onClick={() => onChange(value === n ? null : n)}
-            className={`h-11 w-11 rounded-field border text-label tabular ${value === n ? 'bg-brand-600 text-white border-brand-600' : 'line bg-white dark:bg-night-elevated title'}`}>
+            className={`h-11 w-11 rounded-field border text-label tabular ${value === n ? 'bg-brand-600 text-white border-brand-600' : 'line bg-surface-raised title'}`}>
             {n}
           </button>
         ))}
@@ -288,7 +288,7 @@ export function Modal({ title, onClose, children, footer, wide }) {
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={title}
-        className={`rise w-full ${wide ? 'sm:max-w-2xl' : 'sm:max-w-md'} max-h-[92vh] overflow-y-auto rounded-t-xl2 sm:rounded-xl2 bg-white dark:bg-night-surface shadow-lifted`}>
+        className={`rise w-full ${wide ? 'sm:max-w-2xl' : 'sm:max-w-md'} max-h-[92vh] overflow-y-auto rounded-t-xl2 sm:rounded-xl2 bg-surface shadow-lifted`}>
         <div className="flex items-center justify-between px-5 pt-4 pb-2">
           <h2 className="text-title-3 title">{title}</h2>
           <button type="button" className="btn-ghost btn-icon" onClick={onClose} aria-label={t('close')}><X size={18} /></button>
@@ -333,7 +333,7 @@ export function Avatar({ name, size = 36, src }) {
     );
   }
   return (
-    <span className="inline-flex items-center justify-center rounded-full bg-brand-100 text-brand-600 dark:bg-night-elevated dark:text-brand-300 text-label-s flex-shrink-0"
+    <span className="inline-flex items-center justify-center rounded-full bg-brand-100 text-brand-700 dark:bg-night-elevated dark:text-brand-300 text-label-s flex-shrink-0"
       style={{ width: size, height: size }} aria-hidden="true">{initials}</span>
   );
 }

@@ -75,7 +75,7 @@ export default function Dashboard() {
   return (
     <div className="rise">
       <PageHead title={greet} subtitle={relDay(d)}
-        actions={can('schedule.edit') && <button type="button" className="btn-accent btn-md" onClick={() => nav('/schedule/new')}><CalendarCheck size={18} />{t('book_visit')}</button>} />
+        actions={can('schedule.edit') && <button type="button" className="btn-primary btn-md" onClick={() => nav('/schedule/new')}><CalendarCheck size={18} />{t('book_visit')}</button>} />
       {subOff && (
         <div className="panel panel-pad mb-5 flex flex-col sm:flex-row sm:items-center gap-3 border-warn-400 bg-warn-50 dark:bg-night-elevated" role="status">
           <AlertCircle size={20} className="text-warn-700 shrink-0" />

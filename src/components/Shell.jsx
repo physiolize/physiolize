@@ -144,7 +144,10 @@ function UserMenu() {
             <div className="px-3 py-2 text-caption muted truncate ltr text-start">{user?.email}</div>
             <button type="button" className="navlink w-full" onClick={() => { setOpen(false); nav('/profile'); }}><User size={16} />{t('my_profile')}</button>
             <button type="button" className="navlink w-full" onClick={() => setPrefs({ lang: prefs.lang === 'ar' ? 'en' : 'ar' })}><Languages size={16} />{t('switch_language')}</button>
-            <button type="button" className="navlink w-full" onClick={() => setPrefs({ theme: prefs.theme === 'dark' ? 'light' : 'dark' })}>
+            <button type="button" className="navlink w-full"
+              onClick={() => setPrefs(prefs.theme === 'dark'
+                ? { theme: prefs.lastLight || 'blue' }
+                : { theme: 'dark', lastLight: prefs.theme === 'light' ? 'blue' : prefs.theme })}>
               {prefs.theme === 'dark' ? <SunIcon size={16} /> : <Moon size={16} />}{prefs.theme === 'dark' ? t('theme_light') : t('theme_dark')}
             </button>
             {memberships.length > 1 && (
@@ -224,7 +227,7 @@ export default function Shell() {
     <div className="min-h-screen flex">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 btn-primary btn-sm">{t('skip_to_content')}</a>
       {/* Desktop sidebar */}
-      <aside className={`hidden lg:flex flex-col bg-white dark:bg-night-surface border-e line flex-shrink-0 sticky top-0 h-screen transition-[width] duration-200 no-print ${collapsed ? 'w-16' : 'w-64'}`}>
+      <aside className={`hidden lg:flex flex-col bg-surface border-e line flex-shrink-0 sticky top-0 h-screen transition-[width] duration-200 no-print ${collapsed ? 'w-16' : 'w-64'}`}>
         <div className="h-16 flex items-center justify-between px-3 border-b line">
           {!collapsed && (
             <Link to="/" className="flex items-center overflow-hidden" aria-label={t('app_name')}>
@@ -256,7 +259,7 @@ export default function Shell() {
       {mobileOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex no-print">
           <div className="absolute inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
-          <aside className="relative w-72 max-w-[85vw] h-full bg-white dark:bg-night-surface flex flex-col rise">
+          <aside className="relative w-72 max-w-[85vw] h-full bg-surface flex flex-col rise">
             <div className="h-16 flex items-center justify-between px-3 border-b line">
               {clinic ? clinicMark(32) : logo(28)}
               <button type="button" className="btn-ghost btn-icon" onClick={() => setMobileOpen(false)} aria-label={t('close')}><X size={18} /></button>
@@ -267,7 +270,7 @@ export default function Shell() {
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-16 bg-white dark:bg-night-surface border-b line flex items-center justify-between gap-2 px-3 lg:px-6 sticky top-0 z-30 no-print">
+        <header className="h-16 bg-surface border-b line flex items-center justify-between gap-2 px-3 lg:px-6 sticky top-0 z-30 no-print">
           <div className="flex items-center gap-2 min-w-0">
             <button type="button" className="lg:hidden btn-ghost btn-icon" onClick={() => setMobileOpen(true)} aria-label={t('more')}><Menu size={20} /></button>
             <Link to="/" className="lg:hidden flex items-center" aria-label={t('app_name')}>{clinic ? clinicMark(28) : logo(26)}</Link>

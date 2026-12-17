@@ -61,8 +61,10 @@ export default function Profile() {
           <Input label={t('name_en')} value={names.full_name_en} onChange={(e) => setNames({ ...names, full_name_en: e.target.value })} dir="ltr" />
           <Input label={t('phone')} value={names.phone} onChange={(e) => setNames({ ...names, phone: e.target.value })} dir="ltr" />
           <Select label={t('language')} value={prefs.lang} onChange={(e) => setPrefs({ lang: e.target.value })} options={[{ value: 'ar', label: 'العربية' }, { value: 'en', label: 'English' }]} />
-          <Select label={t('theme_dark')} value={prefs.theme} onChange={(e) => setPrefs({ theme: e.target.value })}
-            options={[{ value: 'light', label: t('theme_light') }, { value: 'dark', label: t('theme_dark') }, { value: 'system', label: 'Auto' }]} />
+          <Select label={t('theme')} value={prefs.theme === 'light' ? 'blue' : prefs.theme} onChange={(e) => setPrefs({ theme: e.target.value })}
+            options={[{ value: 'blue', label: t('theme_blue') }, { value: 'green', label: t('theme_green') },
+              { value: 'pink', label: t('theme_pink') }, { value: 'violet', label: t('theme_violet') },
+              { value: 'dark', label: t('theme_dark') }, { value: 'system', label: 'Auto' }]} />
         </div>
         <div className="flex justify-end mt-4"><button type="button" className="btn-primary btn-md" onClick={saveNames}>{t('save')}</button></div>
       </Panel>

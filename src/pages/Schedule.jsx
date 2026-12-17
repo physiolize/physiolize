@@ -184,7 +184,7 @@ export function Schedule() {
       <PageHead title={t('schedule')} subtitle={relDay(day)}
         actions={<>
           <button type="button" className="btn-secondary btn-md" onClick={() => setReminders(true)}><Send size={16} />{t('reminders_tomorrow')} <span className="tabular">({tomorrowList.length})</span></button>
-          {can('schedule.edit') && <Link to={`/schedule/new?date=${day}`} className="btn-accent btn-md"><CalendarPlus size={18} />{t('book_visit')}</Link>}
+          {can('schedule.edit') && <Link to={`/schedule/new?date=${day}`} className="btn-primary btn-md"><CalendarPlus size={18} />{t('book_visit')}</Link>}
         </>} />
 
       <div className="panel p-3 mb-4">
@@ -197,7 +197,7 @@ export function Schedule() {
                 <div className="text-caption hidden sm:block">{new Intl.DateTimeFormat(getLang() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'short' }).format(new Date(`${d}T12:00:00`))}</div>
                 <div className="text-caption sm:hidden" aria-hidden="true">{new Intl.DateTimeFormat(getLang() === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'narrow' }).format(new Date(`${d}T12:00:00`))}</div>
                 <div className="text-label tabular">{Number(d.slice(8))}</div>
-                <div className={`text-caption ${d === day ? 'text-brand-200' : 'muted'}`}>{counts[d] || ''}</div>
+                <div className={`text-caption ${d === day ? 'text-white' : 'muted'}`}>{counts[d] || ''}</div>
               </button>
             ))}
           </div>
