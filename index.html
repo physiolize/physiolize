@@ -13,6 +13,17 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href="/fonts/Cairo-Arabic.woff2" as="font" type="font/woff2" crossorigin />
     <title>Physiolize</title>
+    <script>
+      /* Paint in the saved theme before anything renders, so a chosen colour
+         never flashes blue on the way in. */
+      try {
+        var p = JSON.parse(localStorage.getItem('physiolize:prefs') || '{}');
+        var t = (p.theme === 'light' || !p.theme) ? 'blue' : p.theme;
+        if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+          document.documentElement.classList.add('dark');
+        if (['blue', 'green', 'pink', 'violet'].indexOf(t) >= 0) document.documentElement.dataset.theme = t;
+      } catch (e) { /* private mode: the default blue is fine */ }
+    </script>
   </head>
   <body>
     <div id="root"></div>

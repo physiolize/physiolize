@@ -128,6 +128,7 @@ const S = {
   theme_dark: ['Dark mode', 'الوضع الليلي'],
   theme_light: ['Light mode', 'الوضع النهاري'],
   theme: ['Theme', 'المظهر'],
+  lang_short: ['ع', 'EN'],
   theme_blue: ['Clinical blue', 'أزرق إكلينيكي'],
   theme_green: ['Healing green', 'أخضر شفاء'],
   theme_pink: ['Calm pink', 'وردي هادئ'],

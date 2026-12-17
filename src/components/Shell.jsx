@@ -33,6 +33,24 @@ export function useNav() {
   ].filter((i) => i.show), [can, me]);
 }
 
+const THEME_DOTS = [['blue', '#1565a3'], ['green', '#1a6e4a'], ['pink', '#a8386e'], ['violet', '#5a4bab']];
+
+/** The four colours, in the bar, where anyone can reach them. Dark stays in the menu. */
+function ThemeDots() {
+  const { prefs, setPrefs } = useApp();
+  const now = prefs.theme === 'light' || !prefs.theme ? 'blue' : prefs.theme;
+  return (
+    <div className="hidden sm:flex items-center gap-1.5 px-2 h-9 rounded-field" role="group" aria-label={t('theme')}>
+      {THEME_DOTS.map(([id, colour]) => (
+        <button key={id} type="button" onClick={() => setPrefs({ theme: id })} aria-pressed={now === id}
+          aria-label={t(`theme_${id}`)} title={t(`theme_${id}`)}
+          className="w-[18px] h-[18px] rounded-full block transition-transform hover:scale-110"
+          style={{ background: colour, outline: now === id ? '2px solid var(--primary-text)' : 'none', outlineOffset: 2 }} />
+      ))}
+    </div>
+  );
+}
+
 function SyncBadge() {
   const s = useSyncState();
   const [open, setOpen] = useState(false);
@@ -40,12 +58,16 @@ function SyncBadge() {
   // A change the server refused must not pass quietly: the screen already shows it undone.
   useEffect(() => sync.onFailure((op) => toast(`${t('not_saved')}: ${serverMessage(op.error)}`, 'bad')), [toast]);
   const failed = s.failed.length;
+  // Everything saved and online needs no words. The badge appears only when
+  // something is waiting, failing or offline -- the moments that matter.
+  const quiet = !failed && s.online && s.status !== 'offline' && s.status !== 'syncing' && !s.pending;
   let icon = Cloud; let text = t('sync_online'); let cls = 'text-ok-600';
   if (failed) { icon = AlertTriangle; text = t('sync_failed', { n: failed }); cls = 'text-bad-600'; }
   else if (!s.online || s.status === 'offline') { icon = CloudOff; text = s.pending ? t('sync_pending', { n: s.pending }) : t('sync_offline'); cls = 'text-warn-600'; }
   else if (s.status === 'syncing') { icon = RefreshCw; text = t('sync_syncing'); cls = 'muted'; }
   else if (s.pending) { icon = RefreshCw; text = t('sync_pending', { n: s.pending }); cls = 'text-warn-600'; }
   const Icon = icon;
+  if (quiet && !open) return null;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={`inline-flex items-center gap-1.5 h-9 px-2.5 rounded-field hover:bg-ink-100 dark:hover:bg-night-elevated text-label-s ${cls}`}
@@ -286,8 +308,10 @@ export default function Shell() {
             )}
             <button type="button" onClick={() => setSearch(true)} className="sm:hidden btn-ghost btn-icon" aria-label={t('find_patient')}><Search size={18} /></button>
             <SyncBadge />
-            <button type="button" className="btn-ghost btn-sm hidden sm:inline-flex" onClick={() => setPrefs({ lang: prefs.lang === 'ar' ? 'en' : 'ar' })} aria-label={t('language')}>
-              <Languages size={16} />{t('switch_language')}
+            <ThemeDots />
+            <button type="button" className="btn-ghost btn-sm hidden sm:inline-flex font-semibold tracking-wide"
+              onClick={() => setPrefs({ lang: prefs.lang === 'ar' ? 'en' : 'ar' })} aria-label={t('switch_language')} title={t('switch_language')}>
+              {t('lang_short')}
             </button>
             <UserMenu />
           </div>
