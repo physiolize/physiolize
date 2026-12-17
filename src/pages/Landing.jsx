@@ -189,6 +189,26 @@ const ROLE_ICONS = [BadgeCheck, Stethoscope, UserRound, Calculator];
 const STEP_ICONS = [CalendarDays, ClipboardCheck, Activity, Receipt];
 const EMAIL = 'physiolizems@gmail.com';
 
+const LONE_PUNCT = /^[.،؛:!؟…·]+$/;
+
+/** Splits a heading into whole words so each can fall on its own beat. Never into
+ *  letters: Arabic letters join, and splitting them would break the word apart.
+ *  Segments are [text, className]; a stray full stop joins the word before it. */
+function words(segments) {
+  const out = [];
+  let i = 0;
+  segments.forEach(([text, cls], seg) => {
+    String(text).split(/\s+/).filter(Boolean).forEach((w, k) => {
+      const last = out[out.length - 1];
+      if (LONE_PUNCT.test(w) && last) { out[out.length - 1] = { ...last, w: last.w + w }; return; }
+      out.push({ key: `${seg}-${k}`, w, cls, i: i++ });
+    });
+  });
+  return out.map(({ key, w, cls, i: n }) => (
+    <i key={key} className={`w ${cls || ''}`} style={{ '--w': n }}>{w}{' '}</i>
+  ));
+}
+
 /** Brings a block down out of nothing once it scrolls into view. Off when the person asks for less motion. */
 function Reveal({ children, className = '', delay = 0, as: Tag = 'div' }) {
   const ref = useRef(null);
@@ -207,7 +227,9 @@ function SectionHead({ kicker, title, sub, center = true, light }) {
   return (
     <Reveal className={center ? 'lp-head' : 'max-w-[640px] mb-10 md:mb-14'}>
       <p className={`lp-kicker ${light ? '!text-brand-300' : ''}`}>{kicker}</p>
-      <h2 className={`lp-h2 ${light ? '!text-white' : ''}`}>{title}</h2>
+      <h2 className={`lp-h2 ${light ? '!text-white' : ''}`}>
+        {typeof title === 'string' ? words([[title]]) : title}
+      </h2>
       {sub && <p className={`lp-lead mt-5 ${light ? '!text-brand-200' : ''}`}>{sub}</p>}
     </Reveal>
   );
@@ -372,16 +394,16 @@ export default function Landing() {
         {/* Hero. The promise first, the product beside it. */}
         <section className="lp-wrap pt-8 md:pt-16 pb-10 md:pb-20 grid lg:grid-cols-2 gap-8 lg:gap-14 items-center">
           <div className="max-w-[620px]">
-            <span className="inline-flex items-center gap-2 rounded-full bg-brand-50 lp-accent text-sm font-medium px-4 py-2 mb-5">
+            <span className="lp-enter inline-flex items-center gap-2 rounded-full bg-brand-50 lp-accent text-sm font-medium px-4 py-2 mb-5">
               <Stethoscope size={16} />{c.hero_kicker}
             </span>
-            <h1 className="lp-h1">{c.hero_1}<span className="lp-accent">{c.hero_hl}</span>{c.hero_2}</h1>
-            <p className="lp-lead mt-5">{c.hero_sub}</p>
-            <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <h1 className="lp-h1 lp-enter">{words([[c.hero_1], [c.hero_hl, 'lp-accent'], [c.hero_2]])}</h1>
+            <p className="lp-lead mt-5 lp-enter" style={{ animationDelay: '260ms' }}>{c.hero_sub}</p>
+            <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3 lp-enter" style={{ animationDelay: '340ms' }}>
               <Link to="/subscribe" className="lp-btn-lg lp-primary !px-6 sm:!px-8">{c.hero_cta}<Arrow size={20} /></Link>
               <Link to="/login" className="font-medium lp-accent hover:underline">{c.hero_cta2}</Link>
             </div>
-            <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-600">
+            <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-600 lp-enter" style={{ animationDelay: '420ms' }}>
               {c.hero_note.map((n) => <li key={n} className="inline-flex items-center gap-2"><Check size={16} className="lp-accent" />{n}</li>)}
             </ul>
           </div>
@@ -451,7 +473,7 @@ export default function Landing() {
         <section className="lp-section lp-wrap grid lg:grid-cols-2 gap-10 lg:gap-16 items-center">
           <div>
             <SectionHead center={false} kicker={c.screen_kicker}
-              title={<>{c.screen_t1}<span className="lp-accent">{c.screen_hl}</span>{c.screen_t2}</>} sub={c.screen_sub} />
+              title={words([[c.screen_t1], [c.screen_hl, 'lp-accent'], [c.screen_t2]])} sub={c.screen_sub} />
             <Reveal delay={120}><Link to="/subscribe" className="lp-btn-md lp-primary">{c.hero_cta}<Arrow size={18} /></Link></Reveal>
           </div>
           <LayerMock c={c} />
@@ -550,7 +572,7 @@ export default function Landing() {
         {/* The last ask. */}
         <section className="lp-wrap pb-20">
           <Reveal className="lp-card !p-10 md:!p-14 text-center">
-            <h2 className="lp-h2">{c.cta_title}</h2>
+            <h2 className="lp-h2">{words([[c.cta_title]])}</h2>
             <p className="lp-lead mt-4 mx-auto max-w-[46ch]">{c.cta_sub}</p>
             <div className="mt-7 flex flex-wrap justify-center gap-4">
               <Link to="/subscribe" className="lp-btn-lg lp-primary">{c.hero_cta}<Arrow size={20} /></Link>

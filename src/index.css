@@ -213,7 +213,21 @@ html[lang="ar"] body { line-height: 26px; }
 
 @keyframes pz-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .rise { animation: pz-rise .18s cubic-bezier(.4, 0, .2, 1); }
-@media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+
+/* A screen settles: its blocks come down one after another, and it is over in
+   half a second. Deliberately smaller and quicker than the public page -- this
+   is a tool people sit in all day, not a page they visit once. Rows inside a
+   table are left alone: they redraw whenever data syncs. */
+@keyframes pz-settle { from { opacity: 0; transform: translateY(-12px); } }
+#main > .rise > * { animation: pz-settle .4s cubic-bezier(.16, 1, .3, 1) backwards; }
+#main > .rise > *:nth-child(2) { animation-delay: 40ms; }
+#main > .rise > *:nth-child(3) { animation-delay: 80ms; }
+#main > .rise > *:nth-child(4) { animation-delay: 115ms; }
+#main > .rise > *:nth-child(n+5) { animation-delay: 145ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, #main > .rise > * { animation: none; }
+}
 
 /* Printing: only the document, on white, with the clinic letterhead. */
 @media print {
@@ -268,6 +282,21 @@ html[lang="ar"] body { line-height: 26px; }
 .lp-reveal { opacity: 0; transform: translateY(-46px) scale(.986);
   transition: opacity .78s cubic-bezier(.16,1,.3,1), transform .9s cubic-bezier(.16,1,.3,1); }
 .lp-reveal.lp-in { opacity: 1; transform: none; }
+
+/* Headings arrive word by word. Never letter by letter: Arabic letters join, and
+   splitting them would break the word apart on screen. */
+.lp-h1 .w, .lp-h2 .w { display: inline-block; }
+.lp-reveal .w { opacity: 0; transform: translateY(-24px);
+  transition: opacity .5s cubic-bezier(.16,1,.3,1), transform .58s cubic-bezier(.16,1,.3,1);
+  transition-delay: calc(var(--w, 0) * 42ms); }
+.lp-reveal.lp-in .w { opacity: 1; transform: none; }
+
+/* The first screen animates from CSS alone, so it is never left blank if the
+   script is slow or fails: the resting state is the finished state. */
+@keyframes lp-fall { from { opacity: 0; transform: translateY(-32px); } }
+.lp-enter { animation: lp-fall .72s cubic-bezier(.16,1,.3,1) backwards; }
+.lp-enter .w { animation: lp-fall .66s cubic-bezier(.16,1,.3,1) backwards;
+  animation-delay: calc(var(--w, 0) * 46ms + 80ms); }
 @keyframes lp-swap { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: none; } }
 .lp-swap { animation: lp-swap .6s cubic-bezier(.16,1,.3,1); }
 /* The wait before a screen appears carries the mark rather than the word "loading". A slow
@@ -282,7 +311,8 @@ html[lang="ar"] body { line-height: 26px; }
 @keyframes physiolize-fade { 0%, 100% { opacity: .45; } 50% { opacity: .85; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .lp-reveal { opacity: 1; transform: none; transition: none; }
+  .lp-reveal, .lp-reveal .w { opacity: 1; transform: none; transition: none; }
+  .lp-enter, .lp-enter .w { animation: none; }
   .lp-swap { animation: none; }
   .loading-mark, .loading-word { animation: none; opacity: 1; transform: none; }
 }
