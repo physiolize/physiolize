@@ -23,3 +23,13 @@ grant usage on schema public to anon, authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated;
 alter default privileges in schema public grant all on sequences to anon, authenticated;
 alter default privileges in schema public grant execute on functions to anon, authenticated;
+
+-- auth.jwt(): الاختبارات بتحدد المطالبات واحدة واحدة (request.jwt.claim.*)،
+-- فبنركّبها هنا في JSON زي ما Supabase بيقدّمها. aal افتراضيًا aal1.
+create function auth.jwt() returns jsonb language sql stable as $$
+  select jsonb_build_object(
+    'sub', nullif(current_setting('request.jwt.claim.sub', true), ''),
+    'aal', coalesce(nullif(current_setting('request.jwt.claim.aal', true), ''), 'aal1')
+  );
+$$;
+grant execute on function auth.jwt() to anon, authenticated;

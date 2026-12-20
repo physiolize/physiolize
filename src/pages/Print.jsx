@@ -51,7 +51,7 @@ function PatientBlock({ p }) {
   const { insurerById } = useLookups();
   return (
     <div className="grid sm:grid-cols-2 gap-x-8 text-body-s mb-6">
-      <KV k={t('patient')} v={`${patientName(p)} · ${patientOtherName(p)}`} />
+      <KV k={t('patient')} v={[patientName(p), patientOtherName(p)].filter(Boolean).join(' · ')} />
       <KV k={t('file_number')} v={<span className="ltr">{p.file_number}</span>} />
       <KV k={t('date_of_birth')} v={p.date_of_birth ? `${fmtDate(p.date_of_birth)} (${t('age_years', { n: age(p.date_of_birth) })})` : ''} />
       <KV k={t('national_id')} v={<span className="ltr">{p.national_id}</span>} />

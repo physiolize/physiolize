@@ -11,6 +11,10 @@ import { Login, ForgotPassword, ResetPassword, Onboarding } from './pages/Auth.j
 import { ClinicChooser, Locked, useClinicLocked, DemoStart, AdminPayments } from './pages/Access.jsx';
 import { t } from './lib/i18n.js';
 import { IS_LOCAL } from './lib/config.js';
+import { frameGuard } from './lib/frameGuard.js';
+
+// قبل أي رندر: لو إحنا جوه iframe بتاع حد تاني، ما نرسمش التطبيق أصلاً.
+frameGuard();
 
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const Today = lazy(() => import('./pages/Today.jsx'));
@@ -34,6 +38,7 @@ const StaffForm = lazy(() => import('./pages/Staff.jsx').then((m) => ({ default:
 const Payroll = lazy(() => import('./pages/Staff.jsx').then((m) => ({ default: m.Payroll })));
 const Settings = lazy(() => import('./pages/Settings.jsx'));
 const Activity = lazy(() => import('./pages/Activity.jsx'));
+const Shifts = lazy(() => import('./pages/Shifts.jsx'));
 const Profile = lazy(() => import('./pages/Profile.jsx'));
 const Print = lazy(() => import('./pages/Print.jsx'));
 const Landing = lazy(() => import('./pages/Landing.jsx'));
@@ -157,6 +162,7 @@ function App() {
           <Route path="/schedule" element={<Guard perm="schedule.view"><Schedule /></Guard>} />
           <Route path="/schedule/new" element={<Guard perm="schedule.edit"><BookVisit /></Guard>} />
           <Route path="/schedule/:apptId" element={<Guard perm="schedule.edit"><BookVisit /></Guard>} />
+          <Route path="/shifts" element={<Guard perm="schedule.view"><Shifts /></Guard>} />
           <Route path="/billing" element={<Guard perm="billing.view"><Billing /></Guard>} />
           <Route path="/billing/invoice/new" element={<Guard perm="billing.edit"><InvoiceForm /></Guard>} />
           <Route path="/invoices/:invId" element={<Guard perm="billing.view"><InvoiceView /></Guard>} />

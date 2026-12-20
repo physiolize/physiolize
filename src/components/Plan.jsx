@@ -65,7 +65,7 @@ export default function Plan({ patient, canEdit }) {
   if (!plan && !draft) {
     return (
       <div className="space-y-4">
-        <Empty title={t('no_plan')} />
+        <Empty art="plan" title={t('no_plan')} />
         {canEdit && <button type="button" className="btn-primary btn-md" onClick={start}>{t('new_plan')}</button>}
       </div>
     );

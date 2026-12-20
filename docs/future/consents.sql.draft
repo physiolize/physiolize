@@ -1,0 +1,102 @@
+-- مسودة، مش هجرة. متحطّتش في supabase/migrations عن قصد عشان
+-- ما تتطبّقش بالغلط. اتأجلت يوم 2026-12-19: مفيش ملفات مرضى في
+-- السيستم ومفيش واتساب لسه، فالجدول ده هيبقى فاضي. نرجّعه مع أول
+-- ميزة بتبعت بيانات بره العيادة (واتساب) أو بتخزّن صور مرضى.
+
+-- الموافقات بأنواعها.
+--
+-- قبل كده كان فيه حقل واحد: patients.consent_given_at — تاريخ واحد يعني
+-- «وافق». ده مش كافي قانونًا (قانون حماية البيانات الشخصية ١٥١/٢٠٢٠):
+-- الموافقة على العلاج غير الموافقة على تصوير الطفل غير الموافقة على
+-- إرسال تقرير على واتساب. وكل واحدة لازم يبقى ليها تاريخ وإمكانية سحب.
+--
+-- الحقل القديم ما اتشالش — الكود الحالي لسه بيستخدمه. الهجرة دي بتنقل
+-- اللي فيه لصفوف 'treatment' عشان المرضى الحاليين ما يبانوش بلا موافقة.
+
+create table if not exists public.consents (
+  id          uuid primary key default gen_random_uuid(),
+  clinic_id   uuid not null references public.clinics(id)  on delete cascade,
+  patient_id  uuid not null references public.patients(id) on delete cascade,
+  -- treatment: العلاج · media: تصوير وفيديو
+  -- whatsapp: إرسال مواعيد وبرامج وتقارير على واتساب
+  -- share_report: مشاركة تقرير مع جهة تانية (مدرسة، نادي، طبيب)
+  kind        text not null check (kind in ('treatment','media','whatsapp','share_report')),
+  scope       text,                       -- حدود الموافقة بكلام الأهل
+  given_by    text not null,              -- اسم اللي وافق
+  relation    text,                       -- صلته بالمريض: نفسه/أب/أم/وصي
+  given_at    timestamptz not null default now(),
+  revoked_at  timestamptz,                -- اتسحبت امتى
+  note        text,
+  created_by  uuid default auth.uid(),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  deleted_at  timestamptz
+);
+
+create index if not exists consents_patient_kind_idx
+  on public.consents (patient_id, kind) where deleted_at is null;
+create index if not exists consents_clinic_idx
+  on public.consents (clinic_id) where deleted_at is null;
+
+alter table public.consents enable row level security;
+
+-- نفس قواعد باقي جداول المريض بالحرف
+create policy "only visible patients" on public.consents
+  as restrictive for all to authenticated
+  using (app.can_see_patient_id(patient_id))
+  with check (app.can_see_patient_id(patient_id));
+
+create policy "read with clinical.view" on public.consents
+  for select to authenticated
+  using (app.has_perm(clinic_id, 'clinical.view'));
+
+create policy "insert with clinical.edit" on public.consents
+  for insert to authenticated
+  with check (app.has_perm(clinic_id, 'clinical.edit'));
+
+-- السحب بيتعمل بـupdate (revoked_at). مفيش policy للحذف: الموافقة
+-- بتتسحب ما بتتمسحش، عشان يفضل في السجل إنها كانت موجودة.
+create policy "update with clinical.edit" on public.consents
+  for update to authenticated
+  using (app.has_perm(clinic_id, 'clinical.edit'))
+  with check (app.has_perm(clinic_id, 'clinical.edit'));
+
+create trigger touch_updated_at      before update on public.consents
+  for each row execute function app.touch_updated_at();
+create trigger freeze_clinic_id      before update on public.consents
+  for each row execute function app.freeze_clinic_id();
+create trigger check_patient_clinic  before insert or update of patient_id, clinic_id on public.consents
+  for each row execute function app.check_patient_clinic();
+create trigger audit_row             after insert or update on public.consents
+  for each row execute function app.audit_history();
+
+-- هل المريض ده موافق على النوع ده دلوقتي؟
+create or replace function app.has_consent(p uuid, k text)
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.consents c
+    where c.patient_id = p and c.kind = k
+      and c.deleted_at is null and c.revoked_at is null
+  );
+$$;
+
+comment on function app.has_consent(uuid, text) is
+  'موافقة سارية (مش متسحوبة ومش متمسوحة) من النوع ده للمريض ده.';
+
+-- نقل الموافقات القديمة: كل مريض عنده consent_given_at يبقى له
+-- صف 'treatment' بنفس التاريخ. مفيش أي تعديل على جدول المرضى.
+insert into public.consents (clinic_id, patient_id, kind, given_by, given_at, note)
+select p.clinic_id, p.id, 'treatment',
+       coalesce(
+         nullif(trim(coalesce(p.first_name_ar, '') || ' ' || coalesce(p.last_name_ar, '')), ''),
+         nullif(trim(coalesce(p.first_name_en, '') || ' ' || coalesce(p.last_name_en, '')), ''),
+         '—'),
+       p.consent_given_at,
+       'منقولة تلقائيًا من حقل الموافقة القديم'
+from public.patients p
+where p.consent_given_at is not null
+  and p.deleted_at is null
+  and not exists (
+    select 1 from public.consents c where c.patient_id = p.id and c.kind = 'treatment'
+  );

@@ -8,7 +8,7 @@ import { useApp, useTable } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { supabase } from '../lib/supabase.js';
 import { t, getLang } from '../lib/i18n.js';
-import { money, fmtDate } from '../lib/format.js';
+import { money, fmtDate, dropNameCopies } from '../lib/format.js';
 import { COUNTRIES, CURRENCIES } from '../lib/labels.js';
 import { PageHead, Panel, Input, Select, Checkbox, Tabs, Modal, Empty, useToast, PicturePicker, clinicLogoUrl } from '../components/ui.jsx';
 import { ClinicHours, ClinicHolidays } from '../components/Hours.jsx';
@@ -53,7 +53,7 @@ function CatalogEditor({ table, columns, title }) {
           <table className="table">
             <thead><tr>{columns.filter((c) => !c.hidden).map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
             <tbody>{rows.map((r) => (
-              <tr key={r.id} className="row-link" onClick={() => setEdit({ ...r })}>
+              <tr key={r.id} className="row-link" onClick={() => setEdit(dropNameCopies(r))}>
                 {columns.filter((c) => !c.hidden).map((c) => <td key={c.key} className={c.type === 'number' ? 'tabular' : ''}>{c.render ? c.render(r) : c.type === 'bool' ? (r[c.key] ? t('yes') : t('no')) : (r[c.key] ?? '—')}</td>)}
               </tr>))}
             </tbody>
@@ -80,7 +80,7 @@ function CatalogEditor({ table, columns, title }) {
 function ClinicProfile() {
   const { clinic } = useApp();
   const toast = useToast();
-  const [f, setF] = useState(() => ({ ...clinic }));
+  const [f, setF] = useState(() => dropNameCopies(clinic));
   const [logoBusy, setLogoBusy] = useState(false);
   const ar = getLang() === 'ar';
   const logo = clinicLogoUrl(clinic.logo_path);
@@ -109,10 +109,19 @@ function ClinicProfile() {
     toast(t('saved'));
   };
   const save = () => {
-    const keys = ['name_en', 'name_ar', 'country', 'currency', 'phone', 'email', 'address', 'tax_registration_number', 'vat_enabled', 'vat_rate', 'e_invoicing_enabled', 'default_session_minutes', 'cosign_enabled', 'timezone', 'default_locale'];
+    const keys = ['name_en', 'name_ar', 'country', 'currency', 'phone', 'email', 'address', 'tax_registration_number', 'vat_enabled', 'vat_rate', 'e_invoicing_enabled', 'default_session_minutes', 'cosign_enabled', 'timezone', 'default_locale', 'overuse_threshold'];
+    // اسم واحد يكفي: لو الإنجليزي فاضي، العربي بيتحط مكانه (الخانة دي لازم تتملى).
+    const nameAr = (f.name_ar || '').trim();
+    const nameEn = (f.name_en || '').trim() || nameAr;
+    if (!nameEn) { toast(t('name_required'), 'bad'); return; }
+    const g = { ...f, name_en: nameEn, name_ar: nameAr };
     const patch = {};
-    for (const k of keys) if (JSON.stringify(f[k] ?? null) !== JSON.stringify(clinic[k] ?? null)) patch[k] = typeof f[k] === 'string' ? f[k].trim() || null : f[k];
+    for (const k of keys) if (JSON.stringify(g[k] ?? null) !== JSON.stringify(clinic[k] ?? null)) patch[k] = typeof g[k] === 'string' ? g[k].trim() || null : g[k];
     if ('vat_rate' in patch) patch.vat_rate = Number(patch.vat_rate || 0);
+    if ('overuse_threshold' in patch) {
+      const v = Number(patch.overuse_threshold);
+      if (Number.isFinite(v) && v >= 0 && v <= 500) patch.overuse_threshold = v; else delete patch.overuse_threshold;
+    }
     if ('default_session_minutes' in patch) patch.default_session_minutes = Number(patch.default_session_minutes || 45);
     if (Object.keys(patch).length) sync.update('clinics', clinic.id, patch);
     toast(t('saved'));
@@ -146,6 +155,12 @@ function ClinicProfile() {
         <div className="grid sm:grid-cols-2 gap-4">
           <Input label={t('default_session_minutes')} type="number" min="5" max="480" value={f.default_session_minutes} onChange={(e) => setF({ ...f, default_session_minutes: e.target.value })} />
           <Checkbox label={t('cosign_enabled')} checked={f.cosign_enabled} onChange={(v) => setF({ ...f, cosign_enabled: v })} />
+        </div>
+      </Panel>
+      <Panel title={t('inventory')}>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <Input label={`${t('overuse_threshold')} (%)`} type="number" min="0" max="500" value={f.overuse_threshold ?? 20}
+            onChange={(e) => setF({ ...f, overuse_threshold: e.target.value === '' ? '' : Number(e.target.value) })} hint={t('overuse_threshold_hint')} />
         </div>
       </Panel>
       <div className="flex justify-end"><button type="button" className="btn-primary btn-md" onClick={save}>{t('save')}</button></div>

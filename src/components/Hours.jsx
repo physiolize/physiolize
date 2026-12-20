@@ -105,7 +105,7 @@ export function ClinicHolidays() {
           <button type="button" className="btn-secondary btn-md" onClick={add}><Plus size={16} />{t('add')}</button>
         </div>
       )}
-      {sorted.length === 0 ? <Empty title={t('no_holidays')} /> : (
+      {sorted.length === 0 ? <Empty art="schedule" title={t('no_holidays')} /> : (
         <ul className="space-y-1.5">
           {sorted.map((h) => (
             <li key={h.id} className="flex items-center justify-between gap-3 py-1.5 border-b line last:border-0">

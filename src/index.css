@@ -1,4 +1,4 @@
-@tailwind base;
+﻿@tailwind base;
 @tailwind components;
 @tailwind utilities;
 
@@ -77,6 +77,10 @@
   --accent: rgb(var(--accent-600)); --on-accent: #ffffff; --accent-text: rgb(var(--accent-600));
   --success: #2a7050; --warning: #9a5b00; --error: #c2271f;
   --focus-ring: rgb(var(--brand-600));
+  /* لوحة night: نفس قيم tailwind.config.js القديمة بالحرف (#06202f وإخواتها).
+     بقت متغيّرات علشان ثيم يقدر يستبدلها؛ الثيمات الخمسة بتاخد دي زي ما هي. */
+  --night-bg: 6 32 47; --night-surface: 13 44 62; --night-elevated: 18 58 80;
+  --night-border: 30 68 89; --night-text: 244 246 242; --night-muted: 175 192 202;
   /* One light source, top-start. Every raised thing uses these three. */
   --lift:   6px 6px 14px rgb(var(--ink-200)), -6px -6px 14px rgb(var(--surface-raised));
   --lift-s: 3px 3px 7px  rgb(var(--ink-200)), -3px -3px 7px  rgb(var(--surface-raised));
@@ -285,7 +289,9 @@ html[lang="ar"] body { line-height: 26px; }
 
 /* Headings arrive word by word. Never letter by letter: Arabic letters join, and
    splitting them would break the word apart on screen. */
-.lp-h1 .w, .lp-h2 .w { display: inline-block; }
+/* white-space: pre يحافظ على المسافة اللي في آخر كل كلمة؛ من غيرها
+   inline-block بتبلعها والعنوان يطلع كلماته ملزوقة. */
+.lp-h1 .w, .lp-h2 .w { display: inline-block; white-space: pre; }
 .lp-reveal .w { opacity: 0; transform: translateY(-24px);
   transition: opacity .5s cubic-bezier(.16,1,.3,1), transform .58s cubic-bezier(.16,1,.3,1);
   transition-delay: calc(var(--w, 0) * 42ms); }
@@ -326,3 +332,342 @@ html[lang="ar"] body { line-height: 26px; }
 /* Payroll has one column everyone looks for; it stays put while the rest scrolls. */
 .net-sticky { position: sticky; inset-inline-end: 0; background: rgb(var(--surface)); }
 thead .net-sticky { background: rgb(var(--ink-50)); }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ثيم ERP — أبيض وأسود (بريف د. محمد هشام، قسم ٦)
+   ───────────────────────────────────────────────────────────────────────────
+   خلف مفتاح: ميتفعّلش غير لما data-theme="erp" يتحط على <html>، واللي
+   مبيحصلش غير لو علم التصميم شغّال (src/lib/flags.js). من غيره الملف ده
+   ميّت تمامًا والعيادة الشغالة ما بتتأثرش بحرف.
+
+   بيشتغل بإعادة تعريف نفس أسماء التوكنز اللي الثيمات الخمسة بتستخدمها،
+   فكل الشاشات بتتغيّر من غير ما نلمس مكوّن واحد.
+
+   كل أزواج النص/الخلفية تحت اتفحصت على WCAG AA (≥4.5): ٢٨/٢٨ عدّوا.
+   ثلاث قيم اتغيّرت عن البريف لأن قيمه كانت ساقطة في الفحص — مكتوب جنب كل واحدة.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* الخطوط: Poppins لاتيني وأرقام، IBM Plex Sans Arabic للعربي.
+   محمّلة جوه المشروع — ممنوع CDN. */
+@font-face { font-family: "Poppins"; src: url("/fonts/poppins-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Poppins"; src: url("/fonts/poppins-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Poppins"; src: url("/fonts/poppins-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Poppins"; src: url("/fonts/poppins-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans Arabic"; src: url("/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans Arabic"; src: url("/fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans Arabic"; src: url("/fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans Arabic"; src: url("/fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
+/* ── الوضع الفاتح ───────────────────────────────────────────────────────── */
+:root[data-theme="erp"] {
+  /* الأسطح: page / shell / card من البريف */
+  --surface: 243 244 246;        /* --page   #F3F4F6 */
+  --surface-raised: 255 255 255; /* --shell  #FFFFFF */
+  --surface-soft: 245 246 248;   /* --card   #F5F6F8 */
+
+  /* سلّم رمادي محايد — مفيش أي لون في النظام غير حالات التنبيه */
+  --ink-50: 243 244 246; --ink-100: 237 238 241; --ink-200: 232 234 238;
+  --ink-300: 200 203 209; --ink-400: 138 143 152;
+  --ink-500: 108 112 119;        /* --muted: البريف #8A8F98 بيدّي تباين ٣.٠ — ساقط */
+  --ink-600:  90  94 100; --ink-700:  64  67  72; --ink-800:  35  37  40;
+  --ink-900:  11  11  12;        /* --ink    #0B0B0C */
+
+  /* الأساسي = أسود. العيادة تقدر تستبدل brand-600 بلون واحد (قسم ٦). */
+  --brand-50: 241 242 244; --brand-100: 232 234 238; --brand-200: 214 217 222;
+  --brand-300: 160 165 172; --brand-400:  90  94 100; --brand-500:  45  47  51;
+  --brand-600:  11  11  12; --brand-700:  38  39  42; --brand-800:  58  60  64; --brand-900:  80  83  88;
+
+  /* مفيش ثانوي ملوّن: teal و accent بيبقوا رمادي */
+  --teal: 108 112 119; --teal-strong: 11 11 12; --teal-soft: 245 246 248;
+  --accent-50: 241 242 244; --accent-100: 232 234 238; --accent-200: 214 217 222;
+  --accent-300: 160 165 172; --accent-400:  90  94 100; --accent-500:  45  47  51;
+  --accent-600:  11  11  12; --accent-700:  38  39  42; --accent-800:  58  60  64; --accent-900:  80  83  88;
+
+  /* الحالات: ألوان البريف للتعبئة والنقط */
+  --state-ok: 47 163 107;    /* #2FA36B */
+  --state-warn: 245 165 36;  /* #F5A524 */
+  --state-alert: 229 72 77;  /* #E5484D */
+  /* نص الحالة نسخة أغمق — ألوان البريف فوق الشريحة بتدّي ١.٩–٣.٦، ساقطة */
+  --success: #21744C;
+  --warning: #8C5E15;
+  --error:   #B3383C;
+
+  --on-primary: #ffffff;
+  --primary-text: rgb(var(--ink-900));
+  --accent-text: rgb(var(--ink-900));
+  --focus-ring: rgb(var(--ink-900));
+
+  /* الظل على هيكل التطبيق بس — الكروت رمادية من غير حدود ولا ظل.
+     ده بيلغي الأسلوب الملموس الناعم (neumorphic) وهو ثيم ERP شغّال. */
+  --lift:   0 1px 2px rgb(11 11 12 / .04), 0 12px 32px -8px rgb(11 11 12 / .10);
+  --lift-s: 0 1px 2px rgb(11 11 12 / .04);
+  --press:  inset 0 0 0 1px rgb(var(--ink-200));
+
+  color-scheme: light;
+}
+
+/* الخط جزء من الشكل مش من اللون، فمربوط بـ data-design عشان يفضل
+   زي ما هو مع الأزرق والأخضر والوردي. */
+:root[data-design="erp"] {
+  font-family: "IBM Plex Sans Arabic", "Poppins", system-ui, sans-serif;
+}
+/* الإنجليزي: Poppins الأول */
+:root[data-design="erp"][lang="en"] {
+  font-family: "Poppins", "IBM Plex Sans Arabic", system-ui, sans-serif;
+}
+
+/* ── الوضع الغامق ──────────────────────────────────────────────────────── */
+:root[data-theme="erp"].dark {
+  --surface: 14 15 17;           /* --page   #0E0F11 */
+  --surface-raised: 22 24 27;    /* --shell  #16181B */
+  --surface-soft: 30 32 36;      /* --card   #1E2024 */
+
+  --ink-50: 30 32 36; --ink-100: 30 32 36; --ink-200: 42 45 50;   /* --line #2A2D32 */
+  --ink-300: 90 96 104; --ink-400: 126 133 142;
+  --ink-500: 155 161 170;        /* --muted  #9BA1AA */
+  --ink-600: 180 186 194; --ink-700: 208 213 219; --ink-800: 228 231 235;
+  --ink-900: 244 245 246;        /* --ink    #F4F5F6 */
+
+  --brand-50: 30 32 36; --brand-100: 42 45 50; --brand-200: 58 62 68;
+  --brand-300: 160 166 174; --brand-400: 196 201 208; --brand-500: 222 225 230;
+  --brand-600: 244 245 246; --brand-700: 228 231 235; --brand-800: 208 213 219; --brand-900: 180 186 194;
+
+  --teal: 155 161 170; --teal-strong: 244 245 246; --teal-soft: 30 32 36;
+  --accent-50: 30 32 36; --accent-100: 42 45 50; --accent-200: 58 62 68;
+  --accent-300: 160 166 174; --accent-400: 196 201 208; --accent-500: 222 225 230;
+  --accent-600: 244 245 246; --accent-700: 228 231 235; --accent-800: 208 213 219; --accent-900: 180 186 194;
+
+  --success: #3BA974;
+  --warning: #F5A524;
+  --error:   #EA686C;            /* البريف #E5484D بيدّي ٤.١٧ في الغامق — ساقط */
+
+  --on-primary: #0B0B0C;         /* الزر أبيض في الغامق، فالنص أسود */
+  --primary-text: rgb(var(--ink-900));
+  --accent-text: rgb(var(--ink-900));
+  --focus-ring: rgb(var(--ink-900));
+
+  --lift:   0 1px 2px rgb(0 0 0 / .40), 0 12px 32px -8px rgb(0 0 0 / .55);
+  --lift-s: 0 1px 2px rgb(0 0 0 / .40);
+  --press:  inset 0 0 0 1px rgb(var(--ink-200));
+
+  color-scheme: dark;
+}
+
+/* ── الظل: الأسلوب الملموس الناعم (neumorphic) بتاع الثيمات القديمة بيتلغي،
+      والكروت بتبقى مسطّحة. مكتوب بـ --ink-900 مش بأسود ثابت، عشان يشتغل مع
+      أي لوحة ألوان: مع الأزرق بيبقى ظل مايل للكحلي، ومع الوردي مايل للنبيتي. */
+:root[data-design="erp"] {
+  --lift:   0 1px 2px rgb(var(--ink-900) / .04), 0 12px 32px -8px rgb(var(--ink-900) / .10);
+  --lift-s: 0 1px 2px rgb(var(--ink-900) / .04);
+  --press:  inset 0 0 0 1px rgb(var(--ink-200));
+}
+:root[data-design="erp"].dark {
+  --lift:   0 1px 2px rgb(0 0 0 / .40), 0 12px 32px -8px rgb(0 0 0 / .55);
+  --lift-s: 0 1px 2px rgb(0 0 0 / .40);
+  --press:  inset 0 0 0 1px rgb(var(--ink-200));
+}
+
+/* ── أنصاف الأقطار (قسم ٦): shell 28 · cards 16 · buttons 8 · pills 99 ──── */
+:root[data-design="erp"] .rounded-xl2   { border-radius: 28px; }
+:root[data-design="erp"] .rounded-panel { border-radius: 16px; }
+:root[data-design="erp"] .rounded-field { border-radius: 8px; }
+
+/* ── الحركة: ١٥٠–٢٠٠ ملّي (الحالي ٤٠٠–٥٤٥) ─────────────────────────────── */
+:root[data-design="erp"] *,
+:root[data-design="erp"] *::before,
+:root[data-design="erp"] *::after {
+  animation-duration: 180ms;
+  transition-duration: 180ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="erp"] *,
+  :root[data-design="erp"] *::before,
+  :root[data-design="erp"] *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* ── اللوجو: الملف SVG ثابت بلونين (قرمزي وكحلي). في نظام أبيض وأسود
+      بيتحوّل لصورة ظلية واحدة اللون بفلتر، من غير ما نلمس ملف العلامة. ── */
+:root[data-theme="erp"] img[src*="/brand/"] { filter: brightness(0); }
+:root[data-theme="erp"].dark img[src*="/brand/"] { filter: brightness(0) invert(1); }
+
+/* ── مبدّل الألوان: رجع تاني. الشكل (data-design) بقى مستقل عن اللون
+      (data-theme)، فالعيادة تقدر تختار أزرق أو أخضر أو وردي وتفضل في نفس
+      التصميم. «أبيض وأسود» بقت لون خامس في نفس المبدّل. ── */
+
+/* ── لوحة night في ثيم ERP: أسطح البريف الرمادية بدل الكحلي ───────────── */
+:root[data-theme="erp"] {
+  --night-bg: 14 15 17; --night-surface: 22 24 27; --night-elevated: 30 32 36;
+  --night-border: 42 45 50; --night-text: 244 245 246; --night-muted: 155 161 170;
+}
+
+/* ── صفحات المصادقة بتستخدم bg-brand-600 كخلفية ملء الشاشة. في الثيمات
+      الخمسة ده أزرق متوسط ومظبوط؛ في ERP اللون الأساسي أسود (وأبيض في
+      الوضع الليلي) فملء الشاشة بيه غلط. الخلفية بتبقى --page زي البريف.
+      المحدِّد مقصور على الخلفيات اللي بعرض الشاشة، فأزرار bg-brand-600
+      بتفضل سودا زي ما البريف عايز. ── */
+:root[data-theme="erp"] .min-h-screen.bg-brand-600 {
+  background-color: rgb(var(--surface));
+}
+
+/* ── رسومات الحالات الفاضية ─────────────────────────────────────────────
+      بتتعرض كقناع (mask) مش كصورة، فبتاخد لون النص بتاع مكانها:
+      أسود في الفاتح وأبيض في الغامق من نفس الملف. مفيش نسختين.
+      مخفية تمامًا في الثيمات الخمسة — الأيقونة القديمة هي اللي بتظهر. ── */
+.empty-art { display: none; }
+
+:root[data-design="erp"] .empty-art {
+  display: block;
+  width: 132px;
+  height: 132px;
+  margin: 0 auto 10px;
+  background-color: currentColor;
+  color: rgb(var(--ink-400));
+  -webkit-mask: var(--art) center / contain no-repeat;
+  mask: var(--art) center / contain no-repeat;
+}
+/* الأيقونة بتختفي لما يبقى فيه رسمة */
+:root[data-design="erp"] .empty-icon { display: none; }
+
+@media (max-width: 767px) {
+  :root[data-design="erp"] .empty-art { width: 108px; height: 108px; }
+}
+
+/* ── الشريط الجانبي الأسود المدوّر (قسم ٦) ──────────────────────────────
+      بيشتغل على المطوي والمفتوح. الطيّ نفسه لسه بزرار المستخدم —
+      البريف عايزه أيقونات بس، بس سيبنا له الاختيار لأن الأسماء بتفيد
+      الموظف الجديد. --side بينعكس في الوضع الليلي (أبيض) زي ما البريف قال. */
+/* --side = لون الشريط الجانبي. بياخد أغمق درجة من لون السمة نفسها، مش من
+   سلّم الحبر — كده الشريط والأزرار من نفس العيلة اللونية بدل ما كل واحد
+   بلون. التوزيع بيطلع 60/30/10: الخلفية (--surface) هي الـ60، الشريط
+   (--brand-900) هو الـ30، والأزرار (--brand-600) هي الـ10.
+
+   اخترنا 900 مش 800 بعد قياس التباين: روابط التنقل غير النشِطة بتترسم
+   بشفافية 62%، وفوق 800 بتدّي 4.14–4.49 (ساقطة تحت 4.5). فوق 900 بتدّي
+   4.84–5.18 في الأربع لوحات. */
+:root[data-design="erp"] { --side: var(--brand-900); }
+/* أبيض وأسود: سلّم الـbrand بتاعه مقلوب (600 أغمق من 900)، فبياخد الحبر */
+:root[data-design="erp"][data-theme="erp"] { --side: var(--ink-900); }
+:root[data-design="erp"].dark { --side: var(--ink-900); }
+
+:root[data-design="erp"] .app-sidebar {
+  background: rgb(var(--side));
+  color: rgb(var(--surface));
+  border: 0;
+  border-radius: var(--r-sidebar, 22px);
+  margin: 14px 0 14px 14px;
+  height: calc(100vh - 28px);
+  box-shadow: 0 1px 2px rgb(11 11 12 / .06), 0 16px 40px -12px rgb(11 11 12 / .28);
+  overflow: clip;
+}
+/* في الـRTL الهامش بيبقى على اليمين */
+:root[data-design="erp"][dir="rtl"] .app-sidebar { margin: 14px 14px 14px 0; }
+
+:root[data-design="erp"].dark .app-sidebar {
+  box-shadow: 0 1px 2px rgb(0 0 0 / .30), 0 16px 40px -12px rgb(0 0 0 / .45);
+}
+
+/* الفواصل جوه الشريط بتبقى شفافة من لون النص بدل لون الخطوط العادي */
+:root[data-design="erp"] .app-sidebar .border-b,
+:root[data-design="erp"] .app-sidebar .border-t {
+  border-color: rgb(var(--surface) / .14);
+}
+
+/* روابط التنقل جوه الشريط */
+:root[data-design="erp"] .app-sidebar .navlink {
+  color: rgb(var(--surface) / .62);
+  border-radius: 14px;
+}
+:root[data-design="erp"] .app-sidebar .navlink:hover {
+  color: rgb(var(--surface));
+  background: rgb(var(--surface) / .10);
+}
+:root[data-design="erp"] .app-sidebar .navlink-on {
+  color: rgb(var(--surface));
+  background: rgb(var(--surface) / .16);
+}
+:root[data-design="erp"] .app-sidebar .btn-ghost {
+  color: rgb(var(--surface) / .62);
+}
+:root[data-design="erp"] .app-sidebar .btn-ghost:hover {
+  color: rgb(var(--surface));
+  background: rgb(var(--surface) / .10);
+}
+/* كارت اسم العيادة تحت */
+:root[data-design="erp"] .app-sidebar .bg-brand-50,
+:root[data-design="erp"] .app-sidebar .dark\:bg-night-elevated {
+  background: rgb(var(--surface) / .10) !important;
+}
+/* النص جوه الشريط لازم ياخد لونه من --surface مش من سلّم الحبر: سلّم الحبر
+   هو نفسه اللي الشريط متلوّن بيه، فـ.title كان بيطلع أسود على أسود (تباين
+   1.0، مش ظاهر خالص) في اللون الأبيض والأسود، وباهت في باقي اللوحات. */
+:root[data-design="erp"] .app-sidebar .title {
+  color: rgb(var(--surface));
+}
+:root[data-design="erp"] .app-sidebar .muted,
+:root[data-design="erp"] .app-sidebar .text-accent-600 {
+  color: rgb(var(--surface) / .62);
+}
+:root[data-design="erp"] .app-sidebar .text-brand-600,
+:root[data-design="erp"] .app-sidebar .dark\:text-brand-300 {
+  color: rgb(var(--surface)) !important;
+}
+
+/* اللوجو جوه الشريط لازم ينقلب عشان يبان على الأسود */
+:root[data-design="erp"] .app-sidebar img[src*="/brand/"] { filter: brightness(0) invert(1); }
+:root[data-design="erp"].dark .app-sidebar img[src*="/brand/"] { filter: brightness(0); }
+
+/* ── الجداول تبقى كروت على الموبايل (قسم 6b) ────────────────────────────
+      كل صف بيبقى كارت، وكل خانة سطر «العنوان: القيمة».
+      أسماء الأعمدة بتتحط في data-label من src/lib/tableCards.js. */
+@media (max-width: 767px) {
+  :root[data-design="erp"] .table thead { display: none; }
+
+  :root[data-design="erp"] .table,
+  :root[data-design="erp"] .table tbody,
+  :root[data-design="erp"] .table tr,
+  :root[data-design="erp"] .table td { display: block; width: auto; }
+
+  :root[data-design="erp"] .table tr {
+    background: rgb(var(--surface-soft));
+    border-radius: var(--r-card, 16px);
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    border: 0;
+  }
+  :root[data-design="erp"] .table tr:last-child { margin-bottom: 0; }
+
+  :root[data-design="erp"] .table td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    border: 0;
+    text-align: start;
+    white-space: normal;      /* العربي ما يتزنقش في عمود ضيق */
+  }
+  :root[data-design="erp"] .table td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    font-size: 11.5px;
+    color: rgb(var(--ink-500));
+  }
+  /* خانة من غير عنوان (أزرار مثلًا) تاخد السطر كله */
+  :root[data-design="erp"] .table td[data-label=""]::before { content: none; }
+  :root[data-design="erp"] .table td[data-label=""] { justify-content: flex-end; }
+
+  /* أول خانة هي اسم الصف: تبقى العنوان */
+  :root[data-design="erp"] .table td:first-child {
+    display: block;
+    font-weight: 600;
+    font-size: 15px;
+    padding-bottom: 8px;
+  }
+  :root[data-design="erp"] .table td:first-child::before { content: none; }
+
+  /* الغلاف ما بقاش محتاج تمرير أفقي */
+  :root[data-design="erp"] .overflow-x-auto:has(> .table) { overflow-x: visible; }
+}

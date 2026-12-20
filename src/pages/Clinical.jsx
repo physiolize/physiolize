@@ -136,6 +136,16 @@ function TemplateFields({ schema, answers, setAnswers, disabled }) {
           const v = answers[f.key];
           if (f.type === 'longtext') return <TextArea key={f.key} label={lb} value={v || ''} disabled={disabled} onChange={(e) => set(f.key, e.target.value)} className="sm:col-span-2" rows={2} />;
           if (f.type === 'number') return <Input key={f.key} label={lb} type="number" value={v ?? ''} disabled={disabled} onChange={(e) => set(f.key, e.target.value === '' ? null : Number(e.target.value))} />;
+          // تاريخ ووقت: المتصفح بيفتح نتيجة اختيار، فمحدش يكتب التاريخ بإيده.
+          // قيمة قديمة متكتبة نص (مش YYYY-MM-DD) مش هتظهر في خانة التاريخ،
+          // فبنسيبها في خانة نص عشان ما تختفيش من قدام الأخصائي.
+          if (f.type === 'date' || f.type === 'time') {
+            const iso = f.type === 'date' ? /^\d{4}-\d{2}-\d{2}$/ : /^\d{2}:\d{2}/;
+            const legacy = v && !iso.test(String(v));
+            return <Input key={f.key} label={lb} type={legacy ? 'text' : f.type} value={v || ''} disabled={disabled}
+              hint={legacy ? t('legacy_free_text_date') : undefined}
+              onChange={(e) => set(f.key, e.target.value || null)} />;
+          }
           if (f.type === 'scale10') return <div key={f.key} className="sm:col-span-2"><NeutralScale label={lb} value={v ?? null} onChange={(n) => !disabled && set(f.key, n)} /></div>;
           if (f.type === 'yesno') return <Select key={f.key} label={lb} value={v == null ? '' : v ? 'yes' : 'no'} disabled={disabled} placeholder="—" options={[{ value: 'yes', label: t('yes') }, { value: 'no', label: t('no') }]} onChange={(e) => set(f.key, e.target.value === '' ? null : e.target.value === 'yes')} />;
           if (f.type === 'select') return <Select key={f.key} label={lb} value={v || ''} disabled={disabled} placeholder="—" options={f.options.map((o) => ({ value: o[0], label: ar ? o[2] : o[1] }))} onChange={(e) => set(f.key, e.target.value || null)} />;
@@ -190,7 +200,7 @@ export function AssessmentForm() {
   useAutosave(draftKey, f, !disabled);
   const template = useMemo(() => templates.find((x) => x.condition_type === f.condition_type && x.clinic_id) || templates.find((x) => x.condition_type === f.condition_type), [templates, f.condition_type]);
 
-  if (!patient) return <Empty title={t('not_found')} />;
+  if (!patient) return <Empty art="assessment" title={t('not_found')} />;
 
   const problem = () => {
     const flags = (f.answers?.red_flags || []).filter((x) => x !== 'none');

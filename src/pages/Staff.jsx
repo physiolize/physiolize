@@ -6,12 +6,14 @@ import { sync } from '../lib/sync.js';
 import { supabase } from '../lib/supabase.js';
 import { t, getLang, serverMessage } from '../lib/i18n.js';
 import { IS_LOCAL, SUPABASE_URL } from '../lib/config.js';
-import { personName, money, monthStart, addMonths, downloadCsv } from '../lib/format.js';
+import { personName, money, monthStart, addMonths, downloadCsv, dropNameCopies } from '../lib/format.js';
 import { HOME_ROUTES } from '../lib/labels.js';
 import { PageHead, Panel, Empty, StaffAvatar, Input, Select, Checkbox, useToast, StatusChip, showFirstError, Modal } from '../components/ui.jsx';
 import { appUrl } from './Auth.jsx';
 import { GiveAdvanceButton } from '../components/Advance.jsx';
 import { StaffHours } from '../components/Hours.jsx';
+import WorkDays from '../components/WorkDays.jsx';
+import { useOpenWeekdays } from '../lib/useWorkdays.js';
 
 const AREA_LABELS = {
   patients: ['Patients', 'المرضى'], clinical: ['Clinical notes', 'الملاحظات الطبية'], schedule: ['Schedule', 'المواعيد'],
@@ -31,6 +33,8 @@ function inviteError(msg) {
 export function Staff() {
   const { can } = useApp();
   const staff = useTable('memberships');
+  const staffHours = useTable('staff_hours');
+  const open = useOpenWeekdays();
   const s = useSyncState();
   const roles = s.static.role_templates;
   const ar = getLang() === 'ar';
@@ -45,18 +49,19 @@ export function Staff() {
       </>} />
       <div className="panel overflow-x-auto">
         <table className="table">
-          <thead><tr><th>{t('name')}</th><th>{t('role')}</th><th className="hidden md:table-cell">{t('email')}</th><th>{t('has_login')}</th><th>{t('status')}</th></tr></thead>
+          <thead><tr><th>{t('name')}</th><th>{t('role')}</th><th>{t('works_days')}</th><th className="hidden md:table-cell">{t('email')}</th><th>{t('has_login')}</th><th>{t('status')}</th></tr></thead>
           <tbody>{rows.map((m) => (
             <tr key={m.id} className="row-link" onClick={() => nav(`/staff/${m.id}`)}>
               <td><div className="flex items-center gap-2.5"><StaffAvatar name={personName(m)} path={m.photo_path} size={32} /><span className="text-label title">{personName(m)}</span>{m.is_owner && <span className="chip chip-accent">{t('owner')}</span>}</div></td>
               <td>{roleLabel(m.role_key)}{m.needs_cosign && <span className="chip chip-warn ms-2">{t('needs_cosign')}</span>}</td>
+              <td>{m.active ? <WorkDays membershipId={m.id} staffHours={staffHours} open={open} /> : <span className="text-caption muted">—</span>}</td>
               <td className="hidden md:table-cell ltr text-start">{m.email || '—'}</td>
               <td>{m.user_id ? <StatusChip tone="ok">{t('has_login')}</StatusChip> : <StatusChip tone="grey">{t('no_login')}</StatusChip>}</td>
               <td>{m.active ? <StatusChip tone="ok">{t('active')}</StatusChip> : <StatusChip tone="grey">{t('inactive')}</StatusChip>}</td>
             </tr>))}
           </tbody>
         </table>
-        {!rows.length && <Empty />}
+        {!rows.length && <Empty art="staff" />}
       </div>
     </div>
   );
@@ -74,13 +79,13 @@ export function StaffForm() {
   const toast = useToast();
   const manage = can('staff.manage') && !(existing?.is_owner && !me?.is_owner);
   const self = existing && existing.user_id && existing.id === me?.id;
-  const [f, setF] = useState(() => existing ? { ...existing } : {
+  const [f, setF] = useState(() => existing ? dropNameCopies(existing, ['full_name']) : {
     full_name_ar: '', full_name_en: '', email: '', phone: '', role_key: 'physiotherapist', permissions: roles.find((r) => r.key === 'physiotherapist')?.permissions || [],
     needs_cosign: false, home_route: '/today', commission_percent: 0, commission_kind: 'percent_session', commission_value: 0, monthly_salary: 0, active: true,
   });
   const [errors, setErrors] = useState({});
   const [inviting, setInviting] = useState(false);
-  useEffect(() => { if (existing && !f.id) setF((x) => ({ ...existing, monthly_salary: x.monthly_salary, commission_percent: x.commission_percent, commission_kind: x.commission_kind, commission_value: x.commission_value })); }, [existing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (existing && !f.id) setF((x) => ({ ...dropNameCopies(existing, ['full_name']), monthly_salary: x.monthly_salary, commission_percent: x.commission_percent, commission_kind: x.commission_kind, commission_value: x.commission_value })); }, [existing]); // eslint-disable-line react-hooks/exhaustive-deps
   // Pay is private: load it from the server only for people allowed to see it.
   const [pay, setPay] = useState(null);
   useEffect(() => {

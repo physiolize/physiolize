@@ -59,15 +59,65 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // الخطوة التانية: بتظهر بس للحسابات اللي مفعّلة عليها الخطوتين.
+  const [challenge, setChallenge] = useState(null);
+  const [code, setCode] = useState('');
+
   const submit = async (e) => {
     e.preventDefault();
     if (!EMAIL_RE.test(email.trim())) return setError(t('enter_valid_email'));
     setBusy(true);
     setError('');
     const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (err) {
+      setBusy(false);
+      setError(/network|fetch/i.test(err.message) ? t('online_only') : t('bad_login'));
+      return;
+    }
+    // الحساب من غير خطوتين بيعدّي زي ما هو؛ مفيش أي تغيير عليه.
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal?.nextLevel === 'aal2' && aal.nextLevel !== aal.currentLevel) {
+      const { data: list } = await supabase.auth.mfa.listFactors();
+      const totp = (list?.totp || []).find((f) => f.status === 'verified');
+      if (totp) {
+        const { data: ch, error: chErr } = await supabase.auth.mfa.challenge({ factorId: totp.id });
+        if (!chErr) setChallenge({ factorId: totp.id, challengeId: ch.id });
+      }
+    }
     setBusy(false);
-    if (err) setError(/network|fetch/i.test(err.message) ? t('online_only') : t('bad_login'));
   };
+
+  const confirmCode = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    const { error: err } = await supabase.auth.mfa.verify({
+      factorId: challenge.factorId, challengeId: challenge.challengeId, code: code.trim(),
+    });
+    setBusy(false);
+    if (err) setError(t('two_step_bad_code'));
+  };
+
+  if (challenge) {
+    return (
+      <AuthFrame>
+        <h2 className="text-title-3 title mb-2">{t('two_step')}</h2>
+        <p className="muted text-body mb-5">{t('two_step_prompt')}</p>
+        <form onSubmit={confirmCode} className="space-y-4" noValidate>
+          <Input
+            label={t('two_step_code')} inputMode="numeric" autoComplete="one-time-code"
+            dir="ltr" maxLength={6} value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+          />
+          {error && <div className="error-text" role="alert">{error}</div>}
+          <button type="submit" className="btn-primary btn-lg w-full" disabled={busy || code.length < 6}>
+            {busy ? t('loading') : t('two_step_verify')}
+          </button>
+        </form>
+      </AuthFrame>
+    );
+  }
+
   return (
     <AuthFrame after={<p className="text-center text-body text-brand-200 mt-5">{t('no_account')} <Link to="/subscribe" className="text-white underline">{t('subscribe_open_clinic')}</Link></p>}>
       <h2 className="text-title-3 title mb-5">{t('sign_in_title')}</h2>

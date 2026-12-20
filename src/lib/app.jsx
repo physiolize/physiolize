@@ -2,6 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, u
 import { supabase } from './supabase.js';
 import { sync } from './sync.js';
 import { setLang as setI18nLang, t } from './i18n.js';
+import { erpDesign, readDesignFlagFromUrl } from './flags.js';
+import { startTableCards } from './tableCards.js';
+
+readDesignFlagFromUrl();
+// الجداول تبقى كروت على الموبايل في ثيم ERP. بتوقف لوحدها في غيره.
+startTableCards();
 
 const Ctx = createContext(null);
 const PREFS = 'physiolize:prefs';
@@ -46,7 +52,16 @@ export function AppProvider({ children }) {
     const theme = prefs.theme === 'light' ? 'blue' : (prefs.theme || 'blue');
     const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.classList.toggle('dark', dark);
-    document.documentElement.dataset.theme = LIGHT_THEMES.includes(theme) ? theme : 'blue';
+    // الشكل واللون بقوا منفصلين:
+    //   data-design="erp" = الشكل الجديد (خطوط، أنصاف أقطار، حركة، شريط جانبي)
+    //   data-theme        = اللون (أزرق/أخضر/وردي/بنفسجي، أو erp أبيض وأسود)
+    // كده العيادة تختار لونها وتفضل في التصميم الجديد.
+    if (erpDesign()) document.documentElement.dataset.design = 'erp';
+    else delete document.documentElement.dataset.design;
+    // 'erp' هنا لون خامس (أبيض وأسود)، وهو الافتراضي لما التصميم شغّال
+    // وصاحب العيادة لسه ما اختارش لون.
+    const picked = LIGHT_THEMES.includes(theme) ? theme : (erpDesign() ? 'erp' : 'blue');
+    document.documentElement.dataset.theme = picked;
   }, [prefs.theme]);
 
   useEffect(() => {

@@ -5,11 +5,12 @@ import { sync } from '../lib/sync.js';
 import { t } from '../lib/i18n.js';
 import { PageHead, Panel, Input, Select, useToast, PicturePicker, useStaffPhoto } from '../components/ui.jsx';
 import { uploadPicture, forgetPicture } from '../lib/images.js';
+import { TwoStep } from '../components/TwoStep.jsx';
 
 export default function Profile() {
   const { me, user, prefs, setPrefs } = useApp();
   const toast = useToast();
-  const [names, setNames] = useState({ full_name_ar: me?.full_name_ar || '', full_name_en: me?.full_name_en || '', phone: me?.phone || '' });
+  const [names, setNames] = useState({ full_name_ar: me?.full_name_ar || '', full_name_en: me?.full_name_en && me.full_name_en !== me.full_name_ar ? me.full_name_en : '', phone: me?.phone || '' });
   const [pw, setPw] = useState('');
   const [pwError, setPwError] = useState('');
   const [picBusy, setPicBusy] = useState(false);
@@ -39,7 +40,7 @@ export default function Profile() {
     toast(t('saved'));
   };
   const saveNames = () => {
-    const patch = { full_name_ar: names.full_name_ar.trim() || null, full_name_en: names.full_name_en.trim() || me.full_name_en, phone: names.phone.trim() || null };
+    const patch = { full_name_ar: names.full_name_ar.trim() || null, full_name_en: names.full_name_en.trim() || names.full_name_ar.trim() || me.full_name_en, phone: names.phone.trim() || null };
     sync.update('memberships', me.id, patch);
     toast(t('saved'));
   };
@@ -72,6 +73,7 @@ export default function Profile() {
         <Input label={t('new_password')} type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} hint={t('password_hint')} error={pwError} />
         <div className="flex justify-end mt-4"><button type="button" className="btn-secondary btn-md" onClick={changePw}>{t('set_password')}</button></div>
       </Panel>
+      <TwoStep />
     </div>
   );
 }

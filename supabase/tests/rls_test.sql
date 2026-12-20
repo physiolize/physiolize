@@ -863,3 +863,74 @@ reset role;
 select set_config('request.jwt.claim.sub', '', false);
 
 \echo ALL SECURITY TESTS PASSED
+
+-- ===========================================================================
+-- الدخول بخطوتين (MFA / aal2)
+-- القاعدة: العيادة اللي طلبت الخطوتين، صلاحيات المالك/المدير فيها
+-- مش بتشتغل غير لو الجلسة aal2. صاحب الصلاحية الصريحة ما بيتأثرش.
+-- ===========================================================================
+
+-- الوضع الافتراضي: العيادة ما طلبتش خطوتين ⇒ مفيش أي تغيير.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+select set_config('request.jwt.claim.aal', 'aal1', false);
+do $$ begin
+  if not app.mfa_ok(t.id('clinicA')) then
+    raise exception 'FAIL: mfa_ok must be true while the clinic does not require it';
+  end if;
+  if not app.has_perm(t.id('clinicA'), 'settings.manage') then
+    raise exception 'FAIL: owner lost settings.manage with MFA off';
+  end if;
+end $$;
+
+-- العيادة بتطلب الخطوتين
+update public.clinics set mfa_required = true where id = t.id('clinicA');
+
+-- مالك بجلسة aal1 ⇒ مفيش صلاحيات، ومفيش صفوف
+do $$ begin
+  if app.aal2() then raise exception 'FAIL: aal2() true on an aal1 session'; end if;
+  if app.mfa_ok(t.id('clinicA')) then
+    raise exception 'FAIL: mfa_ok must be false for an aal1 owner in an MFA clinic';
+  end if;
+  if app.has_perm(t.id('clinicA'), 'settings.manage') then
+    raise exception 'FAIL: aal1 owner kept settings.manage in an MFA clinic';
+  end if;
+  if app.has_perm(t.id('clinicA'), 'patients.view') then
+    raise exception 'FAIL: aal1 owner kept patients.view in an MFA clinic';
+  end if;
+end $$;
+
+set role authenticated;
+do $$ declare n int; begin
+  select count(*) into n from public.patients where clinic_id = t.id('clinicA');
+  if n <> 0 then
+    raise exception 'FAIL: aal1 owner read % patient rows in an MFA clinic', n;
+  end if;
+end $$;
+reset role;
+
+-- نفس المالك بجلسة aal2 ⇒ كل حاجة رجعت
+select set_config('request.jwt.claim.aal', 'aal2', false);
+do $$ begin
+  if not app.aal2() then raise exception 'FAIL: aal2() false on an aal2 session'; end if;
+  if not app.mfa_ok(t.id('clinicA')) then
+    raise exception 'FAIL: mfa_ok false for an aal2 owner';
+  end if;
+  if not app.has_perm(t.id('clinicA'), 'settings.manage') then
+    raise exception 'FAIL: aal2 owner did not get settings.manage back';
+  end if;
+end $$;
+
+-- الاستقبال (صلاحيات صريحة، مش مالك ولا مدير) ما بيتأثرش بالخطوتين
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', false);
+select set_config('request.jwt.claim.aal', 'aal1', false);
+do $$ begin
+  if not app.has_perm(t.id('clinicA'), 'schedule.edit') then
+    raise exception 'FAIL: reception lost its own permission because of clinic MFA';
+  end if;
+end $$;
+
+-- نرجّع العيادة زي ما كانت عشان باقي الاختبارات
+update public.clinics set mfa_required = false where id = t.id('clinicA');
+select set_config('request.jwt.claim.aal', 'aal1', false);
+\echo 'PASS: two-step (aal2) gate'
+

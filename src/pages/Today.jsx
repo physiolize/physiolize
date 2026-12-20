@@ -63,7 +63,7 @@ export default function Today() {
       <div className="grid lg:grid-cols-3 gap-4">
         <Panel title={t('todays_visits')} className="lg:col-span-2" pad={false}>
           {data.todays.length ? <ul className="pt-2">{data.todays.map((a) => <VisitRow key={a.id} a={a} showTherapist={false} />)}</ul>
-            : <Empty icon={CalendarDays} title={t('no_visits_today')} />}
+            : <Empty art="welcome" icon={CalendarDays} title={t('no_visits_today')} />}
         </Panel>
         <Panel title={t('notes_to_write')}>
           {data.toWrite.length + data.drafts.length === 0 ? <Empty title={t('all_clear')} /> : (

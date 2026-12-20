@@ -135,7 +135,7 @@ function RemindersModal({ list, onClose }) {
             );
           })}
         </ul>
-      ) : <Empty />}
+      ) : <Empty art="schedule" />}
     </Modal>
   );
 }

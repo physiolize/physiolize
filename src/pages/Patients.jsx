@@ -4,7 +4,7 @@ import { UserPlus, Search, Download } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
-import { patientName, patientOtherName, personName, age, fmtDate, localDateOf, today, downloadCsv, searchKey } from '../lib/format.js';
+import { patientName, patientOtherName, personName, age, fmtDate, localDateOf, today, downloadCsv, searchKey, dropNameCopies } from '../lib/format.js';
 import { PATIENT_STATUS, CONDITION_GROUPS, conditionGroupLabel, label, tone } from '../lib/labels.js';
 import { PageHead, Empty, StatusChip, Avatar, Input, Select, TextArea, Checkbox, Tabs, useToast, showFirstError, firstClick } from '../components/ui.jsx';
 
@@ -93,7 +93,7 @@ export function PatientList() {
                       <Avatar name={patientName(p)} size={34} />
                       <div className="min-w-0">
                         <Link to={`/patients/${p.id}`} className="text-label title hover:underline block truncate" onClick={(e) => e.stopPropagation()}>{patientName(p)}</Link>
-                        <div className="text-caption muted truncate"><span className="ltr">{p.file_number || t('pending_number')}</span>{p.date_of_birth ? ` · ${t('age_years', { n: age(p.date_of_birth) })}` : ''} · {patientOtherName(p)}</div>
+                        <div className="text-caption muted truncate"><span className="ltr">{p.file_number || t('pending_number')}</span>{p.date_of_birth ? ` · ${t('age_years', { n: age(p.date_of_birth) })}` : ''}{patientOtherName(p) ? ` · ${patientOtherName(p)}` : ''}</div>
                       </div>
                     </div>
                   </td>
@@ -106,7 +106,7 @@ export function PatientList() {
               ))}
             </tbody>
           </table>
-        ) : <Empty title={t('no_results')} />}
+        ) : <Empty art="patients" title={t('no_results')} />}
       </div>
     </div>
   );
@@ -129,7 +129,7 @@ export function PatientForm() {
   const toast = useToast();
   const nav = useNavigate();
   const [f, setF] = useState(() => {
-    if (existing) return { ...EMPTY, ...Object.fromEntries(Object.entries(existing).map(([k, v]) => [k, v ?? ''])) };
+    if (existing) return { ...EMPTY, ...Object.fromEntries(Object.entries(dropNameCopies(existing, ['first_name', 'last_name'])).map(([k, v]) => [k, v ?? ''])) };
     return { ...EMPTY, primary_therapist_id: can('patients.view_all') ? '' : me?.id || '' };
   });
   const [h, setH] = useState(() => ({ chronic_conditions: '', past_surgeries: '', medications: '', allergies: '', precautions: '', personal_history: '', present_history: '', special_history: '', ...(history || {}), precaution_flags: history?.precaution_flags || [] }));
@@ -190,10 +190,10 @@ export function PatientForm() {
         <section className="panel panel-pad">
           <h2 className="text-title-3 title mb-4">{t('personal_details')}</h2>
           <div className="grid sm:grid-cols-2 gap-4">
-            <Input label={t('first_name_ar')} value={f.first_name_ar} onChange={set('first_name_ar')} dir="rtl" error={errors.first_name} required={ar} />
-            <Input label={t('last_name_ar')} value={f.last_name_ar} onChange={set('last_name_ar')} dir="rtl" error={errors.last_name} required={ar} />
-            <Input label={t('first_name_en')} value={f.first_name_en} onChange={set('first_name_en')} dir="ltr" required={!ar} />
-            <Input label={t('last_name_en')} value={f.last_name_en} onChange={set('last_name_en')} dir="ltr" required={!ar} />
+            <Input label={t('first_name_ar')} value={f.first_name_ar} onChange={set('first_name_ar')} dir="rtl" error={errors.first_name} />
+            <Input label={t('last_name_ar')} value={f.last_name_ar} onChange={set('last_name_ar')} dir="rtl" error={errors.last_name} />
+            <Input label={t('first_name_en')} value={f.first_name_en} onChange={set('first_name_en')} dir="ltr" />
+            <Input label={t('last_name_en')} value={f.last_name_en} onChange={set('last_name_en')} dir="ltr" />
             <Select label={t('gender')} value={f.gender} onChange={set('gender')} placeholder="—" options={[{ value: 'male', label: t('male') }, { value: 'female', label: t('female') }]} />
             <Input label={t('date_of_birth')} type="date" value={f.date_of_birth} onChange={set('date_of_birth')} max={today()} />
             <Input label={t('national_id')} value={f.national_id} onChange={set('national_id')} dir="ltr" inputMode="numeric" error={errors.national_id} />

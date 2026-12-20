@@ -4,11 +4,13 @@ import { Plus, Trash2, Printer, Wallet, Ban, Download, FileCheck2 } from 'lucide
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L } from '../lib/i18n.js';
-import { patientName, fmtDate, money, today, addMonths, localDateOf, monthStart, downloadCsv, personName, searchKey } from '../lib/format.js';
+import { patientName, fmtDate, money, today, addMonths, monthStart, downloadCsv, personName, searchKey } from '../lib/format.js';
 import { INVOICE_STATUS, CLAIM_STATUS, PAYMENT_METHODS, label, tone } from '../lib/labels.js';
 import { PageHead, Panel, Empty, StatusChip, Input, Select, TextArea, Modal, Tabs, Stat, useToast, ConfirmButton, firstClick } from '../components/ui.jsx';
 import { GiveAdvanceButton, AdvancesList, canGiveAdvance } from '../components/Advance.jsx';
 import { PackageScheduleButton } from '../components/PackageSchedule.jsx';
+import { ManualRevenueList } from '../components/ManualRevenue.jsx';
+import { incomeRows, sumBetween } from '../lib/income.js';
 
 const round2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 
@@ -124,6 +126,7 @@ function RefundModal({ invoice, onClose }) {
 // End-of-day cash closing: what the system expects per payment method against the cash actually counted.
 function DailyClose({ cur }) {
   const payments = useTable('payments');
+  const revenue = useTable('revenue_entries');
   const closings = useTable('cash_closings');
   const { can } = useApp();
   const { staffById } = useLookups();
@@ -132,11 +135,12 @@ function DailyClose({ cur }) {
   const [counted, setCounted] = useState('');
   const [note, setNote] = useState('');
   const closed = closings.find((c) => c.closed_on === day);
+  // الإيراد اليدوي الكاش بيدخل الدرج زي أي دفعة، فلازم يبان في المتوقّع.
   const byMethod = useMemo(() => {
     const m = {};
-    for (const p of payments) if (localDateOf(p.paid_at) === day && p.method !== 'insurance') m[p.method] = round2((m[p.method] || 0) + signedAmount(p));
+    for (const r of incomeRows(payments, revenue)) if (r.day === day && r.method !== 'insurance') m[r.method] = round2((m[r.method] || 0) + r.amount);
     return m;
-  }, [payments, day]);
+  }, [payments, revenue, day]);
   const expectedCash = byMethod.cash || 0;
   const diff = round2(Number(counted || 0) - expectedCash);
   const save = () => {
@@ -180,7 +184,7 @@ function DailyClose({ cur }) {
               </tr>))}
             </tbody>
           </table>
-        ) : <Empty title={t('no_closings')} />}
+        ) : <Empty art="billing" title={t('no_closings')} />}
       </section>
     </div>
   );
@@ -190,6 +194,7 @@ export function Billing() {
   const { can, clinic } = useApp();
   const invoices = useTable('invoices');
   const payments = useTable('payments');
+  const revenue = useTable('revenue_entries');
   const claims = useTable('insurance_claims');
   const advances = useTable('staff_advances');
   const pkgs = useTable('patient_packages');
@@ -214,11 +219,11 @@ export function Billing() {
 
   const ms = monthStart();
   const stats = useMemo(() => ({
-    collectedMonth: payments.filter((p) => localDateOf(p.paid_at) >= ms).reduce((s, p) => s + signedAmount(p), 0),
+    collectedMonth: sumBetween(incomeRows(payments, revenue), ms, today()),
     outstanding: invoices.filter((i) => ['issued', 'partially_paid'].includes(i.status)).reduce((s, i) => s + Number(i.total) - paidOn(i.id, payments), 0),
     insurers: claims.filter((c) => !['paid', 'rejected'].includes(c.status)).reduce((s, c) => s + Number(c.amount), 0),
     overdue: installments.filter((i) => !i.payment_id && i.due_on < today()).length,
-  }), [payments, invoices, claims, installments, ms]);
+  }), [payments, revenue, invoices, claims, installments, ms]);
 
   const invoicesWithoutClaim = useMemo(() => {
     const have = new Set(claims.map((c) => c.invoice_id));
@@ -250,6 +255,7 @@ export function Billing() {
       </div>
       <Tabs value={tab} onChange={(v) => setParams({ tab: v }, { replace: true })} tabs={[
         { value: 'invoices', label: t('invoices') }, { value: 'payments', label: t('payments') },
+        { value: 'income', label: t('manual_revenue') },
         { value: 'claims', label: t('claims'), count: claims.filter((c) => !['paid', 'rejected'].includes(c.status)).length },
         { value: 'installments', label: t('installment_plan'), count: installments.filter((i) => !i.payment_id).length },
         { value: 'packages', label: t('patient_packages'), count: pkgs.length },
@@ -263,6 +269,7 @@ export function Billing() {
         </div>
       )}
       {tab === 'close' && <DailyClose cur={cur} />}
+      {tab === 'income' && <ManualRevenueList cur={cur} />}
 
       {tab === 'invoices' && (
         <>

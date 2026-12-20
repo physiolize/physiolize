@@ -190,7 +190,7 @@ export default function Progress({ patient, canEdit }) {
       )}
 
       {byCode.size === 0 ? (
-        <Empty title={t('no_measures')} />
+        <Empty art="progress" title={t('no_measures')} />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {[...byCode.entries()].map(([code, rows]) => (

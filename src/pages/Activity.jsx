@@ -63,7 +63,7 @@ export default function Activity() {
               </tr>))}
             </tbody>
           </table>
-        ) : <Empty />}
+        ) : <Empty art="activity" />}
       </div>
       <div className="flex justify-between mt-3">
         <button type="button" className="btn-secondary btn-sm" disabled={page === 0} onClick={() => setPage(page - 1)}>{t('previous')}</button>

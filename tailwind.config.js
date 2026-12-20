@@ -15,7 +15,17 @@ export default {
         ok: { 50: '#e6f2ec', 100: '#d3e9dd', 600: '#2a7050', 700: '#25603f' },
         warn: { 50: '#fbf1e0', 100: '#f6e2bd', 400: '#d99a2b', 600: '#9a5b00', 700: '#7d4a00' },
         bad: { 50: '#fbeae9', 100: '#f6d4d2', 600: '#c2271f', 700: '#9e1f19' },
-        night: { bg: '#06202f', surface: '#0d2c3e', elevated: '#123a50', border: '#1e4459', text: '#f4f6f2', muted: '#afc0ca' },
+        /* night كان ألوان ثابتة، فكان بيتخطّى نظام المتغيّرات وما بيتغيّرش مع الثيم.
+           القيم الافتراضية في src/index.css هي نفس الهيكسات القديمة بالظبط،
+           فالثيمات الخمسة ما اتأثرتش. */
+        night: {
+          bg: 'rgb(var(--night-bg) / <alpha-value>)',
+          surface: 'rgb(var(--night-surface) / <alpha-value>)',
+          elevated: 'rgb(var(--night-elevated) / <alpha-value>)',
+          border: 'rgb(var(--night-border) / <alpha-value>)',
+          text: 'rgb(var(--night-text) / <alpha-value>)',
+          muted: 'rgb(var(--night-muted) / <alpha-value>)',
+        },
       },
       fontSize: {
         'title-1': ['28px', { lineHeight: '36px', fontWeight: '600' }],

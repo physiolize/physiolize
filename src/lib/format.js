@@ -32,6 +32,15 @@ export const addDays = (iso, n) => {
   return isoDate(d);
 };
 export const monthStart = (iso = today()) => `${iso.slice(0, 7)}-01`;
+
+// الأسبوع بيبدأ السبت. getDay: الأحد 0 … السبت 6، فعدد الأيام لآخر سبت
+// هو (getDay + 1) % 7 — السبت نفسه بيدّي صفر.
+export const weekStart = (iso = today()) =>
+  addDays(iso, -((new Date(`${iso}T00:00:00`).getDay() + 1) % 7));
+
+// عدد الأيام من تاريخ لتاريخ، شامل الطرفين.
+export const daysBetween = (from, to) =>
+  Math.round((new Date(`${to}T00:00:00`) - new Date(`${from}T00:00:00`)) / 86400000) + 1;
 export const addMonths = (iso, n) => {
   const d = new Date(`${iso.slice(0, 7)}-01T12:00:00`);
   d.setMonth(d.getMonth() + n);
@@ -91,7 +100,23 @@ export function patientName(p, lang = getLang()) {
   const en = [p.first_name_en, p.last_name_en].filter(Boolean).join(' ');
   return lang === 'ar' ? ar || en : en || ar;
 }
-export const patientOtherName = (p, lang = getLang()) => patientName(p, lang === 'ar' ? 'en' : 'ar');
+// الاسم بلغة تانية، بس لو مختلف فعلاً. لو اتكتب بلغة واحدة بس، مفيش
+// داعي نكرّره جنبه («محمد علي · محمد علي»).
+export const patientOtherName = (p, lang = getLang()) => {
+  const other = patientName(p, lang === 'ar' ? 'en' : 'ar');
+  return other && other !== patientName(p, lang) ? other : '';
+};
+
+// اسم واحد يكفي، عربي أو إنجليزي. الداتابيز لسه محتاجة خانة الإنجليزي
+// مليانة، فلما حد يكتب عربي بس بنحط العربي فيها كمان. الدالة دي بتشيل
+// النسخة دي في شاشات التعديل، فالخانة تبان فاضية زي ما سابها، ولو صحّح
+// الاسم العربي بعدين الإنجليزي بيتحدّث معاه بدل ما يفضل الاسم القديم.
+export function dropNameCopies(row, bases = ['name']) {
+  if (!row) return row;
+  const out = { ...row };
+  for (const b of bases) if (out[`${b}_en`] && out[`${b}_en`] === out[`${b}_ar`]) out[`${b}_en`] = '';
+  return out;
+}
 
 export function personName(m, lang = getLang()) {
   if (!m) return '—';

@@ -127,7 +127,7 @@ export default function PatientRecord() {
         <span className="flex items-center gap-3"><Avatar name={patientName(p)} size={44} /><span>{patientName(p)}</span></span>}
         subtitle={<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="ltr">{p.file_number || t('pending_number')}</span>
-          <span>{patientOtherName(p)}</span>
+          {patientOtherName(p) && <span>{patientOtherName(p)}</span>}
           {p.date_of_birth && <span>{t('age_years', { n: age(p.date_of_birth) })}</span>}
           <StatusChip tone={tone(PATIENT_STATUS, p.status)}>{label(PATIENT_STATUS, p.status)}</StatusChip>
         </span>}

@@ -4,6 +4,7 @@ import { useApp, useTable, useLookups } from '../lib/app.jsx';
 import { t, L } from '../lib/i18n.js';
 import { money, num, pct, today, addDays, monthStart, addMonths, fmtDate, localDateOf, personName, downloadCsv } from '../lib/format.js';
 import { conditionGroupLabel } from '../lib/labels.js';
+import { incomeRows } from '../lib/income.js';
 import { PageHead, Panel, Stat, BarChart, Donut, CHART_COLORS, Empty } from '../components/ui.jsx';
 
 export default function Reports() {
@@ -12,6 +13,7 @@ export default function Reports() {
   const sessions = useTable('treatment_sessions');
   const patients = useTable('patients');
   const payments = useTable('payments');
+  const revenueRows = useTable('revenue_entries');
   const expenses = useTable('expenses');
   const claims = useTable('insurance_claims');
   const { therapists, insurerById, serviceById } = useLookups();
@@ -60,20 +62,22 @@ export default function Reports() {
       };
     }).filter((x) => x.sessions || x.billed).sort((a, b) => b.sessions - a.sessions);
 
+    // دفعات الفواتير + الإيراد اليدوي — نفس الحساب في الداشبورد والحسابات.
+    const income = incomeRows(payments, revenueRows);
     const months = Array.from({ length: 6 }, (_, i) => addMonths(monthStart(), i - 5));
     const money6 = months.map((m) => {
       const next = addMonths(m, 1);
       return {
         label: new Intl.DateTimeFormat(document.documentElement.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'short' }).format(new Date(`${m}T12:00:00`)),
-        revenue: payments.filter((p) => { const d = localDateOf(p.paid_at); return d >= m && d < next; }).reduce((s, p) => s + (p.kind === 'refund' ? -1 : 1) * Number(p.amount), 0),
+        revenue: income.filter((r) => r.day >= m && r.day < next).reduce((s, r) => s + r.amount, 0),
         expenses: expenses.filter((e) => e.spent_on >= m && e.spent_on < next).reduce((s, e) => s + Number(e.amount), 0),
       };
     });
-    const P = payments.filter((p) => inRange(localDateOf(p.paid_at)));
-    const revenue = P.reduce((s, p) => s + (p.kind === 'refund' ? -1 : 1) * Number(p.amount), 0);
+    const P = income.filter((r) => inRange(r.day));
+    const revenue = P.reduce((s, r) => s + r.amount, 0);
     const spent = expenses.filter((e) => inRange(e.spent_on)).reduce((s, e) => s + Number(e.amount), 0);
     const methods = {};
-    for (const p of P) methods[p.method] = (methods[p.method] || 0) + (p.kind === 'refund' ? -1 : 1) * Number(p.amount);
+    for (const r of P) methods[r.method] = (methods[r.method] || 0) + r.amount;
     const methodParts = Object.entries(methods).sort((a, b) => b[1] - a[1]).map(([k, v], i) => ({ label: t(`pm_${k}`), value: Math.round(v), color: CHART_COLORS[i % CHART_COLORS.length] }));
     const recv = {};
     for (const c of claims.filter((x) => !['paid', 'rejected'].includes(x.status))) recv[c.insurer_id] = (recv[c.insurer_id] || 0) + Number(c.amount);
@@ -84,7 +88,7 @@ export default function Reports() {
       attendance: attended + missed ? (attended / (attended + missed)) * 100 : 0,
       avgDrop, perWeek, conditionParts, perf, money6, revenue, spent, methodParts, recv,
     };
-  }, [appts, sessions, patients, payments, expenses, claims, therapists, serviceById, from, scope, me]);
+  }, [appts, sessions, patients, payments, revenueRows, expenses, claims, therapists, serviceById, from, scope, me]);
 
   const exportPerf = () => downloadCsv('therapist-performance.csv', [
     ['Therapist', 'Sessions', 'Patients', 'Missed %', 'Avg pain drop', 'Billed'],
@@ -113,7 +117,7 @@ export default function Reports() {
           </div>
           <div className="grid lg:grid-cols-3 gap-4 mb-4">
             <Panel title={t('sessions_by_week')} className="lg:col-span-2"><BarChart data={r.perWeek} /></Panel>
-            <Panel title={t('by_condition')}>{r.conditionParts.length ? <Donut parts={r.conditionParts} /> : <Empty />}</Panel>
+            <Panel title={t('by_condition')}>{r.conditionParts.length ? <Donut parts={r.conditionParts} /> : <Empty art="reports" />}</Panel>
           </div>
           <Panel title={t('therapist_performance')} className="mb-4" pad={false}
             actions={<button type="button" className="btn-ghost btn-sm" onClick={exportPerf}><Download size={16} />{t('export_csv')}</button>}>

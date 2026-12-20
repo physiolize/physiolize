@@ -1,0 +1,29 @@
+# الصفحة التعريفية مفروض تتفهرس — دي اللي بتجيب العملاء.
+# شاشات العيادة لأ: كلها ورا تسجيل دخول، ومحدش محتاج يلاقيها في جوجل.
+User-agent: *
+Allow: /$
+Allow: /welcome
+Allow: /subscribe
+Disallow: /dashboard
+Disallow: /today
+Disallow: /patients
+Disallow: /assessments
+Disallow: /sessions
+Disallow: /cosign
+Disallow: /schedule
+Disallow: /billing
+Disallow: /invoices
+Disallow: /reports
+Disallow: /inventory
+Disallow: /expenses
+Disallow: /staff
+Disallow: /payroll
+Disallow: /settings
+Disallow: /activity
+Disallow: /profile
+Disallow: /print
+Disallow: /onboarding
+Disallow: /login
+Disallow: /reset-password
+Disallow: /forgot-password
+Disallow: /admin

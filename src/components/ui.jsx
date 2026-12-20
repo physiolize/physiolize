@@ -48,7 +48,7 @@ export function Panel({ title, actions, children, className = '', pad = true }) 
   );
 }
 
-export function Stat({ icon: Icon, label, value, hint, tone = '', to }) {
+export function Stat({ icon: Icon, label, value, hint, hintWrap = false, tone = '', to, className = '' }) {
   // Four of these filled half a phone screen and pushed the day's actual list below
   // the fold, so on a narrow screen they sit on one line and give the room back.
   const body = (
@@ -58,16 +58,25 @@ export function Stat({ icon: Icon, label, value, hint, tone = '', to }) {
         {Icon && <Icon size={16} className="muted flex-shrink-0" aria-hidden="true" />}
       </div>
       <div className={`text-title-2 sm:text-title-1 mt-0.5 sm:mt-2 tabular ${tone || 'title'}`} style={{ fontWeight: 700 }}>{value}</div>
-      {hint && <div className="text-caption muted mt-1 truncate">{hint}</div>}
+      {hint && <div className={`text-caption muted mt-1${hintWrap ? '' : ' truncate'}`}>{hint}</div>}
     </div>
   );
-  return to ? <Link to={to} className="block hover:opacity-90">{body}</Link> : body;
+  return to ? <Link to={to} className={`block hover:opacity-90 ${className}`}>{body}</Link> : <div className={className}>{body}</div>;
 }
 
-export function Empty({ icon: Icon = Inbox, title, children }) {
+// art: اسم رسمة من public/illustrations (من غير .svg). بتظهر في ثيم ERP بس،
+// وبتاخد لون النص بتاع مكانها لأنها بتتعرض كقناع — ملف واحد للفاتح والغامق.
+export function Empty({ icon: Icon = Inbox, art, title, children }) {
   return (
     <div className="text-center py-10 px-4">
-      <Icon size={28} className="mx-auto subtle" aria-hidden="true" />
+      {art && (
+        <span
+          className="empty-art"
+          style={{ '--art': `url("${import.meta.env.BASE_URL}illustrations/${art}.svg")` }}
+          aria-hidden="true"
+        />
+      )}
+      <Icon size={28} className={`mx-auto subtle${art ? ' empty-icon' : ''}`} aria-hidden="true" />
       <div className="text-label mt-2 muted">{title || t('nothing_yet')}</div>
       {children && <div className="mt-3">{children}</div>}
     </div>
@@ -421,7 +430,9 @@ export function BarChart({ data, height = 180, series = [{ key: 'value', color: 
         {data.map((d, i) => series.map((s, j) => {
           const h = ((d[s.key] || 0) / max) * (H - 2);
           return (
-            <rect key={`${i}-${j}`} x={i * groupW + groupW * 0.15 + j * barW} width={barW * 0.9} y={H - h} height={h} rx="0.6" fill={s.color}>
+            // style مش fill: خاصية fill ما بتقراش var(--…)، فاللون ما كانش هيمشي مع الثيم.
+            // الألوان الـhex اللي التقارير بتبعتها شغالة زي ما هي.
+            <rect key={`${i}-${j}`} x={i * groupW + groupW * 0.15 + j * barW} width={barW * 0.9} y={H - h} height={h} rx="0.6" style={{ fill: s.color }}>
               <title>{`${d.label}${s.label ? ` · ${s.label}` : ''}: ${format(d[s.key] || 0)}`}</title>
             </rect>
           );

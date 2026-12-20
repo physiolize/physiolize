@@ -5,9 +5,15 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, Users, CalendarCheck, PenLine, Wallet, UserPlus, CalendarDays, ListChecks, BarChart3, PackageOpen, Receipt } from 'lucide-react';
 import { useApp, useTable, useLookups } from '../lib/app.jsx';
 import { t, L } from '../lib/i18n.js';
-import { money, fmtTime, today, monthStart, relDay, patientName, personName, localDateOf, fmtDate, addDays } from '../lib/format.js';
+import { money, fmtTime, today, monthStart, relDay, patientName, personName, localDateOf, fmtDate, addDays, weekStart } from '../lib/format.js';
+import { openWeekdays, forecastWeek, staffDay } from '../lib/workdays.js';
+import { incomeRows, sumBetween } from '../lib/income.js';
 import { APPT_STATUS, label, tone } from '../lib/labels.js';
-import { PageHead, Panel, Stat, Empty, StatusChip, Avatar } from '../components/ui.jsx';
+import { PageHead, Panel, Stat, Empty, StatusChip, Avatar, BarChart } from '../components/ui.jsx';
+import Alerts from '../components/Alerts.jsx';
+import Insights from '../components/Insights.jsx';
+import { useAlertList } from '../lib/useAlerts.js';
+import { useRoleLabel } from '../lib/roles.js';
 
 export function VisitRow({ a, showTherapist = true }) {
   const { can } = useApp();
@@ -45,9 +51,15 @@ export default function Dashboard() {
   const appts = useTable('appointments');
   const sessions = useTable('treatment_sessions');
   const payments = useTable('payments');
+  const revenue = useTable('revenue_entries');
   const invoices = useTable('invoices');
   const items = useTable('inventory_items');
   const usages = useTable('package_usages');
+  const hours = useTable('clinic_hours');
+  const staff = useTable('memberships');
+  const staffHours = useTable('staff_hours');
+  const { stats, counts } = useAlertList();
+  const roleLabel = useRoleLabel();
   const { patientById } = useLookups();
   const nav = useNavigate();
   const cur = clinic?.currency || 'EGP';
@@ -55,10 +67,58 @@ export default function Dashboard() {
 
   const data = useMemo(() => {
     const todays = appts.filter((a) => localDateOf(a.starts_at) === d && a.status !== 'cancelled').sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-    const collected = payments.filter((p) => localDateOf(p.paid_at) >= monthStart(d)).reduce((s, p) => s + (p.kind === 'refund' ? -Number(p.amount) : Number(p.amount)), 0);
+    // دفعات الفواتير + الإيراد اليدوي (تأجير، كورس، بيع منتج) في حساب واحد.
+    const income = incomeRows(payments, revenue);
+    const collected = sumBetween(income, monthStart(d), d);
     const unpaid = invoices.filter((i) => i.status === 'issued' || i.status === 'partially_paid');
+
+    // إيراد الأسبوع مقابل **نفس الأيام** من الأسبوع اللي فات (قسم ٣ في البريف).
+    // المقارنة بنفس عدد الأيام عشان يوم الأربع ما يتقارنش بأسبوع كامل.
+    const paidBetween = (from, to) => sumBetween(income, from, to);
+    const wStart = weekStart(d);
+    const weekNow = paidBetween(wStart, d);
+    const weekPrev = paidBetween(addDays(wStart, -7), addDays(d, -7));
+    // أيام الشغل: من مواعيد العيادة لو متسجّلة، وإلا من شغلها الفعلي.
+    // التوقّع القديم كان بيضرب في 7، فعيادة قافلة الجمعة كان توقّعها
+    // مضروب بزيادة حوالي 17%.
+    const open = openWeekdays({
+      clinicHours: hours,
+      activityDates: appts.filter((a) => a.status !== 'cancelled').map((a) => localDateOf(a.starts_at)),
+      today: d,
+    });
+    // الإيراد يوم بيوم: أيام الشغل بس، الأسبوع ده مقابل نفس اليوم اللي فات.
+    // الأيام اللي لسه ما جتش بتطلع فاضية مش صفر مرسوم.
+    const byDay = [];
+    for (let i = 0; i < 7; i++) {
+      const day = addDays(wStart, i);
+      const wd = new Date(`${day}T12:00:00`).getDay();
+      if (!open.includes(wd)) continue;
+      byDay.push({ wd, now: day <= d ? paidBetween(day, day) : 0, prev: paidBetween(addDays(day, -7), addDays(day, -7)) });
+    }
+
+    // شفت النهارده: لو العيادة قافلة النهارده، مفيش حد. الموظف اللي ما
+    // اتسجّلش له مواعيد بيشتغل زي ما كان (قاعدة شاشة المواعيد نفسها).
+    const wdToday = new Date(`${d}T12:00:00`).getDay();
+    const clinicToday = hours.find((h) => Number(h.weekday) === wdToday) || null;
+    const closedToday = !open.includes(wdToday);
+    const onShift = closedToday ? [] : staff
+      .filter((m) => m.active)
+      .map((m) => ({ m, ...staffDay(staffHours, m.id, wdToday) }))
+      .filter((x) => x.works);
+
     return {
       todays,
+      byDay,
+      clinicToday,
+      closedToday,
+      onShift,
+      weekNow,
+      weekPrev,
+      // النسبة ليها معنى بس لو الأسبوع اللي فات فيه إيراد
+      weekDelta: weekPrev > 0 ? Math.round(((weekNow - weekPrev) / weekPrev) * 100) : null,
+      // متوسط يوم الشغل × أيام الشغل في الأسبوع. بيتخفي لو عدّى أقل من يومين شغل.
+      weekForecast: forecastWeek({ weekNow, weekStart: wStart, today: d, open }),
+      open,
       active: patients.filter((p) => p.status === 'active').length,
       cosign: sessions.filter((s) => s.status === 'awaiting_cosign').length,
       collected,
@@ -67,14 +127,20 @@ export default function Dashboard() {
       unbilled: unbilledVisits(appts, invoices, usages, addDays(d, -30)),
       newest: [...patients].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '')).slice(0, 5),
     };
-  }, [appts, payments, invoices, patients, sessions, items, usages, d]);
+  }, [appts, payments, revenue, invoices, patients, sessions, items, usages, hours, staff, staffHours, d]);
 
   const hour = new Date().getHours();
   const greet = t(hour < 12 ? 'greeting_morning' : 'greeting_evening', { name: personName(me)?.replace(/^(Dr\.|د\.)\s*/, '').split(' ')[0] });
+  // مواعيد العيادة في الترحيب: من المواعيد المتسجّلة بس. لو مش متسجّلة
+  // ما بنكتبش «من 9 لـ 5» من عندنا — ده يبقى رقم متأّلف.
+  const clock = (hhmm) => fmtTime(`${d}T${String(hhmm).slice(0, 5)}:00`);
+  const hoursLine = data.clinicToday?.closed ? t('clinic_closed_today')
+    : data.clinicToday ? t('clinic_open_today', { from: clock(data.clinicToday.opens_at), to: clock(data.clinicToday.closes_at) })
+    : null;
 
   return (
     <div className="rise">
-      <PageHead title={greet} subtitle={relDay(d)}
+      <PageHead title={greet} subtitle={hoursLine ? `${relDay(d)} · ${hoursLine}` : relDay(d)}
         actions={can('schedule.edit') && <button type="button" className="btn-primary btn-md" onClick={() => nav('/schedule/new')}><CalendarCheck size={18} />{t('book_visit')}</button>} />
       {subOff && (
         <div className="panel panel-pad mb-5 flex flex-col sm:flex-row sm:items-center gap-3 border-warn-400 bg-warn-50 dark:bg-night-elevated" role="status">
@@ -84,11 +150,45 @@ export default function Dashboard() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5">
+      <Alerts />
+
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 mb-5">
+        {can('reports.financial') && (
+          <Stat icon={BarChart3} label={t('revenue_this_week')} value={money(data.weekNow, cur)} to="/reports" hintWrap className="col-span-2 lg:col-span-1"
+            hint={
+              <span className="flex items-center gap-1.5 flex-wrap">
+                {data.weekDelta === null ? null : (
+                  <span className={data.weekDelta >= 0 ? 'text-ok-600' : 'text-bad-600'}>
+                    {data.weekDelta >= 0 ? '▲' : '▼'} {Math.abs(data.weekDelta)}%
+                  </span>
+                )}
+                <span>{data.weekDelta === null ? t('no_last_week') : t('vs_last_week')}</span>
+                {data.weekForecast !== null && (
+                  <span>· {t('week_forecast')} {money(data.weekForecast, cur)}</span>
+                )}
+              </span>
+            } />
+        )}
         {can('patients.view') && <Stat icon={Users} label={t('patients_in_care')} value={data.active} to="/patients" />}
         {can('schedule.view') && <Stat icon={CalendarDays} label={t('visits_today')} value={data.todays.length} to="/schedule" />}
         {can('clinical.view') && <Stat icon={PenLine} label={t('awaiting_cosign')} value={data.cosign} tone={data.cosign ? 'text-warn-600' : ''} to={can('sessions.cosign') ? '/cosign' : undefined} />}
         {can('reports.financial') && <Stat icon={Wallet} label={t('collected_month')} value={money(data.collected, cur)} to="/reports" />}
+      </div>
+
+      {/* ملاحظات ذكية + الإيراد يوم بيوم. لو مفيش ملاحظات، الرسم ياخد العرض كله. */}
+      <div className="grid lg:grid-cols-5 gap-4 mb-5">
+        {/* الاتنين بيملوا العرض لو التاني مش موجود: الملاحظات لو آخر عنصر، والرسم لو أول عنصر */}
+        <Insights weekDelta={data.weekDelta} stats={stats} unbilled={counts.unbilled} className="lg:col-span-2 last:lg:col-span-5" />
+        {can('reports.financial') && data.byDay.length > 0 && (
+          <Panel title={t('revenue_by_day')} className="lg:col-span-3 first:lg:col-span-5">
+            <BarChart height={200} format={(v) => money(v, cur)}
+              data={data.byDay.map((x) => ({ label: t(`weekday_${x.wd}`), now: x.now, prev: x.prev }))}
+              series={[
+                { key: 'prev', color: 'rgb(var(--brand-200))', label: t('chart_last_week') },
+                { key: 'now', color: 'rgb(var(--brand-600))', label: t('chart_this_week') },
+              ]} />
+          </Panel>
+        )}
       </div>
 
       <div className="grid lg:grid-cols-3 gap-4">
@@ -96,10 +196,33 @@ export default function Dashboard() {
           <Panel title={t('todays_visits')} className="lg:col-span-2" pad={false}
             actions={<Link to="/schedule" className="text-label-s text-teal-strong hover:underline">{t('full_schedule')}</Link>}>
             {data.todays.length ? <ul className="pt-2">{data.todays.map((a) => <VisitRow key={a.id} a={a} />)}</ul>
-              : <Empty icon={CalendarDays} title={t('no_visits_today')} />}
+              : <Empty art="schedule" icon={CalendarDays} title={t('no_visits_today')} />}
           </Panel>
         )}
         <div className="space-y-4">
+          {can('schedule.view') && (
+            <Panel title={t('shift_today')}
+              actions={<Link to="/shifts" className="text-label-s text-teal-strong hover:underline">{t('shift_schedule')}</Link>}>
+              {data.closedToday ? <p className="text-body-s muted">{t('clinic_closed_today')}</p> : (
+                <>
+                  <div className="text-caption muted mb-2">{t('on_shift_n', { n: data.onShift.length })}</div>
+                  <ul className="space-y-2.5">
+                    {data.onShift.map(({ m, row }) => (
+                      <li key={m.id} className="flex items-center gap-2.5">
+                        <Avatar name={personName(m)} size={30} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-label-s title truncate">{personName(m)}</span>
+                          <span className="block text-caption muted truncate">
+                            {roleLabel(m.role_key)}{row ? ` · ${clock(row.starts_at)} – ${clock(row.ends_at)}` : ''}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </Panel>
+          )}
           <Panel title={t('shortcuts')}>
             <div className="grid gap-2">
               {can('patients.edit') && <Link to="/patients/new" className="btn-secondary btn-md justify-start"><UserPlus size={18} />{t('new_patient')}</Link>}

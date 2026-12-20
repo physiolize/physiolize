@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import {
   LayoutDashboard, Sun as SunIcon, Users, CalendarDays, BarChart3, Receipt, Package, UserCog, Wallet,
   Settings, History, PanelLeftClose, PanelLeftOpen, Search, Cloud, CloudOff, RefreshCw, AlertTriangle,
-  Moon, Languages, ClipboardCheck, Menu, X, Building2, User, Banknote,
+  Moon, Languages, ClipboardCheck, Menu, X, Building2, User, Banknote, CalendarRange,
 } from 'lucide-react';
 import { useApp, useSyncState, useTable } from '../lib/app.jsx';
 import { SignOutButton } from './SignOut.jsx';
@@ -12,6 +12,9 @@ import { t, L, serverMessage } from '../lib/i18n.js';
 import { fmtDateTime, patientName, patientOtherName, personName, searchKey } from '../lib/format.js';
 import { asset, Modal, Avatar, useToast, clinicLogoUrl, useStaffPhoto } from './ui.jsx';
 import IosInstallHint from './IosInstall.jsx';
+import IdleGuard from './IdleGuard.jsx';
+import { erpDesign } from '../lib/flags.js';
+import { useAlertList } from '../lib/useAlerts.js';
 import { InvitePrompt } from '../pages/Access.jsx';
 
 export function useNav() {
@@ -21,6 +24,7 @@ export function useNav() {
     { to: '/today', label: t('nav_today'), icon: SunIcon, show: can('clinical.edit') },
     { to: '/patients', label: t('nav_patients'), icon: Users, show: can('patients.view') },
     { to: '/schedule', label: t('nav_schedule'), icon: CalendarDays, show: can('schedule.view') },
+    { to: '/shifts', label: t('shift_schedule'), icon: CalendarRange, show: can('schedule.view') },
     { to: '/cosign', label: t('nav_cosign'), icon: ClipboardCheck, show: can('sessions.cosign') },
     { to: '/billing', label: t('nav_billing'), icon: Receipt, show: can('billing.view') },
     { to: '/reports', label: t('nav_reports'), icon: BarChart3, show: can('reports.view') || can('reports.financial') },
@@ -33,15 +37,22 @@ export function useNav() {
   ].filter((i) => i.show), [can, me]);
 }
 
+// النقطة الخامسة بتظهر في التصميم الجديد بس: دي لونه الأصلي أبيض وأسود،
+// وهي الافتراضي لما العيادة ما تختارش لون.
 const THEME_DOTS = [['blue', '#1565a3'], ['green', '#1a6e4a'], ['pink', '#a8386e'], ['violet', '#5a4bab']];
+const MONO_DOT = ['erp', '#0b0b0c'];
 
 /** The four colours, in the bar, where anyone can reach them. Dark stays in the menu. */
 function ThemeDots() {
   const { prefs, setPrefs } = useApp();
-  const now = prefs.theme === 'light' || !prefs.theme ? 'blue' : prefs.theme;
+  const mono = erpDesign();
+  // من غير لون محفوظ: الأزرق هو الافتراضي في التصميم القديم، والأبيض والأسود في الجديد.
+  const fallback = mono ? 'erp' : 'blue';
+  const now = prefs.theme === 'light' || !prefs.theme ? fallback : prefs.theme;
+  const dots = mono ? [...THEME_DOTS, MONO_DOT] : THEME_DOTS;
   return (
     <div className="hidden sm:flex items-center gap-1.5 px-2 h-9 rounded-field" role="group" aria-label={t('theme')}>
-      {THEME_DOTS.map(([id, colour]) => (
+      {dots.map(([id, colour]) => (
         <button key={id} type="button" onClick={() => setPrefs({ theme: id })} aria-pressed={now === id}
           aria-label={t(`theme_${id}`)} title={t(`theme_${id}`)}
           className="w-[18px] h-[18px] rounded-full block transition-transform hover:scale-110"
@@ -124,7 +135,7 @@ function PatientSearch({ onClose }) {
               <Avatar name={patientName(p)} size={32} />
               <span className="min-w-0">
                 <span className="block text-label title truncate">{patientName(p)}</span>
-                <span className="block text-caption muted truncate"><span className="ltr">{p.file_number}</span> · {patientOtherName(p)}</span>
+                <span className="block text-caption muted truncate"><span className="ltr">{p.file_number}</span>{patientOtherName(p) ? ` · ${patientOtherName(p)}` : ''}</span>
               </span>
             </button>
           </li>
@@ -204,6 +215,7 @@ function UserMenu() {
 export default function Shell() {
   const { clinic, prefs, setPrefs, memberships, isDemo, signOut } = useApp();
   const items = useNav();
+  const alertCount = useAlertList().list.length;
   const loc = useLocation();
   const [search, setSearch] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -235,13 +247,23 @@ export default function Shell() {
 
   const nav = (
     <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto" aria-label={t('app_name')}>
-      {items.map(({ to, label: lb, icon: Icon }) => (
-        <NavLink key={to} to={to} title={collapsed ? lb : undefined}
-          className={`navlink ${isActive(to) ? 'navlink-on' : ''} ${collapsed ? 'lg:justify-center lg:px-2' : ''}`}>
-          <Icon size={18} className="flex-shrink-0" aria-hidden="true" />
-          <span className={`truncate ${collapsed ? 'lg:hidden' : ''}`}>{lb}</span>
-        </NavLink>
-      ))}
+      {items.map(({ to, label: lb, icon: Icon }) => {
+        // عدد التنبيهات على لوحة التحكم — من نفس المصدر اللي الشريط بيقرا منه،
+        // فلما تدوس «تمام» الرقم بينزل في نفس اللحظة.
+        const badge = to === '/dashboard' ? alertCount : 0;
+        return (
+          <NavLink key={to} to={to} title={collapsed ? lb : undefined}
+            className={`navlink relative ${isActive(to) ? 'navlink-on' : ''} ${collapsed ? 'lg:justify-center lg:px-2' : ''}`}>
+            <Icon size={18} className="flex-shrink-0" aria-hidden="true" />
+            <span className={`truncate ${collapsed ? 'lg:hidden' : ''}`}>{lb}</span>
+            {badge > 0 && (
+              <span className={`ms-auto min-w-5 h-5 px-1.5 rounded-full bg-warn-400 text-black text-[11px] font-bold leading-5 text-center tabular
+                ${collapsed ? 'lg:absolute lg:top-1 lg:end-1 lg:ms-0 lg:min-w-4 lg:h-4 lg:leading-4 lg:px-1 lg:text-[10px]' : ''}`}
+                aria-label={t('alerts_badge', { n: badge })}>{badge}</span>
+            )}
+          </NavLink>
+        );
+      })}
     </nav>
   );
 
@@ -249,7 +271,8 @@ export default function Shell() {
     <div className="min-h-screen flex">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 btn-primary btn-sm">{t('skip_to_content')}</a>
       {/* Desktop sidebar */}
-      <aside className={`hidden lg:flex flex-col bg-surface border-e line flex-shrink-0 sticky top-0 h-screen transition-[width] duration-200 no-print ${collapsed ? 'w-16' : 'w-64'}`}>
+      {/* app-sidebar: نقطة تعليق لثيم ERP (شريط أسود مدوّر) — src/index.css */}
+      <aside className={`app-sidebar hidden lg:flex flex-col bg-surface border-e line flex-shrink-0 sticky top-0 h-screen transition-[width] duration-200 no-print ${collapsed ? 'w-16' : 'w-64'}`}>
         <div className="h-16 flex items-center justify-between px-3 border-b line">
           {!collapsed && (
             <Link to="/" className="flex items-center overflow-hidden" aria-label={t('app_name')}>
@@ -329,6 +352,7 @@ export default function Shell() {
         </main>
       </div>
       {search && <PatientSearch onClose={() => setSearch(false)} />}
+      <IdleGuard />
     </div>
   );
 }

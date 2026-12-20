@@ -70,7 +70,7 @@ export default function Expenses() {
               </tr>))}
             </tbody>
           </table>
-        ) : <Empty />}
+        ) : <Empty art="billing" />}
       </div>
       {edit && <ExpenseModal expense={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
     </div>

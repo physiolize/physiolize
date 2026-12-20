@@ -45,6 +45,7 @@ export const TABLES = [
   { name: 'clinic_holidays' },
   { name: 'staff_hours' },
   { name: 'cash_closings' },
+  { name: 'revenue_entries' },
 ];
 const KEY = Object.fromEntries(TABLES.map((t) => [t.name, t.key || 'id']));
 const COLS = Object.fromEntries(TABLES.map((t) => [t.name, t.columns || '*']));
