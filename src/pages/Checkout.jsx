@@ -7,7 +7,7 @@ import { useApp } from '../lib/app.jsx';
 import { supabase } from '../lib/supabase.js';
 import { t, getLang, serverMessage } from '../lib/i18n.js';
 import { PLANS, ANNUAL_MONTHS } from '../lib/subscription.js';
-import { AuthFrame } from './Auth.jsx';
+import { AuthFrame, AuthAfter, GoogleButton } from './Auth.jsx';
 import { PAY_NUMBER } from './Access.jsx';
 import { Input, Select, useToast } from '../components/ui.jsx';
 
@@ -184,9 +184,11 @@ export default function Checkout() {
   );
   let n = 0;
   return (
-    <AuthFrame wide after={!session && <p className="text-center text-body text-brand-200 mt-5">{t('have_account')} <Link to="/login" className="text-white underline">{t('sign_in')}</Link></p>}>
+    <AuthFrame wide after={!session && <AuthAfter text={t('have_account')} to="/login" link={t('sign_in')} />}>
       <h2 className="text-title-2 title">{t('checkout_title')}</h2>
       <p className="muted mt-1 mb-6">{t('checkout_sub')}</p>
+      {/* بجوجل: بيرجع هنا وهو داخل، فمش هيحتاج يكتب إيميل وباسورد. */}
+      {!session && <GoogleButton next="subscribe" label={t('sign_up_with_google')} />}
       <form onSubmit={submit} className="space-y-8" noValidate>
         {step(++n, t('choose_plan'), (
           <>

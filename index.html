@@ -28,11 +28,9 @@
         var f = JSON.parse(localStorage.getItem('physiolize:flags') || '{}');
         if (q === 'erp') { f.design = 'erp'; localStorage.setItem('physiolize:flags', JSON.stringify(f)); }
         else if (q !== null) { delete f.design; localStorage.setItem('physiolize:flags', JSON.stringify(f)); }
-        if (f.design === 'erp') {
-          document.documentElement.dataset.design = 'erp';
-          /* لون محفوظ؟ يفضل. مفيش؟ الأبيض والأسود هو الافتراضي. */
-          if (['blue', 'green', 'pink', 'violet'].indexOf(t) < 0) document.documentElement.dataset.theme = 'erp';
-        }
+        /* الألوان نفس ألوان الصفحة الرئيسية في كل التصميمات: لو مفيش لون
+           محفوظ، الأزرق. الأبيض والأسود اتشال. */
+        if (f.design === 'erp') document.documentElement.dataset.design = 'erp';
       } catch (e) { /* private mode: the default blue is fine */ }
     </script>
   </head>

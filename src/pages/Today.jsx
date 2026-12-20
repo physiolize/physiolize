@@ -14,12 +14,17 @@ export default function Today() {
   const sessions = useTable('treatment_sessions');
   const patients = useTable('patients');
   const plans = useTable('treatment_plans');
+  const staffRows = useTable('appointment_staff');
   const { patientById } = useLookups();
   const d = today();
 
   const data = useMemo(() => {
     const mine = appts.filter((a) => a.therapist_id === me?.id);
-    const todays = mine.filter((a) => localDateOf(a.starts_at) === d && a.status !== 'cancelled').sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+    // الجلسات اللي أنا فيها دكتور زيادة بتظهر في يومي كمان. النوت بيكتبها
+    // الدكتور الأساسي، فمش بتتحسب في «نوتس محتاجة تتكتب».
+    const coIds = new Set(staffRows.filter((r) => !r.deleted_at && r.membership_id === me?.id).map((r) => r.appointment_id));
+    const todays = appts.filter((a) => (a.therapist_id === me?.id || coIds.has(a.id)) && localDateOf(a.starts_at) === d && a.status !== 'cancelled')
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
     const noted = new Set(sessions.map((s) => s.appointment_id).filter(Boolean));
     const toWrite = mine.filter((a) => ['checked_in', 'completed'].includes(a.status) && !noted.has(a.id) && localDateOf(a.starts_at) >= fmtIso(-14))
       .sort((a, b) => b.starts_at.localeCompare(a.starts_at));
@@ -28,7 +33,7 @@ export default function Today() {
     const myPatients = patients.filter((p) => p.primary_therapist_id === me?.id && p.status === 'active');
     const handoffs = plans.filter((x) => x.therapist_id === me?.id && !x.acknowledged_at && !x.deleted_at && x.status === 'active');
     return { todays, toWrite, drafts, toCosign, myPatients, handoffs };
-  }, [appts, sessions, patients, plans, me, d, can]);
+  }, [appts, sessions, patients, plans, staffRows, me, d, can]);
 
   return (
     <div className="rise">

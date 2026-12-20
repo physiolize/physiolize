@@ -42,6 +42,7 @@ const Shifts = lazy(() => import('./pages/Shifts.jsx'));
 const Profile = lazy(() => import('./pages/Profile.jsx'));
 const Print = lazy(() => import('./pages/Print.jsx'));
 const Landing = lazy(() => import('./pages/Landing.jsx'));
+const Legal = lazy(() => import('./pages/Legal.jsx'));
 const Checkout = lazy(() => import('./pages/Checkout.jsx'));
 
 function Loading() {
@@ -143,6 +144,8 @@ function App() {
         <Route path="/onboarding" element={<Onboarding />} />
         <Route path="/print/:kind/:id" element={<Print />} />
         <Route path="/welcome" element={<Landing />} />
+        <Route path="/privacy" element={<Legal kind="privacy" />} />
+        <Route path="/terms" element={<Legal kind="terms" />} />
         {!IS_LOCAL && <Route path="/demo" element={<DemoStart />} />}
         {!IS_LOCAL && <Route path="/admin/payments" element={<AdminPayments />} />}
         <Route element={<Gate />}>

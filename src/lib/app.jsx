@@ -54,15 +54,15 @@ export function AppProvider({ children }) {
     document.documentElement.classList.toggle('dark', dark);
     // الشكل واللون بقوا منفصلين:
     //   data-design="erp" = الشكل الجديد (خطوط، أنصاف أقطار، حركة، شريط جانبي)
-    //   data-theme        = اللون (أزرق/أخضر/وردي/بنفسجي، أو erp أبيض وأسود)
+    //   data-theme        = اللون (أزرق/أخضر/وردي/بنفسجي — نفس الصفحة الرئيسية)
     // كده العيادة تختار لونها وتفضل في التصميم الجديد.
     if (erpDesign()) document.documentElement.dataset.design = 'erp';
     else delete document.documentElement.dataset.design;
-    // 'erp' هنا لون خامس (أبيض وأسود)، وهو الافتراضي لما التصميم شغّال
-    // وصاحب العيادة لسه ما اختارش لون.
-    const picked = LIGHT_THEMES.includes(theme) ? theme : (erpDesign() ? 'erp' : 'blue');
+    // نفس ألوان الصفحة الرئيسية في كل التصميمات. لون غير معروف (زي الأبيض
+    // والأسود القديم) بيرجع أزرق.
+    const picked = LIGHT_THEMES.includes(theme) ? theme : (dark ? (LIGHT_THEMES.includes(prefs.lastLight) ? prefs.lastLight : 'blue') : 'blue');
     document.documentElement.dataset.theme = picked;
-  }, [prefs.theme]);
+  }, [prefs.theme, prefs.lastLight]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session || null));

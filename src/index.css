@@ -453,19 +453,9 @@ thead .net-sticky { background: rgb(var(--ink-50)); }
   color-scheme: dark;
 }
 
-/* ── الظل: الأسلوب الملموس الناعم (neumorphic) بتاع الثيمات القديمة بيتلغي،
-      والكروت بتبقى مسطّحة. مكتوب بـ --ink-900 مش بأسود ثابت، عشان يشتغل مع
-      أي لوحة ألوان: مع الأزرق بيبقى ظل مايل للكحلي، ومع الوردي مايل للنبيتي. */
-:root[data-design="erp"] {
-  --lift:   0 1px 2px rgb(var(--ink-900) / .04), 0 12px 32px -8px rgb(var(--ink-900) / .10);
-  --lift-s: 0 1px 2px rgb(var(--ink-900) / .04);
-  --press:  inset 0 0 0 1px rgb(var(--ink-200));
-}
-:root[data-design="erp"].dark {
-  --lift:   0 1px 2px rgb(0 0 0 / .40), 0 12px 32px -8px rgb(0 0 0 / .55);
-  --lift-s: 0 1px 2px rgb(0 0 0 / .40);
-  --press:  inset 0 0 0 1px rgb(var(--ink-200));
-}
+/* ── الظل: نفس الأسلوب الملموس الناعم بتاع الصفحة الرئيسية (--lift و--press
+      من الثيمات نفسها). التصميم الجديد بياخد شكله ومقاساته بس، والألوان
+      والملمس زي الصفحة الرئيسية بالظبط. ── */
 
 /* ── أنصاف الأقطار (قسم ٦): shell 28 · cards 16 · buttons 8 · pills 99 ──── */
 :root[data-design="erp"] .rounded-xl2   { border-radius: 28px; }
@@ -535,89 +525,29 @@ thead .net-sticky { background: rgb(var(--ink-50)); }
   :root[data-design="erp"] .empty-art { width: 108px; height: 108px; }
 }
 
-/* ── الشريط الجانبي الأسود المدوّر (قسم ٦) ──────────────────────────────
-      بيشتغل على المطوي والمفتوح. الطيّ نفسه لسه بزرار المستخدم —
-      البريف عايزه أيقونات بس، بس سيبنا له الاختيار لأن الأسماء بتفيد
-      الموظف الجديد. --side بينعكس في الوضع الليلي (أبيض) زي ما البريف قال. */
-/* --side = لون الشريط الجانبي. بياخد أغمق درجة من لون السمة نفسها، مش من
-   سلّم الحبر — كده الشريط والأزرار من نفس العيلة اللونية بدل ما كل واحد
-   بلون. التوزيع بيطلع 60/30/10: الخلفية (--surface) هي الـ60، الشريط
-   (--brand-900) هو الـ30، والأزرار (--brand-600) هي الـ10.
-
-   اخترنا 900 مش 800 بعد قياس التباين: روابط التنقل غير النشِطة بتترسم
-   بشفافية 62%، وفوق 800 بتدّي 4.14–4.49 (ساقطة تحت 4.5). فوق 900 بتدّي
-   4.84–5.18 في الأربع لوحات. */
-:root[data-design="erp"] { --side: var(--brand-900); }
-/* أبيض وأسود: سلّم الـbrand بتاعه مقلوب (600 أغمق من 900)، فبياخد الحبر */
-:root[data-design="erp"][data-theme="erp"] { --side: var(--ink-900); }
-:root[data-design="erp"].dark { --side: var(--ink-900); }
-
+/* ── الشريط الجانبي: فاتح وطالع من الخلفية بنفس ملمس الصفحة الرئيسية ────
+      شكله المدوّر والعايم من التصميم الجديد، بس لونه من نفس السطح وظله
+      الناعم (--lift) زي كروت الصفحة الرئيسية. لون السمة بيظهر في الرابط
+      النشِط والأزرار بس، مش في الشريط كله. */
 :root[data-design="erp"] .app-sidebar {
-  background: rgb(var(--side));
-  color: rgb(var(--surface));
+  background: rgb(var(--surface));
   border: 0;
   border-radius: var(--r-sidebar, 22px);
   margin: 14px 0 14px 14px;
   height: calc(100vh - 28px);
-  box-shadow: 0 1px 2px rgb(11 11 12 / .06), 0 16px 40px -12px rgb(11 11 12 / .28);
+  box-shadow: var(--lift);
   overflow: clip;
 }
 /* في الـRTL الهامش بيبقى على اليمين */
 :root[data-design="erp"][dir="rtl"] .app-sidebar { margin: 14px 14px 14px 0; }
 
-:root[data-design="erp"].dark .app-sidebar {
-  box-shadow: 0 1px 2px rgb(0 0 0 / .30), 0 16px 40px -12px rgb(0 0 0 / .45);
+:root[data-design="erp"] .app-sidebar .navlink { border-radius: 14px; }
+:root[data-design="erp"] .app-sidebar .navlink-on,
+:root[data-design="erp"] .app-sidebar .navlink-on:hover {
+  background: rgb(var(--surface));
+  color: var(--primary-text);
+  box-shadow: var(--press);
 }
-
-/* الفواصل جوه الشريط بتبقى شفافة من لون النص بدل لون الخطوط العادي */
-:root[data-design="erp"] .app-sidebar .border-b,
-:root[data-design="erp"] .app-sidebar .border-t {
-  border-color: rgb(var(--surface) / .14);
-}
-
-/* روابط التنقل جوه الشريط */
-:root[data-design="erp"] .app-sidebar .navlink {
-  color: rgb(var(--surface) / .62);
-  border-radius: 14px;
-}
-:root[data-design="erp"] .app-sidebar .navlink:hover {
-  color: rgb(var(--surface));
-  background: rgb(var(--surface) / .10);
-}
-:root[data-design="erp"] .app-sidebar .navlink-on {
-  color: rgb(var(--surface));
-  background: rgb(var(--surface) / .16);
-}
-:root[data-design="erp"] .app-sidebar .btn-ghost {
-  color: rgb(var(--surface) / .62);
-}
-:root[data-design="erp"] .app-sidebar .btn-ghost:hover {
-  color: rgb(var(--surface));
-  background: rgb(var(--surface) / .10);
-}
-/* كارت اسم العيادة تحت */
-:root[data-design="erp"] .app-sidebar .bg-brand-50,
-:root[data-design="erp"] .app-sidebar .dark\:bg-night-elevated {
-  background: rgb(var(--surface) / .10) !important;
-}
-/* النص جوه الشريط لازم ياخد لونه من --surface مش من سلّم الحبر: سلّم الحبر
-   هو نفسه اللي الشريط متلوّن بيه، فـ.title كان بيطلع أسود على أسود (تباين
-   1.0، مش ظاهر خالص) في اللون الأبيض والأسود، وباهت في باقي اللوحات. */
-:root[data-design="erp"] .app-sidebar .title {
-  color: rgb(var(--surface));
-}
-:root[data-design="erp"] .app-sidebar .muted,
-:root[data-design="erp"] .app-sidebar .text-accent-600 {
-  color: rgb(var(--surface) / .62);
-}
-:root[data-design="erp"] .app-sidebar .text-brand-600,
-:root[data-design="erp"] .app-sidebar .dark\:text-brand-300 {
-  color: rgb(var(--surface)) !important;
-}
-
-/* اللوجو جوه الشريط لازم ينقلب عشان يبان على الأسود */
-:root[data-design="erp"] .app-sidebar img[src*="/brand/"] { filter: brightness(0) invert(1); }
-:root[data-design="erp"].dark .app-sidebar img[src*="/brand/"] { filter: brightness(0); }
 
 /* ── الجداول تبقى كروت على الموبايل (قسم 6b) ────────────────────────────
       كل صف بيبقى كارت، وكل خانة سطر «العنوان: القيمة».

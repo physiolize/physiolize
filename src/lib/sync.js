@@ -46,6 +46,22 @@ export const TABLES = [
   { name: 'staff_hours' },
   { name: 'cash_closings' },
   { name: 'revenue_entries' },
+  // أكتر من دكتور في الجلسة (كل العيادات)
+  { name: 'appointment_staff' },
+  // موديول الأطفال: الجداول دي فاضية في أي عيادة مش «عيادة أطفال»
+  { name: 'guardians' },
+  { name: 'patient_guardians' },
+  { name: 'consents' },
+  { name: 'assessment_tools', scope: 'templates' },
+  { name: 'dev_assessments' },
+  { name: 'dev_assessment_results' },
+  { name: 'classification_records' },
+  { name: 'milestone_items', scope: 'templates' },
+  { name: 'patient_milestones' },
+  { name: 'goals' },
+  { name: 'goal_reviews' },
+  { name: 'care_plans' },
+  { name: 'care_plan_lines' },
 ];
 const KEY = Object.fromEntries(TABLES.map((t) => [t.name, t.key || 'id']));
 const COLS = Object.fromEntries(TABLES.map((t) => [t.name, t.columns || '*']));

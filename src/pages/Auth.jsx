@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, MailCheck, Languages, Building2 } from 'lucide-react';
 import { supabase, linkClient, linkTokens } from '../lib/supabase.js';
-import { IS_LOCAL } from '../lib/config.js';
+import { IS_LOCAL, SUPABASE_URL, SUPABASE_KEY } from '../lib/config.js';
 import { InvitePrompt } from './Access.jsx';
 import { useApp } from '../lib/app.jsx';
 import { SignOutButton } from '../components/SignOut.jsx';
@@ -15,25 +15,41 @@ import { redeemPromo } from '../lib/subscription.js';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const appUrl = (path = '') => `${window.location.origin}${import.meta.env.BASE_URL}${path.replace(/^\//, '')}`;
 
+// صفحات الدخول بنفس شكل الصفحة الرئيسية: نفس الخلفية الفاتحة، نفس الكارت
+// الطالع بظل ناعم، ونفس حركة النزول الهادية. الحركة بتقف لوحدها لو الجهاز
+// مظبوط على «تقليل الحركة».
 export function AuthFrame({ children, after, wide }) {
   const { prefs, setPrefs } = useApp();
   return (
-    <div className="min-h-screen bg-brand-600 flex items-center justify-center p-4">
-      <button type="button" onClick={() => setPrefs({ lang: prefs.lang === 'ar' ? 'en' : 'ar' })}
-        className="absolute top-4 end-4 inline-flex items-center gap-1.5 text-label-s text-brand-200 hover:text-white">
-        <Languages size={16} />{t('switch_language')}
-      </button>
-      <div className={`w-full ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
-        <div className="text-center mb-7 flex flex-col items-center">
+    <div className="lp min-h-screen flex flex-col overflow-x-hidden">
+      <header className="lp-wrap h-[72px] flex items-center justify-between gap-4">
+        <Link to="/welcome" aria-label={t('app_name')} className="lp-enter">
+          <img src={asset('brand/physiolize-horizontal-crimson-navy.svg')} alt="" className="h-8 w-auto dark:brightness-0 dark:invert" />
+        </Link>
+        <button type="button" onClick={() => setPrefs({ lang: prefs.lang === 'ar' ? 'en' : 'ar' })}
+          className="lp-btn-sm lp-ghost lp-enter">
+          <Languages size={16} />{t('switch_language')}
+        </button>
+      </header>
+      <main className="flex-1 flex items-center justify-center px-4 py-8">
+        <div className={`w-full ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
           <h1 className="sr-only">{t('app_name')}</h1>
-          <Link to="/welcome" aria-label={t('app_name')}><img src={asset('brand/physiolize-lockup-ivory.svg')} alt="" style={{ height: 96 }} /></Link>
-          <p className="text-brand-300 text-body mt-3">{t('tagline')}</p>
+          <p className="lp-text text-center mb-6 lp-enter" style={{ animationDelay: '80ms' }}>{t('tagline')}</p>
+          <div className="lp-card auth-card lp-enter" style={{ animationDelay: '140ms' }}>{children}</div>
+          {after && <div className="lp-enter" style={{ animationDelay: '220ms' }}>{after}</div>}
+          <p className="text-center text-caption lp-text mt-8" dir="ltr">© {new Date().getFullYear()} Physiolize</p>
         </div>
-        <div className="bg-white dark:bg-night-surface rounded-xl2 shadow-lifted p-6 sm:p-8">{children}</div>
-        {after}
-        <p className="text-center text-caption text-brand-300 mt-6" dir="ltr">© {new Date().getFullYear()} Physiolize</p>
-      </div>
+      </main>
     </div>
+  );
+}
+
+/** السطر اللي تحت الكارت: «عندك حساب؟ ادخل». */
+export function AuthAfter({ text, to, link }) {
+  return (
+    <p className="text-center lp-text mt-6">
+      {text} <Link to={to} className="lp-accent font-semibold hover:underline">{link}</Link>
+    </p>
   );
 }
 
@@ -45,13 +61,76 @@ function PasswordInput({ label, value, onChange, autoComplete, error, hint }) {
       <div className="relative">
         <input id={`pw-${autoComplete}`} dir="ltr" type={show ? 'text' : 'password'} className="field pe-11" value={value} onChange={(e) => onChange(e.target.value)}
           autoComplete={autoComplete} aria-invalid={error ? 'true' : undefined} />
-        <button type="button" className="absolute inset-y-0 end-0 px-3 muted" onClick={() => setShow(!show)} aria-label={show ? 'Hide' : 'Show'}>
+        <button type="button" className="absolute inset-y-0 end-0 px-3 muted" onClick={() => setShow(!show)} aria-label={show ? t('hide_password') : t('show_password')}>
           {show ? <EyeOff size={18} /> : <Eye size={18} />}
         </button>
       </div>
       {error ? <div className="error-text">{error}</div> : hint ? <div className="hint">{hint}</div> : null}
     </div>
   );
+}
+
+// زرار جوجل بيظهر بس لو جوجل متفعّل في Supabase. لحد ما يتفعّل، الصفحة
+// بتفضل زي ما هي من غير زرار يدّي خطأ. النتيجة بتتحفظ للجلسة كلها.
+let googleState = null;
+function useGoogleEnabled() {
+  const [on, setOn] = useState(googleState === true);
+  useEffect(() => {
+    if (IS_LOCAL || googleState !== null) return undefined;
+    let live = true;
+    fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_KEY } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s) => { googleState = !!s?.external?.google; if (live) setOn(googleState); })
+      .catch(() => { /* من غير نت: الزرار مش هيظهر، والدخول بالإيميل شغال */ });
+    return () => { live = false; };
+  }, []);
+  return on;
+}
+
+const GoogleMark = () => (
+  <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+    <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+    <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+    <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+  </svg>
+);
+
+/** «كمّل بجوجل». next = الصفحة اللي يرجع عليها بعد ما جوجل يوافق. */
+export function GoogleButton({ next = 'login', label }) {
+  const on = useGoogleEnabled();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (!on) return null;
+  const go = async () => {
+    setBusy(true); setError('');
+    const { error: err } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: appUrl(next), queryParams: { prompt: 'select_account' } },
+    });
+    // لو نجح، المتصفح بيروح لجوجل ومش هنرجع هنا.
+    if (err) { setBusy(false); setError(authError(err)); }
+  };
+  return (
+    <div>
+      <button type="button" onClick={go} disabled={busy} className="lp-btn-md lp-ghost w-full">
+        <GoogleMark />{busy ? t('loading') : (label || t('continue_with_google'))}
+      </button>
+      {error && <div className="error-text mt-2" role="alert">{error}</div>}
+      <div className="flex items-center gap-3 my-5 text-caption muted" aria-hidden="true">
+        <span className="flex-1 border-t line" />{t('or_email')}<span className="flex-1 border-t line" />
+      </div>
+    </div>
+  );
+}
+
+// رسايل الخطأ: بالعربي، ومن غير ما تقول إن الإيميل ده موجود عندنا ولا لأ.
+function authError(err) {
+  const m = `${err?.message || ''} ${err?.code || ''}`;
+  if (/network|fetch|Failed to fetch/i.test(m)) return t('online_only');
+  if (err?.status === 429 || /rate limit|too many/i.test(m)) return t('too_many_attempts');
+  if (/not confirmed|email_not_confirmed/i.test(m)) return t('email_not_confirmed');
+  return t('bad_login');
 }
 
 export function Login() {
@@ -71,7 +150,7 @@ export function Login() {
     const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     if (err) {
       setBusy(false);
-      setError(/network|fetch/i.test(err.message) ? t('online_only') : t('bad_login'));
+      setError(authError(err));
       return;
     }
     // الحساب من غير خطوتين بيعدّي زي ما هو؛ مفيش أي تغيير عليه.
@@ -119,13 +198,15 @@ export function Login() {
   }
 
   return (
-    <AuthFrame after={<p className="text-center text-body text-brand-200 mt-5">{t('no_account')} <Link to="/subscribe" className="text-white underline">{t('subscribe_open_clinic')}</Link></p>}>
-      <h2 className="text-title-3 title mb-5">{t('sign_in_title')}</h2>
+    <AuthFrame after={!IS_LOCAL && <AuthAfter text={t('no_account')} to="/subscribe" link={t('subscribe_open_clinic')} />}>
+      <h2 className="text-title-2 title mb-1">{t('sign_in_title')}</h2>
+      <p className="muted text-body-s mb-6">{t('sign_in_sub')}</p>
       <IosInstallHint />
+      <GoogleButton next="login" />
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Input label={t('email')} type="email" autoComplete="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />
         <PasswordInput label={t('password')} value={password} onChange={setPassword} autoComplete="current-password" />
-        <div className="text-end -mt-2"><Link to="/forgot-password" className="text-label-s text-teal-strong hover:underline">{t('forgot_password')}</Link></div>
+        <div className="text-end -mt-2"><Link to="/forgot-password" className="text-label-s lp-accent hover:underline">{t('forgot_password')}</Link></div>
         {error && <div className="error-text" role="alert">{error}</div>}
         <button type="submit" className="btn-primary btn-lg w-full" disabled={busy}>{busy ? t('loading') : t('sign_in')}</button>
         <p className="text-caption muted text-center">{t('terms_note')}</p>
@@ -150,7 +231,7 @@ export function SignUp() {
     setBusy(true);
     const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: appUrl('') } });
     setBusy(false);
-    if (error) return setErrors({ form: error.message });
+    if (error) return setErrors({ form: authError(error) });
     if (!data.session) setSent(true);
   };
   if (sent) {
@@ -166,8 +247,9 @@ export function SignUp() {
     );
   }
   return (
-    <AuthFrame after={<p className="text-center text-body text-brand-200 mt-5">{t('have_account')} <Link to="/login" className="text-white underline">{t('sign_in')}</Link></p>}>
+    <AuthFrame after={<AuthAfter text={t('have_account')} to="/login" link={t('sign_in')} />}>
       <h2 className="text-title-3 title mb-5">{t('sign_up_title')}</h2>
+      <GoogleButton next="subscribe" label={t('sign_up_with_google')} />
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Input label={t('email')} type="email" autoComplete="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} />
         <PasswordInput label={t('password')} value={password} onChange={setPassword} autoComplete="new-password" error={errors.password} hint={t('password_hint')} />
@@ -195,19 +277,32 @@ function ForgotPasswordByEmail() {
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
     if (!EMAIL_RE.test(email.trim())) return setError(t('enter_valid_email'));
-    await linkClient.auth.resetPasswordForEmail(email.trim(), { redirectTo: appUrl('reset-password') });
+    setBusy(true); setError('');
+    const { error: err } = await linkClient.auth.resetPasswordForEmail(email.trim(), { redirectTo: appUrl('reset-password') });
+    setBusy(false);
+    // الرسالة واحدة سواء الإيميل عندنا أو لأ، عشان محدش يعرف مين مسجّل.
+    // بس لو النت قاطع أو كتر الطلبات، لازم نقول له بدل ما نكدب ونقول اتبعت.
+    if (err && (/network|fetch/i.test(err.message) || err.status === 429 || /rate limit/i.test(err.message))) return setError(authError(err));
     setSent(true);
   };
   return (
-    <AuthFrame after={<p className="text-center mt-5"><Link to="/login" className="text-body text-brand-200 hover:text-white">{t('back_to_sign_in')}</Link></p>}>
-      <h2 className="text-title-3 title mb-4">{t('reset_title')}</h2>
-      {sent ? <p className="text-body">{t('reset_sent', { email })}</p> : (
+    <AuthFrame after={<AuthAfter text="" to="/login" link={t('back_to_sign_in')} />}>
+      <h2 className="text-title-2 title mb-1">{t('reset_title')}</h2>
+      {sent ? (
+        <div className="text-center py-2 lp-swap" role="status">
+          <MailCheck size={40} className="mx-auto lp-accent" />
+          <p className="text-body mt-3">{t('reset_sent', { email })}</p>
+          <p className="text-caption muted mt-2">{t('reset_spam_hint')}</p>
+        </div>
+      ) : (
         <form onSubmit={submit} className="space-y-4" noValidate>
+          <p className="muted text-body-s mb-2">{t('reset_sub')}</p>
           <Input label={t('email')} type="email" autoComplete="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} error={error} />
-          <button type="submit" className="btn-primary btn-lg w-full">{t('reset_send')}</button>
+          <button type="submit" className="btn-primary btn-lg w-full" disabled={busy}>{busy ? t('loading') : t('reset_send')}</button>
         </form>
       )}
     </AuthFrame>

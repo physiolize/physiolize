@@ -43,7 +43,7 @@ export function startTableCards() {
     requestAnimationFrame(run);
   };
 
-  const active = () => media.matches && document.documentElement.dataset.theme === 'erp';
+  const active = () => media.matches && document.documentElement.dataset.design === 'erp';
 
   const sync = () => {
     if (active() && !observer) {

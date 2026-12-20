@@ -13,7 +13,6 @@ import { fmtDateTime, patientName, patientOtherName, personName, searchKey } fro
 import { asset, Modal, Avatar, useToast, clinicLogoUrl, useStaffPhoto } from './ui.jsx';
 import IosInstallHint from './IosInstall.jsx';
 import IdleGuard from './IdleGuard.jsx';
-import { erpDesign } from '../lib/flags.js';
 import { useAlertList } from '../lib/useAlerts.js';
 import { InvitePrompt } from '../pages/Access.jsx';
 
@@ -37,30 +36,7 @@ export function useNav() {
   ].filter((i) => i.show), [can, me]);
 }
 
-// النقطة الخامسة بتظهر في التصميم الجديد بس: دي لونه الأصلي أبيض وأسود،
-// وهي الافتراضي لما العيادة ما تختارش لون.
-const THEME_DOTS = [['blue', '#1565a3'], ['green', '#1a6e4a'], ['pink', '#a8386e'], ['violet', '#5a4bab']];
-const MONO_DOT = ['erp', '#0b0b0c'];
-
-/** The four colours, in the bar, where anyone can reach them. Dark stays in the menu. */
-function ThemeDots() {
-  const { prefs, setPrefs } = useApp();
-  const mono = erpDesign();
-  // من غير لون محفوظ: الأزرق هو الافتراضي في التصميم القديم، والأبيض والأسود في الجديد.
-  const fallback = mono ? 'erp' : 'blue';
-  const now = prefs.theme === 'light' || !prefs.theme ? fallback : prefs.theme;
-  const dots = mono ? [...THEME_DOTS, MONO_DOT] : THEME_DOTS;
-  return (
-    <div className="hidden sm:flex items-center gap-1.5 px-2 h-9 rounded-field" role="group" aria-label={t('theme')}>
-      {dots.map(([id, colour]) => (
-        <button key={id} type="button" onClick={() => setPrefs({ theme: id })} aria-pressed={now === id}
-          aria-label={t(`theme_${id}`)} title={t(`theme_${id}`)}
-          className="w-[18px] h-[18px] rounded-full block transition-transform hover:scale-110"
-          style={{ background: colour, outline: now === id ? '2px solid var(--primary-text)' : 'none', outlineOffset: 2 }} />
-      ))}
-    </div>
-  );
-}
+// اختيار اللون اتنقل لصفحة «ملفي» (ThemePicker في ui.jsx).
 
 function SyncBadge() {
   const s = useSyncState();
@@ -331,7 +307,6 @@ export default function Shell() {
             )}
             <button type="button" onClick={() => setSearch(true)} className="sm:hidden btn-ghost btn-icon" aria-label={t('find_patient')}><Search size={18} /></button>
             <SyncBadge />
-            <ThemeDots />
             <button type="button" className="btn-ghost btn-sm hidden sm:inline-flex font-semibold tracking-wide"
               onClick={() => setPrefs({ lang: prefs.lang === 'ar' ? 'en' : 'ar' })} aria-label={t('switch_language')} title={t('switch_language')}>
               {t('lang_short')}

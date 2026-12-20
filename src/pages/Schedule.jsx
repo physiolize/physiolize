@@ -151,8 +151,16 @@ export function Schedule() {
   const [reminders, setReminders] = useState(false);
   const setParam = (k, v) => { const n = new URLSearchParams(params); if (v) n.set(k, v); else n.delete(k); setParams(n, { replace: true }); };
 
-  const dayAppts = useMemo(() => appts.filter((a) => localDateOf(a.starts_at) === day && (!therapistFilter || a.therapist_id === therapistFilter))
-    .sort((a, b) => a.starts_at.localeCompare(b.starts_at)), [appts, day, therapistFilter]);
+  // الدكاترة الزيادة في كل معاد: المعاد بيظهر في عمود كل واحد فيهم كمان.
+  const staffRows = useTable('appointment_staff');
+  const coBy = useMemo(() => {
+    const m = {};
+    for (const r of staffRows) if (!r.deleted_at) (m[r.appointment_id] ||= []).push(r.membership_id);
+    return m;
+  }, [staffRows]);
+  const hasStaff = (a, id) => a.therapist_id === id || (coBy[a.id] || []).includes(id);
+  const dayAppts = useMemo(() => appts.filter((a) => localDateOf(a.starts_at) === day && (!therapistFilter || hasStaff(a, therapistFilter)))
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at)), [appts, day, therapistFilter, coBy]); // eslint-disable-line react-hooks/exhaustive-deps
   const columns = useMemo(() => {
     const ids = new Set(dayAppts.map((a) => a.therapist_id || 'none'));
     const list = (therapistFilter ? therapists.filter((s) => s.id === therapistFilter) : therapists.filter((s) => s.active)).map((s) => s.id);
@@ -235,7 +243,7 @@ export function Schedule() {
             </div>
           </div>
           {columns.map((cid) => {
-            const list = dayAppts.filter((a) => (a.therapist_id || 'none') === cid);
+            const list = dayAppts.filter((a) => (a.therapist_id || 'none') === cid || (coBy[a.id] || []).includes(cid));
             const lane = lanes(list.filter((a) => a.status !== 'cancelled'));
             return (
               <div key={cid} className="flex-1 min-w-[180px] border-e line last:border-e-0">
@@ -253,8 +261,11 @@ export function Schedule() {
                       <button key={a.id} type="button" onClick={() => setOpen(a)}
                         className={`absolute rounded-lg border-s-4 px-2 py-1 text-start overflow-hidden hover:shadow-card hover:z-10 ${cls}`}
                         style={{ top: top(a.starts_at) + 1, height: h, insetInlineStart: `calc(${(ln.lane * 100) / ln.of}% + 4px)`, width: `calc(${100 / ln.of}% - 8px)` }}>
-                        <div className="text-label-s title truncate">{patientName(patientById[a.patient_id])}</div>
+                        <div className="text-label-s title truncate">{a.group_session_id && <span className="chip chip-brand me-1 !py-0">{t('group_badge')}</span>}{patientName(patientById[a.patient_id])}</div>
                         {h >= 44 && <div className="text-caption muted truncate"><span className="ltr">{fmtTime(a.starts_at)}</span> · {L(serviceById[a.service_id]) || t(`kind_${a.kind}`)}</div>}
+                        {h >= 60 && (coBy[a.id] || []).length > 0 && (
+                          <div className="text-caption muted truncate">+ {[a.therapist_id, ...coBy[a.id]].filter((x) => x && x !== cid).map((x) => personName(staffById[x])).join('، ')}</div>
+                        )}
                       </button>
                     );
                   })}
@@ -274,7 +285,7 @@ export function Schedule() {
                 <button type="button" className="w-full text-start flex items-center gap-3 px-4 py-3" onClick={() => setOpen(a)}>
                   <span className="min-w-16 shrink-0 whitespace-nowrap text-label tabular ltr text-start">{fmtTime(a.starts_at)}</span>
                   <span className="flex-1 min-w-0"><span className="block text-label title truncate">{patientName(patientById[a.patient_id])}</span>
-                    <span className="block text-caption muted truncate">{personName(staffById[a.therapist_id])}</span></span>
+                    <span className="block text-caption muted truncate">{[a.therapist_id, ...(coBy[a.id] || [])].filter(Boolean).map((x) => personName(staffById[x])).join(' + ')}{a.group_session_id ? ` · ${t('group_badge')}` : ''}</span></span>
                   <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>
                 </button>
               </li>
@@ -310,6 +321,20 @@ export function BookVisit() {
   });
   const [q, setQ] = useState('');
   const [errors, setErrors] = useState({});
+  // دكاترة زيادة في نفس الجلسة (co-treatment)، ومرضى زيادة في نفس المعاد (جلسة جماعية).
+  const staffRows = useTable('appointment_staff');
+  const savedExtra = useMemo(() => staffRows.filter((r) => r.appointment_id === apptId && !r.deleted_at), [staffRows, apptId]);
+  const [extra, setExtra] = useState(null); // null = لسه ما اتلمسش، فبنعرض المتسجّل
+  const extraIds = (extra ?? savedExtra.map((r) => r.membership_id)).filter((id) => id !== f.therapist_id);
+  const toggleExtra = (id) => setExtra(extraIds.includes(id) ? extraIds.filter((x) => x !== id) : [...extraIds, id]);
+  const [groupOthers, setGroupOthers] = useState([]); // مرضى زيادة، للحجز الجديد بس
+  const [gq, setGq] = useState('');
+  const groupMatches = useMemo(() => {
+    const s = searchKey(gq).trim();
+    if (!s) return [];
+    return patients.filter((p) => p.id !== f.patient_id && !groupOthers.includes(p.id) && p.status !== 'discharged'
+      && [p.first_name_en, p.last_name_en, p.first_name_ar, p.last_name_ar, p.file_number, p.phone].some((v) => v && searchKey(v).includes(s))).slice(0, 6);
+  }, [gq, patients, f.patient_id, groupOthers]);
 
   const matches = useMemo(() => {
     const s = searchKey(q).trim();
@@ -332,6 +357,15 @@ export function BookVisit() {
     return { s: start.toISOString(), e: new Date(start.getTime() + f.minutes * 60000).toISOString() };
   }, [f.date, f.time, f.minutes]);
   const slotWarnings = useSlotWarnings(clinicId, slot.s, slot.e, f.therapist_id);
+  // الدكاترة الزيادة: نحذّر لو حد منهم مشغول في نفس الوقت (تحذير بس، زي الأساسي).
+  const extraBusy = useMemo(() => {
+    if (!slot.s || !extraIds.length) return [];
+    const s = new Date(slot.s); const e = new Date(slot.e);
+    const mine = new Set(staffRows.filter((r) => !r.deleted_at).map((r) => `${r.appointment_id}|${r.membership_id}`));
+    return extraIds.filter((id) => appts.some((a) => a.id !== apptId && !a.deleted_at && !['cancelled', 'no_show', 'completed'].includes(a.status)
+      && (a.therapist_id === id || mine.has(`${a.id}|${id}`))
+      && new Date(a.starts_at) < e && new Date(a.ends_at) > s));
+  }, [slot, extraIds, appts, staffRows, apptId]);
 
   const pickService = (id) => {
     const sv = services.find((s) => s.id === id);
@@ -349,14 +383,29 @@ export function BookVisit() {
     const starts = toTimestamp(f.date, f.time);
     const ends = new Date(new Date(starts).getTime() + Number(f.minutes) * 60000).toISOString();
     if (!firstClick('book')) return;
+    // جلسة جماعية: نفس الدكتور مع كذا مريض في نفس الوقت، فالتداخل مقصود.
+    const group = !existing && groupOthers.length > 0;
+    const groupId = group ? crypto.randomUUID() : (existing?.group_session_id || null);
     const row = { patient_id: f.patient_id, therapist_id: f.therapist_id || null, service_id: f.service_id || null, kind: f.kind,
-      starts_at: starts, ends_at: ends, notes: f.notes.trim() || null, allow_overlap: !!overlap };
+      starts_at: starts, ends_at: ends, notes: f.notes.trim() || null, allow_overlap: !!overlap || group || !!groupId };
+    let ids;
     if (existing) {
       const patch = { ...row };
       if (existing.starts_at !== starts) patch.reminder_sent_at = null;
       sync.update('appointments', existing.id, patch);
-    } else sync.insert('appointments', { ...row, status: 'scheduled' });
-    toast(t('visit_booked'));
+      ids = [existing.id];
+    } else {
+      ids = [f.patient_id, ...groupOthers].map((pid) => sync.insert('appointments', {
+        ...row, patient_id: pid, status: 'scheduled', group_session_id: groupId,
+      }).id);
+    }
+    // الدكاترة الزيادة على كل معاد في الجلسة
+    for (const id of ids) {
+      const have = staffRows.filter((r) => r.appointment_id === id && !r.deleted_at);
+      for (const r of have) if (!extraIds.includes(r.membership_id)) sync.update('appointment_staff', r.id, { deleted_at: new Date().toISOString() });
+      for (const mid of extraIds) if (!have.some((r) => r.membership_id === mid)) sync.insert('appointment_staff', { appointment_id: id, membership_id: mid, role: 'co' });
+    }
+    toast(group ? t('group_booked', { n: ids.length }) : t('visit_booked'));
     nav(`/schedule?date=${f.date}`);
   };
 
@@ -402,6 +451,48 @@ export function BookVisit() {
           <Input label={t('duration_minutes')} type="number" min="5" max="480" step="5" value={f.minutes} onChange={(e) => setF({ ...f, minutes: Number(e.target.value) })} error={errors.minutes} />
           <Select label={t('visit_kind')} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} options={VISIT_KINDS.map((k) => ({ value: k, label: t(`kind_${k}`) }))} />
         </div>
+        {/* أكتر من دكتور في نفس الجلسة: اختياري، لأي نوع عيادة. */}
+        {therapists.length > 1 && (
+          <div>
+            <span className="label">{t('extra_therapists')}</span>
+            <div className="flex flex-wrap gap-2" role="group" aria-label={t('extra_therapists')}>
+              {therapists.filter((s) => s.id !== f.therapist_id).map((s) => (
+                <button key={s.id} type="button" aria-pressed={extraIds.includes(s.id)} onClick={() => toggleExtra(s.id)}
+                  className={`chip cursor-pointer min-h-9 ${extraIds.includes(s.id) ? 'chip-brand' : 'chip-grey'}`}>{personName(s)}</button>
+              ))}
+            </div>
+            <p className="hint">{t('extra_therapists_hint')}</p>
+            {extraBusy.length > 0 && (
+              <p className="chip chip-warn whitespace-normal mt-2">{t('extra_busy', { names: extraBusy.map((id) => personName(staffById[id])).join('، ') })}</p>
+            )}
+          </div>
+        )}
+        {/* دكتور واحد مع كذا مريض في نفس الوقت: جلسة جماعية، بتتحجز مرة واحدة. */}
+        {!existing && f.patient_id && (
+          <div>
+            <span className="label">{t('group_patients')}</span>
+            {groupOthers.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-2">
+                {groupOthers.map((pid) => (
+                  <span key={pid} className="chip chip-brand">{patientName(patients.find((p) => p.id === pid))}
+                    <button type="button" className="ms-1" aria-label={t('remove')} onClick={() => setGroupOthers(groupOthers.filter((x) => x !== pid))}>×</button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <input className="field" value={gq} onChange={(e) => setGq(e.target.value)} placeholder={t('group_add_patient')} aria-label={t('group_add_patient')} />
+            {groupMatches.length > 0 && (
+              <ul className="panel mt-1 divide-y line max-h-56 overflow-y-auto">
+                {groupMatches.map((p) => (
+                  <li key={p.id}><button type="button" className="w-full text-start px-3 py-2 hover:bg-brand-50 dark:hover:bg-night-elevated"
+                    onClick={() => { setGroupOthers([...groupOthers, p.id]); setGq(''); }}>
+                    {patientName(p)} <span className="muted ltr text-caption">{p.file_number}</span></button></li>
+                ))}
+              </ul>
+            )}
+            <p className="hint">{groupOthers.length ? t('group_hint_n', { n: groupOthers.length + 1 }) : t('group_hint')}</p>
+          </div>
+        )}
         {/* A therapist may genuinely take two patients at once, so this tells the person and
             books anyway. It used to refuse until a box was ticked. */}
         {overlap && (

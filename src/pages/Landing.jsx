@@ -606,6 +606,10 @@ export default function Landing() {
           </div>
           <div className="mt-10 pt-6 border-t border-brand-700 flex flex-wrap justify-between gap-3 text-sm">
             <span>© {new Date().getFullYear()} Physiolize — {c.rights}</span>
+            <span className="inline-flex gap-4">
+              <Link to="/privacy" className="hover:text-white">{prefs.lang === 'en' ? 'Privacy policy' : 'سياسة الخصوصية'}</Link>
+              <Link to="/terms" className="hover:text-white">{prefs.lang === 'en' ? 'Terms of service' : 'شروط الاستخدام'}</Link>
+            </span>
             <a href={`mailto:${EMAIL}`} className="inline-flex items-center gap-2 hover:text-white"><Mail size={15} />{c.contact}</a>
           </div>
         </div>
