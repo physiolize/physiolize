@@ -1,6 +1,6 @@
 // GitHub Pages serves 404.html for unknown paths; make it the app so deep links work.
 import { createHash } from 'node:crypto';
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 // GitHub Pages ما بتبعتش ترويسات HTTP مخصصة، فالـ CSP لازم تيجي في meta جوه
 // الصفحة. والـ meta مش بتدعم frame-ancestors ولا report-uri — الحماية من
@@ -43,5 +43,11 @@ if (!html.includes('Content-Security-Policy')) {
 }
 
 copyFileSync('dist/index.html', 'dist/404.html');
+// الصفحات العامة اللي بيتبعت لينكها برّه (جوجل، محركات البحث) لازم ترجع 200
+// مش 404، فبنحط نسخة حقيقية من الصفحة على العنوان نفسه.
+for (const page of ['privacy', 'terms', 'welcome', 'login', 'subscribe']) {
+  mkdirSync(`dist/${page}`, { recursive: true });
+  copyFileSync('dist/index.html', `dist/${page}/index.html`);
+}
 writeFileSync('dist/.nojekyll', '');
 console.log(`postbuild: 404.html, .nojekyll, CSP with ${hashes.length} inline-script hash(es)`);
