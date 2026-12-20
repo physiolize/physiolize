@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowLeft, ArrowRight, CalendarDays, ClipboardCheck, Activity, Receipt, WifiOff, Languages, ShieldCheck,
-  Stethoscope, Package, Building2, Printer, Smartphone, History, Lock, CloudUpload, Check, ChevronDown, Menu, X,
-  FileSignature, AlertTriangle, Wallet, UserRound, Calculator, BadgeCheck, Mail, Globe,
+  ArrowLeft, ArrowRight, CalendarDays, ClipboardCheck, Activity, Receipt, WifiOff, Languages,
+  Stethoscope, Package, Building2, Printer, Smartphone, Check, ChevronDown, Menu, X,
+  FileSignature, AlertTriangle, Wallet, UserRound, Calculator, BadgeCheck, Mail,
 } from 'lucide-react';
 import { useApp } from '../lib/app.jsx';
 import { asset } from '../components/ui.jsx';
@@ -64,15 +64,6 @@ const C = {
       ['عربي وإنجليزي', 'بدّل لغة الواجهة في أي وقت، واطبع بأي من اللغتين.'],
       ['تطبيق على الموبايل', 'ثبّته من المتصفح على الموبايل أو التابلت أو الكمبيوتر، دون متجر تطبيقات.'],
       ['يعمل بدون إنترنت', 'واصل الحجز وكتابة الملاحظات عند انقطاع الإنترنت. تُرفع التغييرات تلقائيًا عند عودته.'],
-    ],
-    trust_kicker: 'الأمان', trust_title: 'كيف نحمي بيانات المرضى',
-    trust: [
-      ['صلاحيات في قاعدة البيانات', 'يقرأ كل مستخدم ويعدّل ما يسمح به دوره فقط. قاعدة البيانات هي التي تفرض ذلك، لا الشاشة وحدها.'],
-      ['الملاحظة الموقّعة لا تتغيّر', 'تُقفل الملاحظة بعد التوقيع. ولا تُحذف المدفوعات، ويُصحَّح الخطأ بمرتجع.'],
-      ['نسخ احتياطي مشفّر يوميًا', 'نسخة داخلية تُحفظ 7 أيام، ونسخة مشفّرة خارج قاعدة البيانات تُحفظ 30 يومًا.'],
-      ['سجل لكل تعديل', 'يسجّل النظام من غيّر ماذا ومتى.'],
-      ['بيانات كل عيادة منفصلة', 'كل صف في قاعدة البيانات مربوط بعيادته، ولا ترى عيادة بيانات غيرها.'],
-      ['خوادم داخل الاتحاد الأوروبي', 'على خوادم Supabase في فرانكفورت، مشفّرة أثناء النقل والتخزين.'],
     ],
     price_kicker: 'الأسعار', price_title: 'سعر واحد للعيادة حسب عدد الأخصائيين',
     price_sub: 'كل المميزات في كل الباقات، وحسابات الاستقبال والمحاسبة مجانية. الأسعار بالجنيه المصري شهريًا.',
@@ -151,15 +142,6 @@ const C = {
       ['Installs as an app', 'Install it from the browser on a phone, tablet or computer, with no app store.'],
       ['Works offline', 'Keep booking and writing notes when the connection drops. Changes upload automatically when it returns.'],
     ],
-    trust_kicker: 'Security', trust_title: 'How patient data is protected',
-    trust: [
-      ['Permissions in the database', 'Each user reads and edits only what their role allows. The database enforces this, not just the screen.'],
-      ['Signed notes stay signed', 'A note is locked once signed. Payments are never deleted, and a mistake is corrected with a refund.'],
-      ['Encrypted daily backups', 'An internal copy kept for 7 days, and an encrypted copy outside the database kept for 30 days.'],
-      ['A log of every change', 'The system records who changed what, and when.'],
-      ['Each clinic kept apart', "Every row in the database belongs to its clinic, and no clinic sees another's data."],
-      ['Servers inside the EU', 'On Supabase servers in Frankfurt, encrypted in transit and at rest.'],
-    ],
     price_kicker: 'Pricing', price_title: 'One price per clinic, by number of therapists',
     price_sub: 'Every plan has every feature, and reception and accounting seats are free. Prices in Egyptian pounds per month.',
     per: 'EGP / month', choose: 'Choose this plan',
@@ -184,7 +166,6 @@ const C = {
 };
 
 const FEAT_ICONS = [Package, Wallet, AlertTriangle, FileSignature, Printer, Building2, Languages, Smartphone, WifiOff];
-const TRUST_ICONS = [Lock, ShieldCheck, CloudUpload, History, Building2, Globe];
 const ROLE_ICONS = [BadgeCheck, Stethoscope, UserRound, Calculator];
 const STEP_ICONS = [CalendarDays, ClipboardCheck, Activity, Receipt];
 const EMAIL = 'physiolizems@gmail.com';
@@ -498,28 +479,6 @@ export default function Landing() {
                   </Reveal>
                 );
               })}
-            </div>
-          </div>
-        </section>
-
-        {/* Security: the one deep panel on the page. */}
-        <section id="security" className="lp-section lp-wrap">
-          <div className="relative overflow-hidden rounded-[32px] bg-brand-800 text-white px-6 py-14 md:px-14 md:py-16">
-            <div className="absolute -top-24 -end-24 w-80 h-80 rounded-full bg-brand-700 opacity-60" />
-            <div className="relative">
-              <SectionHead light kicker={c.trust_kicker} title={c.trust_title} />
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {c.trust.map(([title, body], i) => {
-                  const Icon = TRUST_ICONS[i];
-                  return (
-                    <Reveal key={title} className="rounded-2xl bg-brand-700 p-5" delay={i * 60}>
-                      <span className="lp-icon-sm bg-brand-800 text-white mb-3"><Icon size={18} /></span>
-                      <h3 className="font-semibold mb-1.5">{title}</h3>
-                      <p className="text-[14px] leading-relaxed text-brand-200">{body}</p>
-                    </Reveal>
-                  );
-                })}
-              </div>
             </div>
           </div>
         </section>
