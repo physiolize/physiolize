@@ -11,7 +11,7 @@ import { WEEK_ORDER } from '../lib/workdays.js';
 import { openPackage, recordPackageSession } from '../pages/Billing.jsx';
 import { isBilled } from '../lib/billing.js';
 import { Chips, chipBtn } from './parts.jsx';
-import { CANCEL_REASONS, clashOf, samePhone } from './front.js';
+import { CANCEL_REASONS, clashOf, kindOf, samePhone } from './front.js';
 import { Dialog, WaButton, confirmText, firstName } from './shared.jsx';
 import { T } from './catalog.js';
 
@@ -100,7 +100,7 @@ export function BookingRequests() {
   const minutes = (r) => serviceById[r.service_id]?.default_minutes || clinic?.default_session_minutes || 45;
   const accept = (r, p, member) => {
     if (!firstClick('accept')) return; const e = new Date(new Date(r.starts_at).getTime() + minutes(r) * 60000);
-    const a = sync.insert('appointments', { patient_id: p.id, therapist_id: member || null, service_id: r.service_id, kind: 'treatment', status: 'scheduled', starts_at: r.starts_at, ends_at: e.toISOString(), notes: r.note, allow_overlap: !!clashOf({ appts, staffRows, blocks, member, s: new Date(r.starts_at), e }) });
+    const a = sync.insert('appointments', { patient_id: p.id, therapist_id: member || null, service_id: r.service_id, kind: kindOf(serviceById[r.service_id]), status: 'scheduled', starts_at: r.starts_at, ends_at: e.toISOString(), notes: r.note, allow_overlap: !!clashOf({ appts, staffRows, blocks, member, s: new Date(r.starts_at), e }) });
     sync.update('booking_requests', r.id, { status: 'accepted', patient_id: p.id, appointment_id: a.id, handled_by: me.id }); toast(t('visit_booked')); setSent({ a, p });
   };
   return (

@@ -14,6 +14,7 @@ import { PackageScheduleButton } from '../components/PackageSchedule.jsx';
 import Progress from '../components/Progress.jsx';
 import Plan from '../components/Plan.jsx';
 import { nextOn } from '../lib/flags.js';
+import { T } from '../next/catalog.js';
 
 const NextTop = lazy(() => import('../next/patient.jsx').then((m) => ({ default: m.PatientTop })));
 const NextMenu = lazy(() => import('../next/patient.jsx').then((m) => ({ default: m.PatientMenu })));
@@ -97,6 +98,7 @@ export default function PatientRecord() {
   const [upload, setUpload] = useState(false);
   const cur = clinic?.currency || 'EGP';
   const [nextDialog, setNextDialog] = useState(null);
+  const seesDx = !nextOn() || can('clinical.view'); // التشخيص للي بيعالج، مش للاستقبال
   // حالة واحدة من حالات المريض، أو كلها
   const caseId = nextOn() ? params.get('case') ?? 'all' : 'all';
   const setCase = (v) => { const n = new URLSearchParams(params); if (v === 'all') n.delete('case'); else n.set('case', v); setParams(n, { replace: true }); };
@@ -150,7 +152,7 @@ export default function PatientRecord() {
           {p.phone && <a href={`tel:${p.phone}`} className="btn-secondary btn-md"><Phone size={16} />{t('call')}</a>}
           {p.phone && <a href={waLink(p.phone, '')} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-md"><MessageCircle size={16} />{t('whatsapp')}</a>}
           <MoreMenu label={t('more')}>
-            {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/assessment/new${caseQ && `?${caseQ}`}`} className="menu-item"><ClipboardList size={17} />{t('new_assessment')}</Link>}
+            {!nextOn() && can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/assessment/new${caseQ && `?${caseQ}`}`} className="menu-item"><ClipboardList size={17} />{t('new_assessment')}</Link>}
             {can('billing.edit') && <Link to={`/billing/invoice/new?patient=${id}`} className="menu-item"><Receipt size={17} />{t('new_invoice')}</Link>}
             {can('clinical.view') && <a href={`${import.meta.env.BASE_URL}print/case/${id}`} target="_blank" rel="noopener noreferrer" className="menu-item"><Printer size={17} />{t('case_report')}</a>}
             {can('clinical.view') && <a href={`${import.meta.env.BASE_URL}print/handoff/${id}`} target="_blank" rel="noopener noreferrer" className="menu-item"><FileText size={17} />{t('print_handoff')}</a>}
@@ -168,6 +170,7 @@ export default function PatientRecord() {
           of equally loud choices. */}
       <div className="flex flex-wrap gap-2 mb-5 no-print">
         {can('schedule.edit') && p.status !== 'discharged' && <Link to={`/schedule/new?patient=${id}`} className="btn-primary btn-md"><CalendarPlus size={18} />{t('book_visit')}</Link>}
+        {nextOn() && can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/assessment/new${caseQ && `?${caseQ}`}`} className="btn-primary btn-md"><ClipboardList size={18} />{t('new_assessment')}</Link>}
         {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/session/new${caseQ && `?${caseQ}`}`} className="btn-primary btn-md"><PenLine size={18} />{t('new_session')}</Link>}
       </div>
 
@@ -190,10 +193,10 @@ export default function PatientRecord() {
               <Row k={t('emergency_contact')} v={[p.emergency_contact_name, p.emergency_contact_phone].filter(Boolean).join(' · ')} />
             </dl>
           </Panel>
-          <Panel title={t('diagnosis')}>
+          <Panel title={seesDx ? t('diagnosis') : T('Follow-up and insurance', 'المتابعة والتأمين')}>
             <dl>
-              <Row k={t('diagnosis')} v={p.diagnosis} />
-              <Row k={t('condition_group')} v={conditionGroupLabel(p.condition_group)} />
+              {seesDx && <Row k={t('diagnosis')} v={p.diagnosis} />}
+              {seesDx && <Row k={t('condition_group')} v={conditionGroupLabel(p.condition_group)} />}
               <Row k={t('primary_therapist')} v={personName(staffById[p.primary_therapist_id])} />
               <Row k={t('referring_doctor')} v={p.referring_doctor} />
               <Row k={t('insurer')} v={p.insurer_id ? L(insurerById[p.insurer_id]) : t('self_pay')} />

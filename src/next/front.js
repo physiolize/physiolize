@@ -128,3 +128,6 @@ export function frontReports({ patients, appts, invoices, discharges, staffHours
   }).filter((x) => x.open || x.booked);
   return { started: started.length, kept, sources, months, top: Object.values(top).sort((a, b) => b.value - a.value).slice(0, 10), avgToDischarge: lens.length ? round2(lens.reduce((s, n) => s + n, 0) / lens.length) : null, discharged: lens.length, cancels, util };
 }
+
+/** نوع الزيارة من اسم الخدمة: «تقييم أولي» تبقى تقييم، مش علاج. الاستقبال يقدر يغيّره. */
+export const kindOf = (sv) => { const n = `${sv?.name_en || ''} ${sv?.name_ar || ''}`.toLowerCase(); return /assess|evaluat|تقييم|تقيم|كشف/.test(n) ? 'assessment' : /home|منزل/.test(n) ? 'home_visit' : /video|online|فيديو|أونلاين/.test(n) ? 'video' : /review|متابعة|مراجعة/.test(n) ? 'review' : 'treatment'; };

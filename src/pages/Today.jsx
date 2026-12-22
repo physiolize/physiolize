@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarDays, PenLine, ListChecks, Users, ClipboardCheck } from 'lucide-react';
 import { useApp, useTable, useLookups } from '../lib/app.jsx';
+import { nextOn } from '../lib/flags.js';
+import { useSheet } from '../next/visit.jsx';
 import { t } from '../lib/i18n.js';
 import { today, relDay, localDateOf, patientName, fmtDate } from '../lib/format.js';
 import { PageHead, Panel, Stat, Empty } from '../components/ui.jsx';
@@ -17,6 +19,7 @@ export default function Today() {
   const staffRows = useTable('appointment_staff');
   const { patientById } = useLookups();
   const d = today();
+  const sheets = useSheet();
 
   const data = useMemo(() => {
     const mine = appts.filter((a) => a.therapist_id === me?.id);
@@ -35,12 +38,15 @@ export default function Today() {
     return { todays, toWrite, drafts, toCosign, myPatients, handoffs };
   }, [appts, sessions, patients, plans, staffRows, me, d, can]);
 
+  // زيارة اتعمل لها تقييم مش ناقصها نوت
+  const toWrite = nextOn() ? data.toWrite.filter((a) => sheets(a).main.to.includes('/new')) : data.toWrite;
+
   return (
     <div className="rise">
       <PageHead title={t('nav_today')} subtitle={relDay(d)} />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4 mb-4">
         <Stat icon={CalendarDays} label={t('visits_today')} value={data.todays.length} />
-        <Stat icon={PenLine} label={t('notes_to_write')} value={data.toWrite.length + data.drafts.length} tone={data.toWrite.length ? 'text-warn-600' : ''} />
+        <Stat icon={PenLine} label={t('notes_to_write')} value={toWrite.length + data.drafts.length} tone={toWrite.length ? 'text-warn-600' : ''} />
         {can('sessions.cosign') && <Stat icon={ListChecks} label={t('notes_to_cosign')} value={data.toCosign.length} to="/cosign" />}
         <Stat icon={Users} label={t('my_patients')} value={data.myPatients.length} to="/patients?mine=1" />
       </div>
@@ -71,15 +77,15 @@ export default function Today() {
             : <Empty art="welcome" icon={CalendarDays} title={t('no_visits_today')} />}
         </Panel>
         <Panel title={t('notes_to_write')}>
-          {data.toWrite.length + data.drafts.length === 0 ? <Empty title={t('all_clear')} /> : (
+          {toWrite.length + data.drafts.length === 0 ? <Empty title={t('all_clear')} /> : (
             <ul className="space-y-2">
               {data.drafts.map((s) => (
                 <li key={s.id}><Link to={`/sessions/${s.id}`} className="flex justify-between gap-2 hover:underline">
                   <span className="truncate">{patientName(patientById[s.patient_id])}</span><span className="chip chip-grey">{t('draft')}</span>
                 </Link></li>
               ))}
-              {data.toWrite.map((a) => (
-                <li key={a.id}><Link to={`/patients/${a.patient_id}/session/new?appt=${a.id}`} className="flex justify-between gap-2 hover:underline">
+              {toWrite.map((a) => (
+                <li key={a.id}><Link to={nextOn() ? sheets(a).main.to : `/patients/${a.patient_id}/session/new?appt=${a.id}`} className="flex justify-between gap-2 hover:underline">
                   <span className="truncate">{patientName(patientById[a.patient_id])}</span><span className="text-caption muted">{fmtDate(a.starts_at, 'short')}</span>
                 </Link></li>
               ))}

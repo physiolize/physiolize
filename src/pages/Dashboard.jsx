@@ -4,6 +4,8 @@ import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, Users, CalendarCheck, PenLine, Wallet, UserPlus, CalendarDays, ListChecks, BarChart3, PackageOpen, Receipt } from 'lucide-react';
 import { useApp, useTable, useLookups } from '../lib/app.jsx';
+import { nextOn } from '../lib/flags.js';
+import { useSheet } from '../next/visit.jsx';
 import { t, L } from '../lib/i18n.js';
 import { money, fmtTime, today, monthStart, relDay, patientName, personName, localDateOf, fmtDate, addDays, weekStart } from '../lib/format.js';
 import { openWeekdays, forecastWeek, staffDay } from '../lib/workdays.js';
@@ -20,6 +22,8 @@ export function VisitRow({ a, showTherapist = true }) {
   const { can } = useApp();
   const { patientById, staffById, serviceById } = useLookups();
   const nav = useNavigate();
+  const sheets = useSheet();
+  const sheet = nextOn() ? sheets(a).main : { to: `/patients/${a.patient_id}/session/new?appt=${a.id}`, label: t('write_note') };
   const p = patientById[a.patient_id];
   const mins = Math.round((new Date(a.ends_at) - new Date(a.starts_at)) / 60000);
   return (
@@ -37,7 +41,7 @@ export function VisitRow({ a, showTherapist = true }) {
       <div className="flex items-center gap-2 ms-auto">
       <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>
       {can('clinical.edit') && ['scheduled', 'checked_in', 'completed'].includes(a.status) && (
-        <button type="button" className="btn-primary btn-sm" onClick={() => nav(`/patients/${a.patient_id}/session/new?appt=${a.id}`)}>{t('write_note')}</button>
+        <button type="button" className="btn-primary btn-sm" onClick={() => nav(sheet.to)}>{sheet.label}</button>
       )}
       </div>
     </li>

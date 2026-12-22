@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { CalendarPlus, MessageCircle, Check, LogIn, UserX, X, PenLine, Send, Play, Undo2 } from 'lucide-react';
+import { CalendarPlus, MessageCircle, Check, LogIn, UserX, X, PenLine, ClipboardList, Send, Play, Undo2 } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
@@ -10,11 +10,13 @@ import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, ConfirmBut
 import { useSlotWarnings, SlotWarnings } from '../components/Hours.jsx';
 import { isBilled } from '../lib/billing.js';
 import { nextOn } from '../lib/flags.js';
+import { useSheet } from '../next/visit.jsx';
+import { T } from '../next/catalog.js';
 import { inBranch } from '../lib/branch.js';
 import { useScheduleView, ViewButton, ApptIcons } from '../next/schedule.jsx';
 import { ApptExtras, BookingRequests, EndVisit, ScheduleTools, Waitlist } from '../next/frontdesk.jsx';
 import { BookedDialog, BookingExtras, laterDates, startExtras } from '../next/booking.jsx';
-import { clashOf } from '../next/front.js';
+import { clashOf, kindOf } from '../next/front.js';
 import { buildFlow, stageOf } from '../lib/visitFlow.js';
 import { VisitFlow, useNow, useFlowSteps, timingOf } from '../components/VisitFlow.jsx';
 import { recordPackageSession, openPackage, finishVisit } from './Billing.jsx';
@@ -72,6 +74,10 @@ function ApptActions({ a, onClose, onFreed }) {
   const stage = isToday && can('schedule.edit') ? stageOf(a) : null;
   const step = useFlowSteps(a);
   const billed = isBilled(a.id, invoices, usages);
+  const sheets = useSheet();
+  // الشيت الصح للزيارة: تقييم أو نوت جلسة
+  const sheet = nextOn() && can('clinical.edit') && (['checked_in', 'completed'].includes(a.status) || (isToday && a.status === 'scheduled')) ? sheets(a) : null;
+  const openSheet = (to) => { if (stage === 'waiting') step.start(); nav(to); };
   const activePkg = openPackage(pkgs, a.patient_id);
   const canBill = can('billing.edit') && a.status === 'completed' && !billed;
   const markDone = () => {
@@ -93,13 +99,19 @@ function ApptActions({ a, onClose, onFreed }) {
       <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>
       {p?.status === 'on_hold' && <p role="note" className="chip chip-bad mt-3 whitespace-normal">{t('clinical_hold_note')}</p>}
       {a.notes && <p className="text-body-s mt-3 whitespace-pre-line">{a.notes}</p>}
+      {sheet && a.status !== 'scheduled' && (
+        <div className="mt-4">
+          <button type="button" className="btn-primary btn-lg w-full justify-center" onClick={() => openSheet(sheet.main.to)}><ClipboardList size={18} />{sheet.main.label}</button>
+          <button type="button" className="btn-ghost btn-sm w-full justify-center mt-1" onClick={() => openSheet(sheet.other.to)}>{T('or: ', 'أو: ')}{sheet.other.label}</button>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2 mt-4">
         {can('schedule.edit') && a.status === 'requested' && <button type="button" className="btn-primary btn-md col-span-2" onClick={() => setStatus('scheduled')}><Check size={16} />{t('confirm_request')}</button>}
-        {can('schedule.edit') && a.status === 'scheduled' && <button type="button" className="btn-primary btn-md" onClick={() => { if (!isToday) return setStatus('checked_in'); step.arrive(); onClose(); }}><LogIn size={16} />{t('check_in')}</button>}
-        {stage === 'waiting' && <button type="button" className="btn-primary btn-md" onClick={() => { step.start(); onClose(); }}><Play size={16} />{t('flow_start')}</button>}
+        {can('schedule.edit') && a.status === 'scheduled' && <button type="button" className="btn-primary btn-md" onClick={() => { if (!isToday) return setStatus('checked_in'); step.arrive(); if (!sheet) onClose(); }}><LogIn size={16} />{t('check_in')}</button>}
+        {stage === 'waiting' && !sheet && <button type="button" className="btn-primary btn-md" onClick={() => { step.start(); onClose(); }}><Play size={16} />{t('flow_start')}</button>}
         {can('schedule.edit') && ['scheduled', 'checked_in'].includes(a.status) && <button type="button" className="btn-secondary btn-md" onClick={markDone}><Check size={16} />{t('mark_done')}</button>}
         {!nextOn() && can('schedule.edit') && a.status === 'scheduled' && <button type="button" className="btn-secondary btn-md" onClick={() => setStatus('no_show')}><UserX size={16} />{t('mark_no_show')}</button>}
-        {can('clinical.edit') && ['checked_in', 'completed'].includes(a.status) && <button type="button" className="btn-primary btn-md" onClick={() => nav(`/patients/${a.patient_id}/session/new?appt=${a.id}`)}><PenLine size={16} />{t('write_note')}</button>}
+        {!sheet && can('clinical.edit') && ['checked_in', 'completed'].includes(a.status) && <button type="button" className="btn-primary btn-md" onClick={() => nav(`/patients/${a.patient_id}/session/new?appt=${a.id}`)}><PenLine size={16} />{t('write_note')}</button>}
         {p?.phone && ['scheduled', 'requested'].includes(a.status) && (
           <a className="btn-secondary btn-md" href={waLink(p.phone, reminderText(a, p, clinic))} target="_blank" rel="noopener noreferrer"
             onClick={() => can('schedule.edit') && sync.update('appointments', a.id, { reminder_sent_at: new Date().toISOString() })}>
@@ -414,7 +426,7 @@ export function BookVisit() {
 
   const pickService = (id) => {
     const sv = services.find((s) => s.id === id);
-    setF({ ...f, service_id: id, minutes: sv?.default_minutes || f.minutes });
+    setF({ ...f, service_id: id, minutes: sv?.default_minutes || f.minutes, ...(nextOn() && sv ? { kind: kindOf(sv) } : {}) });
   };
 
   const save = (e) => {
@@ -492,7 +504,7 @@ export function BookVisit() {
                 </ul>
               )}
               {errors.patient && <div className="error-text">{errors.patient}</div>}
-              <Link to="/patients/new" className="text-label-s text-teal-strong hover:underline mt-1 inline-block">+ {t('new_patient')}</Link>
+              <Link to={nextOn() ? '/patients/new?book=1' : '/patients/new'} className="text-label-s text-teal-strong hover:underline mt-1 inline-block">+ {t('new_patient')}</Link>
             </>
           )}
         </div>

@@ -15,6 +15,7 @@ import { PageHead, Empty, StatusChip, Avatar, Input, Select, TextArea, Checkbox,
 
 export function PatientList() {
   const { can, me, prefs } = useApp();
+  const seesDx = !nextOn() || can('clinical.view');
   const everyone = useTable('patients');
   const patients = useMemo(() => (nextOn() ? everyone.filter(inBranch) : everyone), [everyone, prefs.branch]); // eslint-disable-line react-hooks/exhaustive-deps
   const appts = useTable('appointments');
@@ -55,7 +56,7 @@ export function PatientList() {
 
   const exportCsv = () => downloadCsv('patients.csv', [
     ['File', 'Name (EN)', 'Name (AR)', 'Gender', 'Date of birth', 'Phone', 'Diagnosis', 'Status', 'Therapist', 'Insurance'],
-    ...rows.map((p) => [p.file_number, fullName(p, 'en'), fullName(p, 'ar'), p.gender, p.date_of_birth, p.phone, p.diagnosis, p.status,
+    ...rows.map((p) => [p.file_number, fullName(p, 'en'), fullName(p, 'ar'), p.gender, p.date_of_birth, p.phone, seesDx ? p.diagnosis : '', p.status,
       personName(staffById[p.primary_therapist_id], 'en'), insurerById[p.insurer_id]?.name_en || '']),
   ]);
 
@@ -88,7 +89,7 @@ export function PatientList() {
         {rows.length ? (
           <table className="table">
             <thead><tr>
-              <th>{t('patient')}</th><th>{t('diagnosis')}</th><th className="hidden md:table-cell">{t('primary_therapist')}</th>
+              <th>{t('patient')}</th>{seesDx && <th>{t('diagnosis')}</th>}<th className="hidden md:table-cell">{t('primary_therapist')}</th>
               <th className="hidden lg:table-cell">{t('last_visit')}</th><th className="hidden lg:table-cell">{t('next_visit')}</th><th>{t('status')}</th>
             </tr></thead>
             <tbody>
@@ -103,7 +104,7 @@ export function PatientList() {
                       </div>
                     </div>
                   </td>
-                  <td><div className="truncate max-w-[220px]">{p.diagnosis || '—'}</div><div className="text-caption muted">{conditionGroupLabel(p.condition_group)}</div></td>
+                  {seesDx && <td><div className="truncate max-w-[220px]">{p.diagnosis || '—'}</div><div className="text-caption muted">{conditionGroupLabel(p.condition_group)}</div></td>}
                   <td className="hidden md:table-cell">{personName(staffById[p.primary_therapist_id])}</td>
                   <td className="hidden lg:table-cell tabular">{fmtDate(visits.last[p.id])}</td>
                   <td className="hidden lg:table-cell tabular">{fmtDate(visits.next[p.id])}</td>
@@ -153,6 +154,8 @@ export function PatientForm() {
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const setHist = (k) => (e) => setH((x) => ({ ...x, [k]: e.target.value }));
   const ar = getLang() === 'ar';
+  // تسجيل المريض بيانات شخصية بس. التشخيص والتاريخ المرضي مكانهم شيت التقييم.
+  const clinicalForm = !nextOn() || (!!existing && can('clinical.edit'));
 
   const duplicate = useMemo(() => {
     const phone = f.phone.replace(/\D/g, '');
@@ -196,7 +199,7 @@ export function PatientForm() {
     }
     if (lead && !existing) sync.update('leads', lead.id, { status: 'booked', patient_id: pid });
     toast(t('patient_saved'));
-    nav(request && !existing ? `/schedule?date=${localDateOf(request.starts_at)}` : lead && !existing ? `/schedule/new?patient=${pid}` : `/patients/${pid}`);
+    nav(request && !existing ? `/schedule?date=${localDateOf(request.starts_at)}` : (lead || (nextOn() && params.get('book'))) && !existing ? `/schedule/new?patient=${pid}` : `/patients/${pid}`);
   };
 
   return (
@@ -231,18 +234,18 @@ export function PatientForm() {
           {duplicate && <p className="chip chip-warn mt-4 whitespace-normal">{t('duplicate_warning', { name: patientName(duplicate) })} · <Link className="underline" to={`/patients/${duplicate.id}`}>{t('open')}</Link></p>}
         </section>
         <section className="panel panel-pad">
-          <h2 className="text-title-3 title mb-4">{t('insurance')} · {t('diagnosis')}</h2>
+          <h2 className="text-title-3 title mb-4">{clinicalForm ? <>{t('insurance')} · {t('diagnosis')}</> : T('Insurance and therapist', 'التأمين والأخصائي')}</h2>
           <div className="grid sm:grid-cols-2 gap-4">
             <Select label={t('insurer')} value={f.insurer_id} onChange={set('insurer_id')} placeholder={t('self_pay')} options={insurers.filter((i) => i.active).map((i) => ({ value: i.id, label: L(i) }))} />
             <Input label={t('insurance_number')} value={f.insurance_number} onChange={set('insurance_number')} dir="ltr" disabled={!f.insurer_id} />
-            <Select label={t('condition_group')} value={f.condition_group} onChange={set('condition_group')} placeholder="—" options={CONDITION_GROUPS.map((g) => ({ value: g[0], label: ar ? g[1] : g[0] }))} />
-            <Input label={t('diagnosis')} value={f.diagnosis} onChange={set('diagnosis')} />
+            {clinicalForm && <><Select label={t('condition_group')} value={f.condition_group} onChange={set('condition_group')} placeholder="—" options={CONDITION_GROUPS.map((g) => ({ value: g[0], label: ar ? g[1] : g[0] }))} />
+            <Input label={t('diagnosis')} value={f.diagnosis} onChange={set('diagnosis')} /></>}
             <Select label={t('primary_therapist')} value={f.primary_therapist_id} onChange={set('primary_therapist_id')} placeholder="—"
               disabled={!can('patients.view_all')} options={therapists.map((s) => ({ value: s.id, label: personName(s) }))} />
             {existing && <Select label={t('status')} value={f.status} onChange={set('status')} options={['active', 'on_hold', 'discharged'].map((s) => ({ value: s, label: label(PATIENT_STATUS, s) }))} />}
           </div>
         </section>
-        {can('clinical.edit') && (
+        {clinicalForm && can('clinical.edit') && (
           <section className="panel panel-pad">
             <h2 className="text-title-3 title mb-4">{t('medical_history')}</h2>
             <div className="grid sm:grid-cols-2 gap-4">

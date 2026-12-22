@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Check, LogIn, Play, Undo2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Check, ClipboardList, LogIn, Play, Undo2 } from 'lucide-react';
 import { useApp, useTable, useLookups } from '../lib/app.jsx';
+import { nextOn } from '../lib/flags.js';
+import { useSheet } from '../next/visit.jsx';
 import { sync } from '../lib/sync.js';
 import { t } from '../lib/i18n.js';
 import { fmtTime, patientName, personName } from '../lib/format.js';
@@ -57,6 +60,8 @@ function Row({ row, onOpen }) {
   const { a, stage } = row;
   const p = patientById[a.patient_id];
   // من غير باقة: نافذة الموعد بتتفتح على الفاتورة، عشان الزيارة ما تتنسيش من غير حساب
+  const sheets = useSheet();
+  const sheet = nextOn() && can('clinical.edit') && ['waiting', 'treating'].includes(stage) ? sheets(a).main : null;
   const step = useFlowSteps(a, { onFinished: (left) => { if (left == null && can('billing.edit')) onOpen(a); } });
   return (
     <li className="py-2.5 border-t line first:border-t-0">
@@ -68,11 +73,12 @@ function Row({ row, onOpen }) {
         <span className="block text-caption muted"><span className="ltr">{fmtTime(a.starts_at)}</span>{a.therapist_id && ` · ${personName(staffById[a.therapist_id])}`}</span>
       </button>
       {p?.status === 'on_hold' && <p role="note" className="chip chip-bad mt-2 whitespace-normal">{t('clinical_hold_note')}</p>}
+      {sheet && <Link className="btn-primary btn-sm mt-2" to={sheet.to} onClick={() => stage === 'waiting' && can('schedule.edit') && step.start()}><ClipboardList size={15} />{sheet.label}</Link>}
       {can('schedule.edit') && (
         <div className="flex flex-wrap gap-2 mt-2">
           {stage === 'expected' && <button type="button" className="btn-secondary btn-sm" onClick={step.arrive}><LogIn size={15} />{t('flow_arrived')}</button>}
           {stage === 'waiting' && <>
-            <button type="button" className="btn-primary btn-sm" onClick={step.start}><Play size={15} />{t('flow_start')}</button>
+            <button type="button" className={sheet ? 'btn-secondary btn-sm' : 'btn-primary btn-sm'} onClick={step.start}><Play size={15} />{t('flow_start')}</button>
             <button type="button" className="btn-ghost btn-sm" onClick={step.undoArrive}><Undo2 size={15} />{t('flow_undo')}</button></>}
           {stage === 'treating' && <>
             <button type="button" className="btn-primary btn-sm" onClick={step.finish}><Check size={15} />{t('flow_finish')}</button>

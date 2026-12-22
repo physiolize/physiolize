@@ -6,11 +6,12 @@ import { Lock, Plus, Trash2, Wand2, History, AlertTriangle } from 'lucide-react'
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, getLang } from '../lib/i18n.js';
-import { personName, fmtDate, today } from '../lib/format.js';
+import { personName, fmtDate, localDateOf, today } from '../lib/format.js';
 import { CONDITION_TYPES, conditionTypeLabel } from '../lib/labels.js';
 import { PageHead, Empty, Input, Select, TextArea, PainScale, ConfirmButton, Modal, Rows, Checkbox, useToast, firstClick } from '../components/ui.jsx';
 import { SafetyBanner, useAutosave, readAutosave, clearAutosave, ReviewComment, NoteHeader, CosignBar, TemplateFields, FUNCTIONAL_SCALES } from '../pages/Clinical.jsx';
 import { Section, SectionNav, useSections, PhraseArea, CasePanel, Addenda, Chips, useSaveShortcut } from './parts.jsx';
+import { HistoryFields, historyText, saveHistory } from './visit.jsx';
 import { RomTable, StrengthTable, romSummary, strengthSummary } from './measuresTable.jsx';
 import { REGIONS, regionName, SPINAL, TESTS, testOf, PAIN_TYPES, PAIN_PATTERNS, FUNCTIONS, FUNCTION_LEVELS, SPINE_LEVELS, SPINE_FINDINGS, GOAL_STATUS, PROFILES, zoneName, sideName, nm, T } from './catalog.js';
 
@@ -225,6 +226,9 @@ export default function Assessment() {
   const { id: patientParam, noteId } = useParams();
   const existing = useRow('assessments', noteId);
   const patient = useRow('patients', existing?.patient_id || patientParam);
+  const history = useRow('medical_history', patient?.id);
+  const appts = useTable('appointments');
+  const params = new URLSearchParams(window.location.search);
   const templates = useTable('assessment_templates');
   const assessments = useTable('assessments');
   const care = useTable('care_templates');
@@ -233,8 +237,10 @@ export default function Assessment() {
   const nav = useNavigate();
   const toast = useToast();
   const draftKey = `${me?.id}:assessment:${noteId || patient?.id}`;
+  // الميعاد اللي الشيت ده بتاعه: من الرابط، أو ميعاد نفس اليوم
+  const appt = appts.find((x) => x.id === params.get('appt'));
   const [f, setF] = useState(() => readAutosave(draftKey, existing?.updated_at) || (existing ? { ...existing } : {
-    condition_type: guessType(patient), assessed_on: today(), pain_score: null, rom: [], strength: [], functional_scores: [], goals: '', plan: '',
+    condition_type: guessType(patient), assessed_on: appt ? localDateOf(appt.starts_at) : today(), pain_score: null, rom: [], strength: [], functional_scores: [], goals: '', plan: '',
     answers: { x_region: GROUP_REGION[patient?.condition_group] || null, x_medical_dx: patient?.diagnosis || '' },
   }));
   const editable = !existing || (existing.status === 'draft' && existing.author_id === me?.id);
@@ -246,7 +252,7 @@ export default function Assessment() {
   const a = f.answers || {};
   // الرسمة على حسب نوع المريض، والأخصائي يقدر يغيّرها
   const [bodyPick, setBody] = useState(null);
-  const caseId = (existing ? existing.case_id : new URLSearchParams(window.location.search).get('case')) || '';
+  const caseId = (existing ? existing.case_id : params.get('case') || appt?.case_id) || '';
   const sex = bodyPick || a.x_body || (patient?.gender === 'female' ? 'f' : 'm');
   const setA = (patch) => setF((s) => ({ ...s, answers: { ...(s.answers || {}), ...patch } }));
 
@@ -268,7 +274,8 @@ export default function Assessment() {
 
   const sections = [
     { id: 'basics', title: T('The basics', 'الأساسيات'), done: !!a.x_region, summary: [regionName(a.x_region) && `${T('Region', 'المنطقة')}: ${regionName(a.x_region)}${a.x_side ? ` · ${sideName(a.x_side)}` : ''}`, a.x_medical_dx && `${T('Medical diagnosis', 'التشخيص الطبي')}: ${a.x_medical_dx}`, a.x_treating_dx && `${T('Physiotherapy diagnosis', 'تشخيص العلاج الطبيعي')}: ${a.x_treating_dx}`, a.x_patient_goal && `${T('Patient\'s goal', 'هدف المريض')}: ${a.x_patient_goal}`] },
-    { id: 'pain', title: T('Pain', 'الألم'), done: f.pain_score != null || (a.x_pains || []).length > 0, summary: [f.pain_score != null && `${t('pain_score')}: ${f.pain_score}/10`, ...(a.x_pains || []).map(painText)] },
+    !disabled && { id: 'history', title: T('Medical history', 'التاريخ المرضي'), done: historyText({ ...history, ...f.hist }).some(Boolean), summary: historyText({ ...history, ...f.hist }) },
+    { id: 'pain', title: T('Pain and body map', 'الألم وخريطة الجسم (3D)'), done: f.pain_score != null || (a.x_pains || []).length > 0, summary: [f.pain_score != null && `${t('pain_score')}: ${f.pain_score}/10`, ...(a.x_pains || []).map(painText)] },
     { id: 'template', title: conditionTypeLabel(f.condition_type), done: (a.red_flags || []).length > 0, summary: templateSummary(template?.schema, a) },
     has('function') && { id: 'function', title: T('Daily function', 'الوظيفة اليومية'), done: Object.values(a.x_function || {}).some((v) => v?.now), summary: FUNCTIONS.filter((x) => a.x_function?.[x[0]]?.now || a.x_function?.[x[0]]?.before).map((x) => { const v = a.x_function[x[0]]; return `${nm(x)}: ${v.before ? `${pick(FUNCTION_LEVELS, v.before)}${ARROW()}` : ''}${pick(FUNCTION_LEVELS, v.now) || '—'}`; }) },
     has('vitals') && { id: 'vitals', title: T('Vital signs', 'العلامات الحيوية'), done: Object.values(a.x_vitals || {}).some((v) => v != null), summary: [vitalsText(a.x_vitals)] },
@@ -281,7 +288,7 @@ export default function Assessment() {
     { id: 'problems', title: T('Problems and goals', 'المشاكل والأهداف'), done: (a.x_problems || []).some((p) => p.problem?.trim()) || !!f.goals, summary: (a.x_problems || []).length ? (a.x_problems || []).filter((p) => p.problem).map((p) => `${p.problem}${ARROW()}${(p.goals || []).filter((g) => g.text).map((g) => `${g.text} (${pick(GOAL_STATUS, g.status || 'open')})`).join('، ')}`) : [f.goals] },
     { id: 'plan', title: t('plan'), done: !!f.plan?.trim(), summary: [f.plan] },
   ].filter(Boolean);
-  const sec = useSections(disabled ? [] : ['basics', 'pain', 'template']);
+  const sec = useSections(disabled ? [] : ['basics', 'history', 'pain', 'template']);
 
   const save = (status) => {
     if (disabled || !firstClick('assessment')) return;
@@ -294,6 +301,13 @@ export default function Assessment() {
       functional_scores: (f.functional_scores || []).filter((r) => r.scale), goals: goalsText(problems) || f.goals?.trim() || null, plan: f.plan?.trim() || null, status,
     };
     if (existing) sync.update('assessments', existing.id, row); else sync.insert('assessments', { ...row, author_id: me?.id, ...(caseId ? { case_id: caseId } : {}) });
+    saveHistory(patient.id, history, f.hist);
+    // التشخيص بييجي من هنا لملف المريض، مش من الاستقبال
+    const dx = (a.x_medical_dx || a.x_treating_dx || '').trim(); const group = Object.keys(GROUP_REGION).find((k) => GROUP_REGION[k] === a.x_region);
+    const file = { ...(dx && dx !== patient.diagnosis ? { diagnosis: dx } : {}), ...(!patient.condition_group && group ? { condition_group: group } : {}) };
+    if (can('patients.edit') && Object.keys(file).length) sync.update('patients', patient.id, file);
+    const visit = appt || appts.find((x) => x.patient_id === patient.id && x.kind === 'assessment' && x.status === 'checked_in' && localDateOf(x.starts_at) === f.assessed_on);
+    if (status === 'signed' && visit && ['scheduled', 'checked_in'].includes(visit.status) && can('schedule.edit')) sync.update('appointments', visit.id, { status: 'completed' });
     const flagged = (a.red_flags || []).some((x) => x !== 'none');
     if (status === 'signed' && flagged && patient.status === 'active' && can('patients.edit')) {
       sync.update('patients', patient.id, { status: 'on_hold' });
@@ -365,6 +379,7 @@ export default function Assessment() {
         </div>
       </>
     ),
+    history: () => <HistoryFields row={history} draft={f.hist} setDraft={(v) => setF({ ...f, hist: v })} disabled={disabled} />,
     pain: () => (
       <>
         <PainScale label={`${t('pain_score')}${prev?.pain_score != null ? ` — ${T('last time', 'المرة اللي فاتت')} ${prev.pain_score}/10` : ''}`} value={f.pain_score} onChange={(v) => !disabled && setF({ ...f, pain_score: v })} />

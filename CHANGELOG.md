@@ -15,6 +15,9 @@ Needs migration 20261223000032. With the switch off, nothing changes on screen o
 
 ## Unreleased: front desk and accounts (off by default, ?next=on)
 
+- From the visit to the right sheet: after check-in the visit window, today's queue, My day and the dashboard open the assessment for an assessment visit (or a first visit), and the session note for the rest. The visit kind follows the service.
+- Registering a patient asks for personal details only. Diagnosis, medical history and precautions are written in the assessment and saved to the patient file; the front desk no longer sees the diagnosis.
+
 Needs migration 20261223000033, after 20261223000032. With the switch off, screens and requests stay as they were.
 
 - Schedule: drag to move or resize with undo, week and room views, rooms and devices, repeating visits, first free times, blocked time, waiting list, book the same next week, cancel reasons, day sheet to print.
