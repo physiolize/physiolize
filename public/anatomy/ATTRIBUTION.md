@@ -10,4 +10,18 @@ Changes made here: a selection of structures, the 3.0 muscles moved to fit the 4
 
 Not from BodyParts3D: the joint ligaments, menisci, annular ligament, plantar fascia and the long spinal ligaments. They were built for Physiolize between their attachment points on the bones, as schematic shapes.
 
-The model is a reference picture of an adult male, not a diagnostic tool.
+## Female model
+
+The same parts, re-shaped for Physiolize onto a female skeleton:
+
+- Human Reference Atlas, *3D Reference Organ Set for Female*, by Kristen Browne and Heidi Schlehlein, HuBMAP, built on the Visible Human Female of the U.S. National Library of Medicine. CC BY 4.0. https://humanatlas.io/3d-reference-library
+- Taken from the web conversion in https://github.com/slorksmo/Human-Atlas (code MIT, data CC BY 4.0).
+
+The pelvis, sacrum, spine, sternum, femur, tibia, fibula and patella follow that skeleton. The skull, ribs, shoulder girdle, arms and feet are the BodyParts3D bones scaled to fit it. Muscles, discs and ligaments were moved with the bones they lie on, so their size is an estimate and was not measured on a woman. That skeleton has six lumbar vertebrae; the model shows the usual five over the same length.
+
+## Quick map drawings
+
+- Male: traced from the BodyParts3D body surface (CC BY 4.0).
+- Female: traced from the MakeHuman base mesh (CC0), https://github.com/makehumancommunity/makehuman
+
+Both models are reference pictures, not diagnostic tools.

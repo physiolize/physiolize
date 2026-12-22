@@ -601,3 +601,16 @@ thead .net-sticky { background: rgb(var(--ink-50)); }
   /* الغلاف ما بقاش محتاج تمرير أفقي */
   :root[data-design="erp"] .overflow-x-auto:has(> .table) { overflow-x: visible; }
 }
+
+/* رسمة الجسم في الخريطة السريعة */
+.body-art { --ba-line: #4d6679; }
+.ba-skin { fill: #d9e2ea; } .ba-ear { fill: #c9d5df; stroke: var(--ba-line); stroke-width: 2; }
+.ba-cloth { fill: #8fa5b7; } .ba-band { fill: #7b93a7; } .ba-hair { fill: #5d7488; } .ba-bun { fill: #4f667a; }
+.ba-light { opacity: .45; } .ba-line { fill: none; stroke: var(--ba-line); stroke-width: 2; } .ba-eye { fill: var(--ba-line); }
+.ba-face { fill: none; stroke: var(--ba-line); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.ba-zone { fill: transparent; stroke: var(--ba-line); stroke-opacity: .28; stroke-width: 1; outline: none; }
+.ba-zone.ba-quiet { stroke-opacity: 0; }
+.ba-zone[aria-pressed="true"] { stroke: #7a2a17; stroke-opacity: .9; stroke-width: 3; }
+@media (hover: hover) { .ba-live:hover { fill: rgb(21 101 168 / .22); stroke: #1565a8; stroke-opacity: 1; stroke-width: 3; } }
+.ba-live:focus-visible { stroke: #1565a8; stroke-opacity: 1; stroke-width: 5; }
+.dark .ba-skin { fill: #a9b8c5; } .dark .ba-ear { fill: #98a9b8; } .dark .ba-cloth { fill: #5f7689; } .dark .ba-band { fill: #4d6376; } .dark .ba-hair { fill: #33475a; } .dark .ba-bun { fill: #293b4c; } .dark .ba-light { opacity: .22; } .dark .body-art { --ba-line: #22323f; }

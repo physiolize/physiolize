@@ -12,11 +12,11 @@ import { PageHead, Empty, Input, Select, TextArea, PainScale, ConfirmButton, Mod
 import { SafetyBanner, useAutosave, readAutosave, clearAutosave, ReviewComment, NoteHeader, CosignBar, TemplateFields, FUNCTIONAL_SCALES } from '../pages/Clinical.jsx';
 import { Section, SectionNav, useSections, PhraseArea, CasePanel, Addenda, Chips, useSaveShortcut } from './parts.jsx';
 import { RomTable, StrengthTable, romSummary, strengthSummary } from './measuresTable.jsx';
-import { BodyMap } from './figures.jsx';
 import { REGIONS, regionName, SPINAL, TESTS, testOf, PAIN_TYPES, PAIN_PATTERNS, FUNCTIONS, FUNCTION_LEVELS, SPINE_LEVELS, SPINE_FINDINGS, GOAL_STATUS, PROFILES, zoneName, sideName, nm, T } from './catalog.js';
 
 // لو الملف ما اتحمّلش (أول مرة من غير نت مثلًا) نرجع للخريطة السريعة بدل ما صفحة التقييم تقع.
 const Body3D = lazy(() => import('./Body3D.jsx').catch(() => ({ default: NoModel })));
+const BodyMap = lazy(() => import('./BodyMap.jsx'));
 function NoModel({ onFail }) { useEffect(() => { onFail('load'); }, []); return null; } // eslint-disable-line react-hooks/exhaustive-deps
 const GROUP_REGION = { Spine: 'back', Shoulder: 'shoulder', Knee: 'knee', Hip: 'hip', 'Foot and ankle': 'ankle', 'Elbow and hand': 'elbow' };
 const guessType = (p) => {
@@ -43,7 +43,7 @@ export const testText = (x) => {
   return `${def ? def[1] : x.name}: ${[x.R && `${def?.[4] ? '' : `${sideName('R')} `}${r(x.R)}`, x.L && `${sideName('L')} ${r(x.L)}`].filter(Boolean).join('، ')}${x.note ? ` (${x.note})` : ''}`;
 };
 
-function Pains({ pains, setPains, disabled, region, side }) {
+function Pains({ pains, setPains, disabled, region, side, sex, setSex }) {
   // آخر طريقة اختارها الأخصائي على الجهاز ده بتفضل زي ما هي
   const [mode, setModeState] = useState(() => { try { return localStorage.getItem('physiolize:bodymode') || '3d'; } catch { return '3d'; } });
   const [failed, setFailed] = useState(false);
@@ -81,15 +81,20 @@ function Pains({ pains, setPains, disabled, region, side }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <Chips label={T('Body view', 'شكل الجسم')} options={[['3d', '3D anatomy', 'نموذج 3D'], ['2d', 'Quick map', 'خريطة سريعة']]} value={three ? '3d' : '2d'} onChange={(v) => v && setMode(v)} />
+        <Chips label={T('Figure', 'الجسم')} options={[['m', 'Male', 'ذكر'], ['f', 'Female', 'أنثى']]} value={sex} onChange={(v) => v && setSex(v)} />
         <span className="text-caption muted">{three ? T('Pick the exact muscle, bone or ligament.', 'اختار العضلة أو العظمة أو الرباط بالاسم.') : T('Tap the area where the patient points.', 'اضغط على المكان اللي المريض بيشاور عليه.')}</span>
       </div>
       {failed && mode === '3d' && <p className="chip chip-warn whitespace-normal">{T('The 3D model could not open on this device, so here is the quick map.', 'النموذج ما اتفتحش على الجهاز ده، فدي الخريطة السريعة.')}</p>}
-      <div className={`grid gap-5 items-start ${three ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]'}`}>
+      <div className={`grid gap-5 items-start ${three ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]'}`}>
         {three ? (
           <Suspense fallback={<p className="muted text-body-s" role="status">{T('Loading the model…', 'النموذج بيتحمّل…')}</p>}>
-            <Body3D pains={pains} region={region} side={side} disabled={disabled} onFail={() => setFailed(true)} onMark={(p) => push({ struct: p.k, en: p.en, ar: p.ar, kind: p.t, side: p.s, role: 'source' })} />
+            <Body3D sex={sex} pains={pains} region={region} side={side} disabled={disabled} onFail={() => setFailed(true)} onMark={(p) => push({ struct: p.k, en: p.en, ar: p.ar, kind: p.t, side: p.s, role: 'source' })} />
           </Suspense>
-        ) : <BodyMap pains={pains} onPick={(zone, sd) => push({ zone, side: sd })} disabled={disabled} />}
+        ) : (
+          <Suspense fallback={<p className="muted text-body-s" role="status">{T('Loading…', 'بيتحمّل…')}</p>}>
+            <BodyMap sex={sex} pains={pains} onPick={(zone, sd) => push({ zone, side: sd })} disabled={disabled} />
+          </Suspense>
+        )}
         {list}
       </div>
     </div>
@@ -239,6 +244,9 @@ export default function Assessment() {
   const [carry, setCarry] = useState(['history', 'pain', 'problems', 'function']);
   useAutosave(draftKey, f, !disabled);
   const a = f.answers || {};
+  // الرسمة على حسب نوع المريض، والأخصائي يقدر يغيّرها
+  const [bodyPick, setBody] = useState(null);
+  const sex = bodyPick || a.x_body || (patient?.gender === 'female' ? 'f' : 'm');
   const setA = (patch) => setF((s) => ({ ...s, answers: { ...(s.answers || {}), ...patch } }));
 
   // النوت القديمة بتفضل بالشيت اللي اتكتبت بيه، حتى لو المركز عدّل الشيت بعدها.
@@ -359,7 +367,8 @@ export default function Assessment() {
     pain: () => (
       <>
         <PainScale label={`${t('pain_score')}${prev?.pain_score != null ? ` — ${T('last time', 'المرة اللي فاتت')} ${prev.pain_score}/10` : ''}`} value={f.pain_score} onChange={(v) => !disabled && setF({ ...f, pain_score: v })} />
-        <Pains pains={a.x_pains || []} setPains={(v) => setA({ x_pains: v })} disabled={disabled} region={a.x_region} side={a.x_side} />
+        <Pains pains={a.x_pains || []} setPains={(v) => setA({ x_pains: v })} disabled={disabled} region={a.x_region} side={a.x_side}
+          sex={sex} setSex={(v) => { setBody(v); if (!disabled) setA({ x_body: v }); }} />
       </>
     ),
     template: () => <div className="next-template space-y-4"><TemplateFields schema={template?.schema} answers={a} setAnswers={(v) => setF({ ...f, answers: v })} disabled={disabled} /></div>,

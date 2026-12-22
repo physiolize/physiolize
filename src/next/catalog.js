@@ -161,14 +161,14 @@ export const dose = (r) => [
   r.load || '', r.frequency || '',
 ].filter(Boolean).join(' · ');
 
-// خريطة الجسم: [key, en, ar, cx, cy, rx, ry, بجهتين؟] — المكان على جهة شمال الصورة
+// مناطق خريطة الجسم: [key, en, ar, بجهتين؟]. شكلها ومكانها في bodyArt.js
 export const ZONES = {
-  front: [['head', 'Head', 'الرأس', 50, 14, 10, 12], ['neck_front', 'Front of neck', 'الرقبة من قدام', 50, 31, 5, 5], ['chest', 'Chest', 'الصدر', 50, 51, 12, 11], ['abdomen', 'Abdomen', 'البطن', 50, 75, 12, 12],
-    ['shoulder_front', 'Front of shoulder', 'الكتف من قدام', 33, 42, 7, 7, 1], ['upper_arm', 'Upper arm', 'العضد', 27, 59, 5, 11, 1], ['elbow_front', 'Elbow crease', 'ثنية الكوع', 23, 75, 5, 5, 1], ['forearm', 'Forearm', 'الساعد', 20, 90, 4.5, 10, 1], ['hand', 'Wrist and hand', 'الرسغ واليد', 16, 108, 5, 8, 1],
-    ['groin', 'Groin and hip', 'الحوض من قدام', 42, 95, 7.5, 8, 1], ['thigh_front', 'Front of thigh', 'الفخذ من قدام', 41, 119, 7.5, 16, 1], ['knee_front', 'Front of knee', 'الركبة من قدام', 41, 143, 7, 7.5, 1], ['shin', 'Shin', 'قصبة الساق', 41, 165, 5.5, 14, 1], ['foot_top', 'Ankle and foot', 'الكاحل والقدم', 39, 188, 7, 8.5, 1]],
-  back: [['head_back', 'Back of head', 'خلف الرأس', 50, 14, 10, 12], ['neck_back', 'Back of neck', 'الرقبة من ورا', 50, 31, 5, 5], ['upper_back', 'Upper back', 'أعلى الظهر', 50, 50, 9, 11], ['lower_back', 'Lower back', 'أسفل الظهر', 50, 76, 11, 11],
-    ['shoulder_back', 'Shoulder blade', 'لوح الكتف', 34, 44, 7, 9, 1], ['upper_arm_back', 'Back of upper arm', 'العضد من ورا', 26, 61, 4.5, 11, 1], ['elbow_back', 'Back of elbow', 'الكوع من ورا', 22, 77, 4.5, 5, 1], ['forearm_back', 'Back of forearm', 'الساعد من ورا', 19, 91, 4.5, 9, 1], ['hand_back', 'Back of hand', 'ظهر اليد', 15, 108, 5, 8, 1],
-    ['buttock', 'Buttock', 'الألية', 41, 96, 8, 8.5, 1], ['thigh_back', 'Back of thigh', 'الفخذ من ورا', 41, 120, 7.5, 15, 1], ['knee_back', 'Back of knee', 'خلف الركبة', 41, 142, 6.5, 7, 1], ['calf', 'Calf', 'السمانة', 41, 164, 6.5, 14, 1], ['heel', 'Heel', 'الكعب', 40, 188, 6, 8, 1]],
+  front: [['head', 'Head', 'الرأس'], ['neck_front', 'Front of neck', 'الرقبة من قدام'], ['chest', 'Chest', 'الصدر'], ['abdomen', 'Abdomen', 'البطن'],
+    ['shoulder_front', 'Front of shoulder', 'الكتف من قدام', 1], ['upper_arm', 'Upper arm', 'العضد', 1], ['elbow_front', 'Elbow crease', 'ثنية الكوع', 1], ['forearm', 'Forearm', 'الساعد', 1], ['hand', 'Wrist and hand', 'الرسغ واليد', 1],
+    ['groin', 'Front of hip', 'الورك من قدام', 1], ['thigh_front', 'Front of thigh', 'الفخذ من قدام', 1], ['knee_front', 'Front of knee', 'الركبة من قدام', 1], ['shin', 'Shin', 'قصبة الساق', 1], ['foot_top', 'Ankle and foot', 'الكاحل والقدم', 1]],
+  back: [['head_back', 'Back of head', 'خلف الرأس'], ['neck_back', 'Back of neck', 'الرقبة من ورا'], ['upper_back', 'Upper back', 'أعلى الظهر'], ['lower_back', 'Lower back', 'أسفل الظهر'],
+    ['shoulder_back', 'Shoulder blade', 'لوح الكتف', 1], ['upper_arm_back', 'Back of upper arm', 'العضد من ورا', 1], ['elbow_back', 'Back of elbow', 'الكوع من ورا', 1], ['forearm_back', 'Back of forearm', 'الساعد من ورا', 1], ['hand_back', 'Back of hand', 'ظهر اليد', 1],
+    ['buttock', 'Buttock', 'الألية', 1], ['thigh_back', 'Back of thigh', 'الفخذ من ورا', 1], ['knee_back', 'Back of knee', 'خلف الركبة', 1], ['calf', 'Calf', 'السمانة', 1], ['heel', 'Heel', 'الكعب', 1]],
 };
 export const zoneName = (key) => nm([...ZONES.front, ...ZONES.back].find((z) => z[0] === key));
 export const sideName = (s) => (s === 'R' ? T('Right', 'يمين') : s === 'L' ? T('Left', 'شمال') : s === 'B' ? T('Both', 'الجهتين') : '');

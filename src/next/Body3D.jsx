@@ -11,7 +11,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { searchKey } from '../lib/format.js';
 import { REGIONS, nm, sideName, T } from './catalog.js';
 
-export const MODEL_VERSION = '1';
+export const MODEL_VERSION = '2';
 const url = (f) => `${import.meta.env.BASE_URL}anatomy/${f}?v=${MODEL_VERSION}`;
 const COLOR = { m: 0xb65a4e, b: 0xe9dfc8, d: 0x8fb3c4, l: 0xf0c64a };
 const KIND = { m: ['Muscle', 'عضلة'], b: ['Bone', 'عظم'], d: ['Disc', 'غضروف'], l: ['Ligament', 'رباط أو غضروف'] };
@@ -25,8 +25,21 @@ function loadModel() {
   return cache;
 }
 
+// الأنثى نفس القطع ونفس الأسامي، بس بأماكن نقط تانية، فبينزل لها ملف واحد زيادة وقت ما حد يختارها
+let femaleCache;
+function loadBody(sex, m) {
+  if (sex !== 'f') return Promise.resolve({ ...m.meta, bin: m.bin });
+  femaleCache ||= fetch(url('body-f.bin')).then((r) => { if (!r.ok) throw new Error('model'); return r.arrayBuffer(); }).catch((e) => { femaleCache = null; throw e; });
+  return femaleCache.then((bin) => ({ ...m.meta.female, bin }));
+}
+function place(g, p, body) {
+  const q = new Uint16Array(body.bin, p.v * 6, p.n * 3); const pos = g.attributes.position.array;
+  for (let i = 0; i < q.length; i++) pos[i] = q[i] * body.scale + body.origin[i % 3];
+  g.attributes.position.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+}
+
 export class Stage {
-  constructor(el, { meta, bin }, onPick) {
+  constructor(el, { meta, bin }, body, onPick) {
     this.el = el; this.onPick = onPick; this.level = 0; this.hidden = new Set(); this.marks = {}; this.sel = null; this.ghost = false;
     this.r = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -37,9 +50,7 @@ export class Stage {
     const sun = new DirectionalLight(0xffffff, 2.1); sun.position.set(0.4, 0.7, 1); this.cam.add(sun); this.scene.add(this.cam);
     this.parts = meta.parts.map((p) => {
       const g = new BufferGeometry();
-      const q = new Uint16Array(bin, p.v * 6, p.n * 3); const pos = new Float32Array(p.n * 3);
-      for (let i = 0; i < q.length; i++) pos[i] = q[i] * meta.scale + meta.origin[i % 3];
-      g.setAttribute('position', new BufferAttribute(pos, 3)); g.setIndex(new BufferAttribute(new Uint16Array(bin, meta.indexAt + p.i * 2, p.m), 1)); g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+      g.setAttribute('position', new BufferAttribute(new Float32Array(p.n * 3), 3)); g.setIndex(new BufferAttribute(new Uint16Array(bin, meta.indexAt + p.i * 2, p.m), 1)); place(g, p, body);
       const mesh = new Mesh(g, new MeshStandardMaterial({ color: COLOR[p.t], roughness: 0.72 })); mesh.userData = p; this.scene.add(mesh);
       return mesh;
     });
@@ -52,6 +63,7 @@ export class Stage {
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize(); this.view('front'); this.paint();
   }
 
+  setBody(body) { this.parts.forEach((m) => place(m.geometry, m.userData, body)); this.draw(); }
   hit(e) {
     const b = this.r.domElement.getBoundingClientRect();
     this.ray.setFromCamera(new Vector2(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1), this.cam);
@@ -93,23 +105,36 @@ const LEVELS = [['Surface', 'السطح'], ['Deeper', 'أعمق'], ['Deepest', '
 const scoreColor = (s) => (s >= 7 ? 0xd01f14 : s >= 4 ? 0xe07b00 : 0xff6a3d);
 const btn = (on) => `chip h-9 px-3 border shrink-0 ${on ? 'chip-brand border-brand-600' : 'bg-white dark:bg-night-elevated line title'}`;
 
-export default function Body3D({ pains = [], onMark, region, side, disabled, onFail }) {
-  const box = useRef(null); const stage = useRef(null);
+export default function Body3D({ sex = 'm', pains = [], onMark, region, side, disabled, onFail }) {
+  const box = useRef(null); const stage = useRef(null); const shown = useRef(null);
+  const [noBody, setNoBody] = useState(false);
   const [parts, setParts] = useState(null); const [sel, setSel] = useState(null); const [ghost, setGhost] = useState(false);
   const [level, setLevel] = useState(0); const [hidden, setHidden] = useState([]); const [q, setQ] = useState(''); const [focus, setFocus] = useState(region || '');
   const marked = useMemo(() => Object.fromEntries(pains.filter((p) => p.struct).map((p) => [`${p.struct}|${p.side || ''}`, scoreColor(p.score || 0)])), [pains]);
   const pick = useCallback((p) => { setSel(p); setGhost(false); }, []);
   useEffect(() => {
     let live = true;
-    loadModel().then((m) => {
+    loadModel().then(async (m) => {
+      const body = await loadBody(sex, m).catch(() => { setNoBody(true); return loadBody('m', m); });
       if (!live || !box.current) return;
-      try { stage.current = new Stage(box.current, m, pick); } catch { onFail?.('webgl'); return; }
+      try { stage.current = new Stage(box.current, m, body, pick); shown.current = sex; } catch { onFail?.('webgl'); return; }
       if (region) stage.current.region(region, side);
       if (import.meta.env.DEV) window.__stage = stage.current;
       setParts(m.meta.parts);
     }).catch(() => live && onFail?.('load'));
     return () => { live = false; stage.current?.destroy(); stage.current = null; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // تغيير ذكر/أنثى: نفس الاختيار ونفس الزاوية، الجسم بس اللي بيتغير
+  useEffect(() => {
+    if (!parts || shown.current === sex) return undefined;
+    let live = true;
+    loadModel().then((m) => loadBody(sex, m)).then((body) => {
+      const s = stage.current; if (!live || !s) return;
+      setNoBody(false); shown.current = sex; s.setBody(body);
+      if (sel) s.goTo(sel); else if (focus) s.region(focus, side === 'L' ? 'L' : 'R'); else s.whole(null);
+    }).catch(() => live && setNoBody(true));
+    return () => { live = false; };
+  }, [sex, parts]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const s = stage.current; if (!s) return;
     s.level = level; s.ghost = ghost && !!sel; s.hidden = new Set(hidden); s.marks = marked; s.sel = sel && `${sel.k}|${sel.s}`; s.paint();
@@ -141,6 +166,7 @@ export default function Body3D({ pains = [], onMark, region, side, disabled, onF
           {[['front', 'Front', 'قدام'], ['back', 'Back', 'ورا'], ['right', 'Right', 'يمين'], ['left', 'Left', 'شمال']].map((v) => <button key={v[0]} type="button" className="chip h-8 px-2.5 bg-white/90 dark:bg-night-bg/90 border line title" onClick={() => stage.current?.view(v[0])}>{T(v[1], v[2])}</button>)}
         </div>
       </div>
+      {noBody && <p className="chip chip-warn whitespace-normal">{T('The female model needs a connection the first time it is opened, so the male one is shown.', 'نموذج الأنثى محتاج نت أول مرة يتفتح، فاللي ظاهر دلوقتي نموذج الذكر.')}</p>}
       <p className="text-caption muted">{T('Drag to turn, scroll or pinch to zoom, tap to choose.', 'اسحب عشان تلف، وقرّب بالعجلة أو بصباعين، واضغط عشان تختار.')}</p>
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={T('Depth', 'العمق')}>
         <span className="text-label-s muted me-1">{T('Depth', 'العمق')}</span>
@@ -155,7 +181,8 @@ export default function Body3D({ pains = [], onMark, region, side, disabled, onF
             {!disabled && <button type="button" className="btn-primary btn-sm" disabled={has} onClick={() => onMark(sel)}>{has ? <Check size={15} /> : <Plus size={15} />}{has ? T('Marked', 'متعلّمة') : T('Mark it', 'علّمها')}</button>}</>
         ) : <p className="text-body-s muted">{T('Tap any part to see its name.', 'اضغط على أي جزء عشان يظهر اسمه.')}</p>}
       </div>
-      <p className="text-caption muted">{T('Joint ligaments and menisci are schematic. Model: ', 'أربطة المفاصل والغضاريف الهلالية رسم تخطيطي. النموذج: ')}<a className="underline" href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html" target="_blank" rel="noopener noreferrer"><bdi>BodyParts3D, © The Database Center for Life Science, CC BY 4.0</bdi></a></p>
+      <p className="text-caption muted">{T('Joint ligaments and menisci are schematic. Model: ', 'أربطة المفاصل والغضاريف الهلالية رسم تخطيطي. النموذج: ')}<a className="underline" href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html" target="_blank" rel="noopener noreferrer"><bdi>BodyParts3D, © The Database Center for Life Science, CC BY 4.0</bdi></a>
+        {sex === 'f' && <>{T('. Shaped on a female skeleton from ', '. ومضبوط على هيكل أنثى من ')}<a className="underline" href="https://humanatlas.io/3d-reference-library" target="_blank" rel="noopener noreferrer"><bdi>Human Reference Atlas, HuBMAP, CC BY 4.0</bdi></a>{T('; muscle size is estimated.', '، وحجم العضلات تقديري.')}</>}</p>
     </div>
   );
 }

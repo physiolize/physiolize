@@ -1,6 +1,6 @@
 // رسومات التمارين: خطوط بسيطة مرسومة هنا، فمفيش صور من بره ولا حقوق حد.
 // وضع البداية باهت ووضع النهاية غامق. الشكل: "h x,y" راس، "| x,y x,y" خط جسم، "= …" أداة (كرسي/أستك/حيطة).
-import { EXERCISES, exerciseOf, nm, ZONES, T } from './catalog.js';
+import { EXERCISES, exerciseOf, nm } from './catalog.js';
 
 const STAND = 'h50,11|50,17 50,36|50,36 50,47 50,58 54,58|50,21 53,29 53,37';
 const SIT = 'h36,13|36,19 36,40|36,40 56,40 56,58 60,58|37,23 44,32 52,38';
@@ -75,31 +75,3 @@ export function ExerciseFigure({ k, size = 72 }) {
   );
 }
 export const missingFigures = EXERCISES.filter((e) => !F[e[0]]).map((e) => e[0]);
-
-/** خريطة الجسم: كل منطقة زرار. من قدام يمين المريض على شمال الصورة، ومن ورا العكس. */
-export function BodyMap({ pains = [], onPick, disabled }) {
-  const marked = (key, side) => pains.find((p) => p.zone === key && (p.side || '') === side);
-  const view = (v) => (
-    <figure className="flex-1 min-w-[150px] max-w-[230px] ltr" key={v}>
-      <figcaption className="text-caption muted text-center mb-1">{v === 'front' ? T('Front', 'من قدام') : T('Back', 'من ورا')}</figcaption>
-      <div className="flex justify-between text-caption muted px-2"><span>{v === 'front' ? T('Right', 'يمين') : T('Left', 'شمال')}</span><span>{v === 'front' ? T('Left', 'شمال') : T('Right', 'يمين')}</span></div>
-      <svg viewBox="4 0 92 200" className="w-full h-auto">
-        {ZONES[v].flatMap(([key, en, ar, cx, cy, rx, ry, two]) => (two ? [['l', cx], ['r', 100 - cx]] : [['', cx]]).map(([pos, x]) => {
-          const side = !pos ? '' : (v === 'front') === (pos === 'l') ? 'R' : 'L';
-          const hit = marked(key, side);
-          const name = [T(en, ar), side && (side === 'R' ? T('right', 'يمين') : T('left', 'شمال'))].filter(Boolean).join(' ');
-          const pick = () => !disabled && onPick(key, side);
-          return (
-            <ellipse key={key + side} cx={x} cy={cy} rx={rx} ry={ry} role="button" tabIndex={disabled ? -1 : 0} aria-label={name} aria-pressed={!!hit}
-              onClick={pick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }}
-              className={disabled ? '' : 'cursor-pointer body-zone'}
-              style={{ fill: hit ? (hit.score >= 7 ? '#b3261e' : hit.score >= 4 ? '#b26a00' : '#d0643f') : 'var(--zone, rgba(120,140,155,.22))', stroke: 'rgba(90,110,125,.55)', strokeWidth: 0.7 }}>
-              <title>{name}</title>
-            </ellipse>
-          );
-        }))}
-      </svg>
-    </figure>
-  );
-  return <div className="flex justify-center gap-4 flex-wrap">{view('front')}{view('back')}</div>;
-}
