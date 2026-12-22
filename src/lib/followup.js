@@ -8,6 +8,11 @@ export const EXPIRY_DAYS = 14;   // الباقة قربت تنتهي
 // الأهم الأول: ده ترتيب القائمة، والسبب اللي بيظهر في الرسالة.
 export const REASONS = ['expiring', 'missed', 'unused', 'quiet'];
 
+// بعد كل نتيجة، المريض يستنى كام يوم قبل ما يرجع القائمة.
+export const WAIT_DAYS = { sent: 3, no_answer: 1 };
+export const OUTCOMES = ['sent', 'no_answer', 'call_back', 'declined'];
+export const DECLINE_REASONS = ['improved', 'cost', 'distance', 'time', 'unhappy', 'other'];
+
 const gap = (from, to) => Math.round((new Date(`${to}T12:00:00`) - new Date(`${from}T12:00:00`)) / 86400000);
 
 /**
@@ -20,8 +25,11 @@ const gap = (from, to) => Math.round((new Date(`${to}T12:00:00`) - new Date(`${f
  * الموقوف (on_hold) مش بيدخل: الوقف بيبقى أحيانًا بسبب علامات خطر، وما ينفعش
  * الاستقبال يناديه يكمّل. والميعاد اللي فات ولسه محدش قفله بيتحسب نشاط،
  * لأن غالبًا المريض حضر وحد نسي يقفل الزيارة.
+ *
+ * لو حد كلّم المريض: waiting بتبقى true لحد يوم waitUntil. اللي قال مش
+ * هيكمّل بيفضل waiting من غير يوم، لحد ما يحضر تاني.
  */
-export function buildFollowUps({ patients, appointments, packages, day }) {
+export function buildFollowUps({ patients, appointments, packages, contacts = [], day }) {
   const byPatient = {};
   const of = (id) => (byPatient[id] ||= { upcoming: [], past: [], packs: [] });
   for (const a of appointments) {
@@ -35,6 +43,13 @@ export function buildFollowUps({ patients, appointments, packages, day }) {
     if (k.deleted_at || (k.expires_on && k.expires_on < day)) continue;
     const left = Number(k.sessions_total) - Number(k.sessions_used);
     if (left > 0) of(k.patient_id).packs.push({ left, expires: k.expires_on || null });
+  }
+
+  const lastContact = {};
+  for (const c of contacts) {
+    if (c.deleted_at) continue;
+    const cur = lastContact[c.patient_id];
+    if (!cur || c.created_at > cur.created_at) lastContact[c.patient_id] = c;
   }
 
   const out = [];
@@ -57,8 +72,15 @@ export function buildFollowUps({ patients, appointments, packages, day }) {
     if (!booked && left > 0) reasons.push('unused');
     if (!booked && seen && gap(seen.d, day) >= QUIET_DAYS) reasons.push('quiet');
     if (!reasons.length) continue;
+    // تواصل قبل آخر حضور خلص دوره: المريض رجع، وده انقطاع جديد.
+    let contact = lastContact[p.id] || null;
+    if (contact && seen && seen.at > contact.created_at) contact = null;
+    const waitUntil = !contact || contact.outcome === 'declined' ? null
+      : contact.outcome === 'call_back' ? contact.call_back_on
+        : addDays(localDateOf(contact.created_at), WAIT_DAYS[contact.outcome]);
+    const waiting = !!contact && (contact.outcome === 'declined' || waitUntil > day);
     out.push({
-      id: p.id, patient: p, reasons, left, booked,
+      id: p.id, patient: p, reasons, left, booked, contact, waitUntil, waiting,
       expires: soon?.expires || null, lastSeen: seen?.d || null,
       days: seen ? gap(seen.d, day) : null,
     });

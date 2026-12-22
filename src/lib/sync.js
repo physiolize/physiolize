@@ -31,6 +31,7 @@ export const TABLES = [
   { name: 'discharges' },
   { name: 'patient_packages' },
   { name: 'package_usages' },
+  { name: 'patient_contacts' },
   { name: 'invoices' },
   { name: 'payments' },
   { name: 'installments' },

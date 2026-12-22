@@ -934,3 +934,47 @@ update public.clinics set mfa_required = false where id = t.id('clinicA');
 select set_config('request.jwt.claim.aal', 'aal1', false);
 \echo 'PASS: two-step (aal2) gate'
 
+
+-- ---------------------------------------------------------------------------
+-- سجل التواصل مع المرضى
+-- ---------------------------------------------------------------------------
+reset role;
+insert into t.ids select 'memD', id from public.memberships where user_id = '00000000-0000-0000-0000-00000000000d' and clinic_id = t.id('clinicA') on conflict do nothing;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', false);
+set role authenticated;
+with r as (insert into public.patient_contacts (clinic_id, patient_id, channel, outcome, author_id)
+  values (t.id('clinicA'), t.id('patC'), 'call', 'no_answer', t.id('memD')) returning id)
+insert into t.ids select 'contact1', id from r;
+select t.expect((select count(*) from public.patient_contacts where id = t.id('contact1')) = 1, 'reception records a contact and reads it');
+select t.expect_error(format('insert into public.patient_contacts (clinic_id, patient_id, channel, outcome, author_id) values (%L, %L, ''call'', ''sent'', %L)',
+  t.id('clinicA'), t.id('patC'), t.id('memE')), 'recording a contact in a colleague''s name');
+select t.expect_error(format('insert into public.patient_contacts (clinic_id, patient_id, channel, outcome, author_id) values (%L, %L, ''call'', ''sent'', %L)',
+  t.id('clinicA'), t.id('patientB'), t.id('memD')), 'recording a contact for another clinic''s patient');
+select t.expect_error(format('insert into public.patient_contacts (clinic_id, patient_id, channel, outcome, author_id) values (%L, %L, ''call'', ''call_back'', %L)',
+  t.id('clinicA'), t.id('patC'), t.id('memD')), 'a call back with no day');
+select t.expect_error(format('insert into public.patient_contacts (clinic_id, patient_id, channel, outcome, author_id) values (%L, %L, ''call'', ''declined'', %L)',
+  t.id('clinicA'), t.id('patC'), t.id('memD')), 'a declined contact with no reason');
+select t.expect_error(format('update public.patient_contacts set outcome = ''sent'' where id = %L', t.id('contact1')), 'rewriting a recorded contact');
+select t.expect_error(format('delete from public.patient_contacts where id = %L', t.id('contact1')), 'deleting a recorded contact');
+reset role;
+-- زميل يشوف السطر، بس ما يسحبهوش
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+set role authenticated;
+update public.patient_contacts set deleted_at = now() where id = t.id('contact1');
+reset role;
+select t.expect((select deleted_at is null from public.patient_contacts where id = t.id('contact1')), 'a colleague cannot take back someone else''s contact');
+-- عيادة تانية ما تشوفش حاجة
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+select t.expect((select count(*) from public.patient_contacts) = 0, 'another clinic reads no contacts');
+reset role;
+-- صاحب السطر يسحبه
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', false);
+set role authenticated;
+update public.patient_contacts set deleted_at = now() where id = t.id('contact1');
+reset role;
+select t.expect((select deleted_at is not null from public.patient_contacts where id = t.id('contact1')), 'the author takes back their own contact');
+select t.expect((select count(*) from public.audit_log where table_name = 'patient_contacts') >= 2, 'contacts are in the activity log');
+set role anon;
+select t.expect_error('select * from public.patient_contacts', 'anon reads contacts');
+reset role;
