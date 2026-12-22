@@ -2,11 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, u
 import { supabase } from './supabase.js';
 import { sync } from './sync.js';
 import { setLang as setI18nLang, t } from './i18n.js';
-import { erpDesign, readDesignFlagFromUrl, readFollowUpFlagFromUrl } from './flags.js';
+import { erpDesign, readDesignFlagFromUrl, readScreenFlagsFromUrl } from './flags.js';
 import { startTableCards } from './tableCards.js';
 
 readDesignFlagFromUrl();
-readFollowUpFlagFromUrl();
+readScreenFlagsFromUrl();
 // الجداول تبقى كروت على الموبايل في ثيم ERP. بتوقف لوحدها في غيره.
 startTableCards();
 

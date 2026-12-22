@@ -9,7 +9,7 @@ import { APPT_STATUS, VISIT_KINDS, label, tone } from '../lib/labels.js';
 import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, ConfirmButton, useToast, BackIcon, ForwardIcon, showFirstError, firstClick } from '../components/ui.jsx';
 import { useSlotWarnings, SlotWarnings } from '../components/Hours.jsx';
 import { isBilled } from '../lib/billing.js';
-import { recordPackageSession } from './Billing.jsx';
+import { recordPackageSession, openPackage, finishVisit } from './Billing.jsx';
 
 const DAY_START = 8; // 08:00
 const DAY_END = 22;  // 22:00
@@ -58,15 +58,12 @@ function ApptActions({ a, onClose }) {
   const pkgs = useTable('patient_packages');
   const setStatus = (status, keepOpen) => { sync.update('appointments', a.id, { status }); toast(label(APPT_STATUS, status)); if (!keepOpen) onClose(); };
   const billed = isBilled(a.id, invoices, usages);
-  const activePkg = pkgs.find((k) => k.patient_id === a.patient_id && k.sessions_used < k.sessions_total && (!k.expires_on || k.expires_on >= today()));
+  const activePkg = openPackage(pkgs, a.patient_id);
   const canBill = can('billing.edit') && a.status === 'completed' && !billed;
-  // A finished visit of a patient with a prepaid package uses one of its sessions straight away,
-  // so package balances never drift from the visits actually given.
   const markDone = () => {
-    sync.update('appointments', a.id, { status: 'completed' });
-    if (activePkg && !billed && can('billing.edit')) {
-      recordPackageSession(activePkg, a.id);
-      toast(t('done_package_used', { n: activePkg.sessions_total - activePkg.sessions_used - 1 }));
+    const left = finishVisit(a, { pkgs, billed, canBill: can('billing.edit') });
+    if (left != null) {
+      toast(t('done_package_used', { n: left }));
       return onClose();
     }
     toast(label(APPT_STATUS, 'completed'));

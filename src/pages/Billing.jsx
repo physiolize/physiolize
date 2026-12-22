@@ -425,6 +425,22 @@ export function recordPackageSession(pkg, appointmentId = null) {
   if (k) { sync.maps.patient_packages[pkg.id] = { ...k, sessions_used: Number(k.sessions_used) + 1 }; sync.emit(['patient_packages']); }
 }
 
+/** The package a finished visit draws from: the patient's open one with sessions left. */
+export const openPackage = (pkgs, patientId) => pkgs.find((k) => k.patient_id === patientId && k.sessions_used < k.sessions_total && (!k.expires_on || k.expires_on >= today()));
+
+/**
+ * Finishes a visit. A finished visit of a patient with a prepaid package uses one of its sessions
+ * straight away, so package balances never drift from the visits actually given.
+ * Returns the sessions left when one was used, otherwise null.
+ */
+export function finishVisit(a, { pkgs, billed, canBill, at }) {
+  sync.update('appointments', a.id, { status: 'completed', ...(at ? { finished_at: at } : {}) });
+  const pkg = openPackage(pkgs, a.patient_id);
+  if (!pkg || billed || !canBill) return null;
+  recordPackageSession(pkg, a.id);
+  return pkg.sessions_total - pkg.sessions_used - 1;
+}
+
 export function InvoiceForm() {
   const [params] = useSearchParams();
   const { clinic, can } = useApp();

@@ -180,3 +180,4 @@ export function seriesOf(m) {
   const parts = (def?.fields || []).map((f) => String(m.detail?.[f] ?? '').trim().replace(/\s+/g, ' '));
   return { key: [m.measure_code, ...parts.map(searchKey)].join('|'), label: parts.filter(Boolean).join(' · ') };
 }
+

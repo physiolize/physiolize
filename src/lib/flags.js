@@ -35,16 +35,22 @@ export function erpDesign() {
   return read().design === 'erp';
 }
 
-/* قائمة المتابعة. مطفية افتراضيًا، فالعيادة الشغالة ما تشوفهاش.
- *   تشغيل على الجهاز ده بس:  ?followup=on      إطفاء:  ?followup=off
+/* شاشات جديدة مطفية افتراضيًا، فالعيادة الشغالة ما تشوفهاش.
+ *   المتابعة:     ?followup=on   ?followup=off
+ *   طابور اليوم:  ?queue=on      ?queue=off
+ * التشغيل بيبقى على الجهاز ده بس.
  */
-export function readFollowUpFlagFromUrl() {
-  let value = null;
-  try { value = new URLSearchParams(window.location.search).get('followup'); } catch { /* لا شيء */ }
-  if (value === null) return;
-  const flags = read();
-  if (value === 'on') flags.followup = true;
-  else delete flags.followup;
-  write(flags);
+export function readScreenFlagsFromUrl() {
+  let params;
+  try { params = new URLSearchParams(window.location.search); } catch { return; }
+  for (const name of ['followup', 'queue']) {
+    const value = params.get(name);
+    if (value === null) continue;
+    const flags = read();
+    if (value === 'on') flags[name] = true;
+    else delete flags[name];
+    write(flags);
+  }
 }
 export const followUpOn = () => read().followup === true;
+export const queueOn = () => read().queue === true;

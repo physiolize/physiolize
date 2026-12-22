@@ -978,3 +978,35 @@ select t.expect((select count(*) from public.audit_log where table_name = 'patie
 set role anon;
 select t.expect_error('select * from public.patient_contacts', 'anon reads contacts');
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- أوقات الزيارة (طابور اليوم)
+-- ---------------------------------------------------------------------------
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', false);
+set role authenticated;
+with r as (insert into public.appointments (clinic_id, patient_id, therapist_id, starts_at, ends_at, allow_overlap)
+  values (t.id('clinicA'), t.id('patE'), t.id('memE'), now(), now() + interval '45 minutes', true) returning id)
+insert into t.ids select 'flow1', id from r;
+select t.expect((select arrived_at is null and started_at is null and finished_at is null from public.appointments where id = t.id('flow1')), 'a new booking has no visit times');
+update public.appointments set status = 'checked_in' where id = t.id('flow1');
+select t.expect((select arrived_at is not null and started_at is null from public.appointments where id = t.id('flow1')), 'checking in from the old screen stamps the arrival');
+update public.appointments set started_at = now() where id = t.id('flow1');
+select t.expect((select status = 'checked_in' and started_at is not null from public.appointments where id = t.id('flow1')), 'starting treatment keeps the status');
+update public.appointments set status = 'completed' where id = t.id('flow1');
+select t.expect((select finished_at is not null and arrived_at is not null and started_at is not null from public.appointments where id = t.id('flow1')), 'finishing stamps the end and keeps the rest');
+update public.appointments set status = 'scheduled' where id = t.id('flow1');
+select t.expect((select arrived_at is null and started_at is null and finished_at is null from public.appointments where id = t.id('flow1')), 'going back to booked clears the times');
+update public.appointments set status = 'checked_in', arrived_at = now() - interval '20 minutes' where id = t.id('flow1');
+select t.expect((select arrived_at < now() - interval '19 minutes' from public.appointments where id = t.id('flow1')), 'a time sent by the device is kept');
+with r as (insert into public.appointments (clinic_id, patient_id, starts_at, ends_at)
+  values (t.id('clinicA'), t.id('patE'), now() - interval '3 days', now() - interval '3 days' + interval '45 minutes') returning id)
+insert into t.ids select 'flow2', id from r;
+update public.appointments set status = 'completed' where id = t.id('flow2');
+select t.expect((select status = 'completed' and finished_at is null from public.appointments where id = t.id('flow2')), 'closing an old visit late does not invent an end time');
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+update public.appointments set started_at = now() where id = t.id('flow1');
+reset role;
+select t.expect((select started_at is null from public.appointments where id = t.id('flow1')), 'another clinic cannot start this visit');
+
