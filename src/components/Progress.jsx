@@ -4,11 +4,11 @@ import { useApp, useTable } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
 import { fmtDate, today } from '../lib/format.js';
-import { MEASURES, MEASURE_KINDS, measuresFor, isPending, scoreOf, readChange } from '../lib/measures.js';
+import { MEASURES, MEASURE_KINDS, measuresFor, isPending, scoreOf, readChange, seriesOf } from '../lib/measures.js';
 import { Panel, Empty, Modal, Select, Input, LineChart, useToast } from './ui.jsx';
 
 /** One measure's history: the line, both ends of it, and what the move means. */
-function MeasureCard({ code, rows }) {
+function MeasureCard({ code, label, rows }) {
   const def = MEASURES[code];
   const points = rows.map((r) => ({ label: fmtDate(r.taken_on), value: Number(r.score) }));
   const first = points[0];
@@ -20,6 +20,7 @@ function MeasureCard({ code, rows }) {
 
   return (
     <Panel title={`${L(def)}${def.short ? ` · ${def.short}` : ''}`}>
+      {label && <p className="text-label title mb-2">{label}</p>}
       {points.length >= 2 && <LineChart points={points} max={def.max} />}
       <div className="flex flex-wrap items-center gap-3 mt-2 text-body-s">
         <span className="muted">{t('first_reading')}: <b className="title">{first.value}</b></span>
@@ -163,20 +164,21 @@ function RecordMeasure({ patient, onClose }) {
   );
 }
 
-/** The patient's progress tab: one card per measure that has been taken. */
+/** The patient's progress tab: one card per thing measured (joint, movement and side). */
 export default function Progress({ patient, canEdit }) {
   const all = useTable('measurements');
   const [adding, setAdding] = useState(false);
 
-  const byCode = useMemo(() => {
+  const bySeries = useMemo(() => {
     const mine = all
       .filter((m) => m.patient_id === patient?.id && !m.deleted_at && m.score != null)
       .sort((a, b) => String(a.taken_on).localeCompare(String(b.taken_on)));
     const groups = new Map();
     for (const m of mine) {
       if (!MEASURES[m.measure_code]) continue; // a measure we no longer ship
-      if (!groups.has(m.measure_code)) groups.set(m.measure_code, []);
-      groups.get(m.measure_code).push(m);
+      const { key, label } = seriesOf(m);
+      if (!groups.has(key)) groups.set(key, { code: m.measure_code, label, rows: [] });
+      groups.get(key).rows.push(m);
     }
     return groups;
   }, [all, patient?.id]);
@@ -189,12 +191,12 @@ export default function Progress({ patient, canEdit }) {
         </button>
       )}
 
-      {byCode.size === 0 ? (
+      {bySeries.size === 0 ? (
         <Empty art="progress" title={t('no_measures')} />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
-          {[...byCode.entries()].map(([code, rows]) => (
-            <MeasureCard key={code} code={code} rows={rows} />
+          {[...bySeries.entries()].map(([key, g]) => (
+            <MeasureCard key={key} code={g.code} label={g.label} rows={g.rows} />
           ))}
         </div>
       )}

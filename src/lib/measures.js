@@ -1,3 +1,5 @@
+import { searchKey } from './format.js';
+
 // Standardised outcome measures.
 //
 // A measure earns its place here only if its wording may be reproduced freely.
@@ -168,4 +170,13 @@ export function readChange(code, from, to) {
   const byPercent = pct && from !== 0 && (Math.abs(diff) / Math.abs(from)) * 100 >= pct;
   if (Math.abs(gain) < bar && !byPercent) return 'unclear';
   return gain > 0 ? 'better' : 'worse';
+}
+
+// اللي بيميّز قياس عن قياس من نفس النوع: ثني الركبة اليمين غير الكتف الشمال،
+// ولو اتجمعوا في خط واحد هيبان تحسّن أو تدهور ما حصلش.
+// المقارنة بتتجاهل فروق كتابة العربي (همزات، تاء مربوطة، مسافات).
+export function seriesOf(m) {
+  const def = MEASURES[m.measure_code];
+  const parts = (def?.fields || []).map((f) => String(m.detail?.[f] ?? '').trim().replace(/\s+/g, ' '));
+  return { key: [m.measure_code, ...parts.map(searchKey)].join('|'), label: parts.filter(Boolean).join(' · ') };
 }
