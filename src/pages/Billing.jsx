@@ -4,15 +4,15 @@ import { Plus, Trash2, Printer, Wallet, Ban, Download, FileCheck2 } from 'lucide
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L } from '../lib/i18n.js';
-import { patientName, fmtDate, money, today, addMonths, monthStart, downloadCsv, personName, searchKey } from '../lib/format.js';
-import { INVOICE_STATUS, CLAIM_STATUS, PAYMENT_METHODS, label, tone } from '../lib/labels.js';
+import { patientName, fmtDate, money, today, addMonths, monthStart, downloadCsv, localDateOf, personName, searchKey } from '../lib/format.js';
+import { CLAIM_STATUS, PAYMENT_METHODS, label, tone } from '../lib/labels.js';
 import { PageHead, Panel, Empty, StatusChip, Input, Select, TextArea, Modal, Tabs, Stat, useToast, ConfirmButton, firstClick } from '../components/ui.jsx';
 import { GiveAdvanceButton, AdvancesList, canGiveAdvance } from '../components/Advance.jsx';
 import { PackageScheduleButton } from '../components/PackageSchedule.jsx';
 import { ManualRevenueList } from '../components/ManualRevenue.jsx';
+import { DailyClose, useClosed, directError } from '../components/Closing.jsx';
 import { incomeRows, sumBetween } from '../lib/income.js';
-
-const round2 = (n) => Math.round(Number(n || 0) * 100) / 100;
+import { round2, paidOn, creditOn, dueOn, patientDueOn, invoiceStatus } from '../lib/ledger.js';
 
 // Same formula as the server (app.guard_invoice): VAT only on taxable lines, after their share of the discount.
 export function invoiceTotals({ items, discountKind, discountValue, vatEnabled, vatRate, coverage }) {
@@ -28,24 +28,19 @@ export function invoiceTotals({ items, discountKind, discountValue, vatEnabled, 
   return { subtotal, discount, vat, total, insurer, patient: round2(total - insurer) };
 }
 
-export const signedAmount = (p) => (p.kind === 'refund' ? -Number(p.amount) : Number(p.amount));
-export function paidOn(invoiceId, payments) {
-  return round2(payments.filter((p) => p.invoice_id === invoiceId).reduce((s, p) => s + signedAmount(p), 0));
-}
-
-// Money taken on a day that is already closed would be refused by the server; say so before saving.
-function useDayClosed() {
-  const closings = useTable('cash_closings');
-  return closings.some((c) => c.closed_on === today() && !c.deleted_at);
+export function InvoiceChip({ invoice, payments }) {
+  const s = invoiceStatus(invoice, payments);
+  return <StatusChip tone={s.tone}>{s.label}</StatusChip>;
 }
 
 function PaymentModal({ invoice, onClose, installment }) {
-  const closed = useDayClosed();
+  const closedIn = useClosed();
+  const closed = closedIn.day(today()) || closedIn.month(today());
   const payments = useTable('payments');
   const installments = useTable('installments');
   const toast = useToast();
-  const due = round2(Number(invoice.total) - paidOn(invoice.id, payments));
-  const patientDue = round2(Number(invoice.patient_share) - payments.filter((p) => p.invoice_id === invoice.id && p.method !== 'insurance').reduce((s, p) => s + signedAmount(p), 0));
+  const due = dueOn(invoice, payments);
+  const patientDue = patientDueOn(invoice, payments);
   const [f, setF] = useState({ amount: installment ? Number(installment.amount) : Math.max(0, patientDue > 0 ? patientDue : due), method: 'cash', reference: '', count: 3, first_due: today() });
   const methods = PAYMENT_METHODS.filter((m) => m !== 'insurance' && (!installment || m !== 'installment'));
   const [error, setError] = useState('');
@@ -94,11 +89,12 @@ function PaymentModal({ invoice, onClose, installment }) {
 }
 
 function RefundModal({ invoice, onClose }) {
-  const closed = useDayClosed();
+  const closedIn = useClosed();
+  const closed = closedIn.day(today()) || closedIn.month(today());
   const payments = useTable('payments');
   const toast = useToast();
   const paid = paidOn(invoice.id, payments);
-  const [f, setF] = useState({ amount: paid, method: 'cash', reason: '' });
+  const [f, setF] = useState({ amount: paid, method: 'cash', refund_kind: 'credit', reason: '' });
   const [error, setError] = useState('');
   const save = () => {
     const amount = round2(f.amount);
@@ -106,7 +102,7 @@ function RefundModal({ invoice, onClose }) {
     if (!f.reason.trim()) return setError(t('refund_reason_required'));
     if (closed) return setError(t('day_closed_pay'));
     if (!firstClick('refund')) return;
-    sync.insert('payments', { invoice_id: invoice.id, patient_id: invoice.patient_id, amount, method: f.method, kind: 'refund', reason: f.reason.trim(), paid_at: new Date().toISOString() });
+    sync.insert('payments', { invoice_id: invoice.id, patient_id: invoice.patient_id, amount, method: f.method, kind: 'refund', refund_kind: f.refund_kind, reason: f.reason.trim(), paid_at: new Date().toISOString() });
     toast(t('saved'));
     onClose();
   };
@@ -117,76 +113,11 @@ function RefundModal({ invoice, onClose }) {
         <div className="flex justify-between text-body-s"><span className="muted">{t('paid_so_far')}</span><span className="title tabular">{money(paid, invoice.currency)}</span></div>
         <Input label={t('amount')} type="number" min="0" step="0.01" value={f.amount} onChange={(e) => setF({ ...f, amount: Number(e.target.value) })} />
         <Select label={t('method')} value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })} options={PAYMENT_METHODS.filter((m) => !['insurance', 'installment'].includes(m)).map((m) => ({ value: m, label: t(`pm_${m}`) }))} />
+        <Select label={t('refund_kind')} value={f.refund_kind} onChange={(e) => setF({ ...f, refund_kind: e.target.value })} hint={t(`refund_${f.refund_kind}_hint`)}
+          options={['credit', 'redo'].map((k) => ({ value: k, label: t(`refund_${k}`) }))} />
         <TextArea label={t('refund_reason')} rows={2} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} error={error} />
       </div>
     </Modal>
-  );
-}
-
-// End-of-day cash closing: what the system expects per payment method against the cash actually counted.
-function DailyClose({ cur }) {
-  const payments = useTable('payments');
-  const revenue = useTable('revenue_entries');
-  const closings = useTable('cash_closings');
-  const { can } = useApp();
-  const { staffById } = useLookups();
-  const toast = useToast();
-  const [day, setDay] = useState(today());
-  const [counted, setCounted] = useState('');
-  const [note, setNote] = useState('');
-  const closed = closings.find((c) => c.closed_on === day);
-  // الإيراد اليدوي الكاش بيدخل الدرج زي أي دفعة، فلازم يبان في المتوقّع.
-  const byMethod = useMemo(() => {
-    const m = {};
-    for (const r of incomeRows(payments, revenue)) if (r.day === day && r.method !== 'insurance') m[r.method] = round2((m[r.method] || 0) + r.amount);
-    return m;
-  }, [payments, revenue, day]);
-  const expectedCash = byMethod.cash || 0;
-  const diff = round2(Number(counted || 0) - expectedCash);
-  const save = () => {
-    if (!firstClick('pkg')) return;
-    sync.insert('cash_closings', { closed_on: day, expected: byMethod, counted_cash: Number(counted || 0), difference: diff, note: note.trim() || null });
-    toast(t('day_closed'));
-  };
-  return (
-    <div className="grid lg:grid-cols-2 gap-4">
-      <section className="panel panel-pad space-y-4">
-        <Input label={t('date')} type="date" value={day} max={today()} onChange={(e) => setDay(e.target.value)} />
-        <table className="table">
-          <thead><tr><th>{t('method')}</th><th>{t('expected')}</th></tr></thead>
-          <tbody>
-            {Object.keys(byMethod).length ? Object.entries(byMethod).map(([k, v]) => (
-              <tr key={k}><td>{t(`pm_${k}`)}</td><td className="tabular">{money(v, cur)}</td></tr>
-            )) : <tr><td colSpan={2} className="muted">{t('no_payments_day')}</td></tr>}
-          </tbody>
-        </table>
-        {closed ? (
-          <div className="chip chip-ok whitespace-normal">{t('day_closed_by', { name: personName(staffById[closed.closed_by]) })} · {t('counted_cash')}: {money(closed.counted_cash, cur)} · {t('difference')}: {money(closed.difference, cur)}</div>
-        ) : can('billing.edit') && (
-          <>
-            <Input label={t('counted_cash')} type="number" min="0" step="0.01" value={counted} onChange={(e) => setCounted(e.target.value)} hint={`${t('expected')}: ${money(expectedCash, cur)}`} />
-            {counted !== '' && <p className={`text-label ${diff === 0 ? 'text-ok-600' : 'text-bad-600'}`}>{t('difference')}: {money(diff, cur)}</p>}
-            <TextArea label={t('notes')} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-            <ConfirmButton className="btn-primary btn-md" message={t('close_day_confirm')} onConfirm={save} disabled={counted === ''}>{t('close_day')}</ConfirmButton>
-          </>
-        )}
-      </section>
-      <section className="panel overflow-x-auto">
-        {closings.length ? (
-          <table className="table">
-            <thead><tr><th>{t('date')}</th><th>{t('counted_cash')}</th><th>{t('difference')}</th><th>{t('by', { name: '' }).trim()}</th></tr></thead>
-            <tbody>{[...closings].sort((a, b) => b.closed_on.localeCompare(a.closed_on)).slice(0, 60).map((c) => (
-              <tr key={c.id} className="row-link" onClick={() => setDay(c.closed_on)}>
-                <td className="tabular">{fmtDate(c.closed_on)}</td>
-                <td className="tabular">{money(c.counted_cash, cur)}</td>
-                <td className={`tabular ${Number(c.difference) ? 'text-bad-600' : ''}`}>{money(c.difference, cur)}</td>
-                <td>{personName(staffById[c.closed_by])}</td>
-              </tr>))}
-            </tbody>
-          </table>
-        ) : <Empty art="billing" title={t('no_closings')} />}
-      </section>
-    </div>
   );
 }
 
@@ -220,7 +151,7 @@ export function Billing() {
   const ms = monthStart();
   const stats = useMemo(() => ({
     collectedMonth: sumBetween(incomeRows(payments, revenue), ms, today()),
-    outstanding: invoices.filter((i) => ['issued', 'partially_paid'].includes(i.status)).reduce((s, i) => s + Number(i.total) - paidOn(i.id, payments), 0),
+    outstanding: invoices.filter((i) => ['issued', 'partially_paid'].includes(i.status)).reduce((s, i) => s + Math.max(0, dueOn(i, payments)), 0),
     insurers: claims.filter((c) => !['paid', 'rejected'].includes(c.status)).reduce((s, c) => s + Number(c.amount), 0),
     overdue: installments.filter((i) => !i.payment_id && i.due_on < today()).length,
   }), [payments, revenue, invoices, claims, installments, ms]);
@@ -291,8 +222,8 @@ export function Billing() {
                     <td className="truncate max-w-[200px]">{patientName(patientById[i.patient_id])}</td>
                     <td className="tabular">{money(i.total, i.currency)}</td>
                     <td className="tabular hidden md:table-cell">{Number(i.insurer_share) ? money(i.insurer_share, i.currency) : '—'}</td>
-                    <td className="tabular">{money(Math.max(0, Number(i.total) - paidOn(i.id, payments)), i.currency)}</td>
-                    <td><StatusChip tone={tone(INVOICE_STATUS, i.status)}>{label(INVOICE_STATUS, i.status)}</StatusChip></td>
+                    <td className="tabular">{money(i.status === 'void' ? 0 : Math.max(0, dueOn(i, payments)), i.currency)}</td>
+                    <td><InvoiceChip invoice={i} payments={payments} /></td>
                   </tr>))}
                 </tbody>
               </table>
@@ -441,6 +372,8 @@ export function finishVisit(a, { pkgs, billed, canBill, at }) {
   return pkg.sessions_total - pkg.sessions_used - 1;
 }
 
+export const DISCOUNT_REASONS = ['family', 'hardship', 'loyal', 'campaign', 'referral', 'complaint', 'other'];
+
 export function InvoiceForm() {
   const [params] = useSearchParams();
   const { clinic, can } = useApp();
@@ -453,6 +386,7 @@ export function InvoiceForm() {
   const [items, setItems] = useState([]);
   const [discKind, setDiscKind] = useState('percent');
   const [discValue, setDiscValue] = useState(0);
+  const [discReason, setDiscReason] = useState('');
   const [couponCode, setCouponCode] = useState('');
   const [coupon, setCoupon] = useState(null);
   const [useInsurance, setUseInsurance] = useState(true);
@@ -498,12 +432,13 @@ export function InvoiceForm() {
   const save = () => {
     if (!patient) return setError(t('required'));
     if (!items.length || totals.subtotal <= 0) return setError(t('items'));
+    if (totals.discount > 0 && !coupon && !discReason) return setError(t('discount_reason_required'));
     if (!firstClick('invoice')) return;
     const inv = sync.insert('invoices', {
       patient_id: patient.id, issued_on: today(), currency: cur,
       items: items.map((i) => ({ ...i, qty: Number(i.qty), price: Number(i.price) })),
       subtotal: totals.subtotal, discount_kind: coupon ? coupon.kind : (Number(discValue) ? discKind : null),
-      discount_value: coupon ? Number(coupon.value) : Number(discValue || 0), coupon_id: coupon?.id || null, discount_amount: totals.discount,
+      discount_value: coupon ? Number(coupon.value) : Number(discValue || 0), coupon_id: coupon?.id || null, discount_amount: totals.discount, discount_reason: totals.discount > 0 && !coupon ? discReason : null,
       vat_rate: clinic?.vat_enabled ? Number(clinic.vat_rate) : 0, vat_amount: totals.vat, total: totals.total,
       insurer_id: useInsurance && insurer ? insurer.id : null, insurer_share: totals.insurer, patient_share: totals.patient,
       status: 'issued', notes: notes.trim() || null, appointment_id: appointmentId,
@@ -582,6 +517,9 @@ export function InvoiceForm() {
               options={[{ value: 'percent', label: t('discount_percent') }, { value: 'amount', label: t('discount_amount') }]} />
             <Input label={discKind === 'percent' ? '%' : cur} type="number" min="0" value={discValue} disabled={!!coupon} onChange={(e) => setDiscValue(Number(e.target.value))} />
             </>}
+            {totals.discount > 0 && !coupon && (
+              <Select label={t('discount_reason')} value={discReason} placeholder={t('choose')} onChange={(e) => setDiscReason(e.target.value)} required
+                options={DISCOUNT_REASONS.map((r) => ({ value: r, label: t(`disc_${r}`) }))} />)}
             <div className="flex gap-2 items-end">
               <Input label={t('coupon')} value={couponCode} onChange={(e) => setCouponCode(e.target.value)} dir="ltr" className="flex-1" />
               <button type="button" className="btn-secondary btn-md" onClick={coupon ? () => { setCoupon(null); setCouponCode(''); } : applyCoupon}>{coupon ? t('remove') : t('add')}</button>
@@ -612,6 +550,28 @@ export function InvoiceForm() {
   );
 }
 
+// A refund either comes off the invoice or is to be paid again. A wrong choice is put right here;
+// the amount and the day never change.
+function RefundKind({ payment }) {
+  const { can } = useApp();
+  const closedIn = useClosed();
+  const toast = useToast();
+  const kind = payment.refund_kind === 'redo' ? 'redo' : 'credit';
+  const other = kind === 'redo' ? 'credit' : 'redo';
+  const change = async () => {
+    try {
+      await sync.direct('set_refund_kind', { p_payment: payment.id, p_kind: other });
+      toast(t('saved'));
+    } catch (e) { toast(directError(e), 'bad'); }
+  };
+  return (
+    <span className="text-caption muted">{t(`refund_${kind}`)}
+      {(can('billing.discount') || can('staff.manage')) && !closedIn.month(localDateOf(payment.paid_at)) && (
+        <ConfirmButton className="btn-ghost btn-sm" message={t('refund_change', { kind: t(`refund_${other}`) })} onConfirm={change}>{t('edit')}</ConfirmButton>)}
+    </span>
+  );
+}
+
 export function InvoiceView() {
   const { invId } = useParams();
   const inv = useRow('invoices', invId);
@@ -625,14 +585,15 @@ export function InvoiceView() {
   if (!inv) return <Empty title={t('not_found')} />;
   const p = patientById[inv.patient_id];
   const mine = payments.filter((x) => x.invoice_id === inv.id).sort((a, b) => a.paid_at.localeCompare(b.paid_at));
-  const paid = round2(mine.reduce((s, x) => s + signedAmount(x), 0));
-  const due = round2(Number(inv.total) - paid);
+  const paid = paidOn(inv.id, mine);
+  const credit = creditOn(inv, mine);
+  const due = dueOn(inv, mine);
   const plan = installments.filter((i) => i.invoice_id === inv.id).sort((a, b) => a.due_on.localeCompare(b.due_on));
   return (
     <div className="rise max-w-3xl">
       <PageHead back="/billing" title={<span className="ltr">{inv.number || t('pending_number')}</span>}
         subtitle={<span className="flex flex-wrap gap-2 items-center"><Link to={`/patients/${inv.patient_id}?tab=billing`} className="hover:underline">{patientName(p)}</Link>· {fmtDate(inv.issued_on)}
-          <StatusChip tone={tone(INVOICE_STATUS, inv.status)}>{label(INVOICE_STATUS, inv.status)}</StatusChip></span>}
+          <InvoiceChip invoice={inv} payments={mine} /></span>}
         actions={<>
           <a className="btn-secondary btn-md" href={`${import.meta.env.BASE_URL}print/invoice/${inv.id}`} target="_blank" rel="noopener noreferrer"><Printer size={16} />{t('print')}</a>
           {inv.insurer_id && <a className="btn-secondary btn-md" href={`${import.meta.env.BASE_URL}print/insurance/${inv.id}`} target="_blank" rel="noopener noreferrer"><Printer size={16} />{t('insurance_report')}</a>}
@@ -652,6 +613,7 @@ export function InvoiceView() {
           <div className="flex justify-between text-title-3 title border-t line pt-2"><dt>{t('total')}</dt><dd className="tabular">{money(inv.total, inv.currency)}</dd></div>
           {Number(inv.insurer_share) > 0 && <div className="flex justify-between"><dt className="muted">{t('insurer_share')} · {L(insurerById[inv.insurer_id])}</dt><dd className="tabular">{money(inv.insurer_share, inv.currency)}</dd></div>}
           <div className="flex justify-between"><dt className="muted">{t('paid_so_far')}</dt><dd className="tabular">{money(paid, inv.currency)}</dd></div>
+          {credit > 0 && <div className="flex justify-between"><dt className="muted">{t('refund_credit')}</dt><dd className="tabular">− {money(credit, inv.currency)}</dd></div>}
           <div className="flex justify-between text-label"><dt>{t('balance_due')}</dt><dd className="tabular">{money(Math.max(0, due), inv.currency)}</dd></div>
         </dl>
         {inv.notes && <p className="text-body-s muted mt-3 whitespace-pre-line">{inv.notes}</p>}
@@ -670,7 +632,7 @@ export function InvoiceView() {
         {mine.length ? (
           <ul className="divide-y line">{mine.map((x) => (
             <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-              <span><span className="ltr">{x.receipt_number || t('pending_number')}</span> · {fmtDate(x.paid_at)} · {t(`pm_${x.method}`)} · {personName(staffById[x.received_by])}{x.kind === 'refund' && <> · <span className="chip chip-bad">{t('refund')}</span> <span dir="auto">{x.reason}</span></>}</span>
+              <span><span className="ltr">{x.receipt_number || t('pending_number')}</span> · {fmtDate(x.paid_at)} · {t(`pm_${x.method}`)} · {personName(staffById[x.received_by])}{x.kind === 'refund' && <> · <span className="chip chip-bad">{t('refund')}</span> <RefundKind payment={x} /> <span dir="auto">{x.reason}</span></>}</span>
               <span className="flex items-center gap-2"><span className={`tabular title ${x.kind === 'refund' ? 'text-bad-600' : ''}`}>{x.kind === 'refund' ? `− ${money(x.amount, inv.currency)}` : money(x.amount, inv.currency)}</span>
                 <a className="btn-ghost btn-sm" href={`${import.meta.env.BASE_URL}print/receipt/${x.id}`} target="_blank" rel="noopener noreferrer" aria-label={t('receipt')}><Printer size={16} /></a></span>
             </li>))}

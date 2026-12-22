@@ -109,7 +109,7 @@ function ClinicProfile() {
     toast(t('saved'));
   };
   const save = () => {
-    const keys = ['name_en', 'name_ar', 'country', 'currency', 'phone', 'email', 'address', 'tax_registration_number', 'vat_enabled', 'vat_rate', 'e_invoicing_enabled', 'default_session_minutes', 'cosign_enabled', 'timezone', 'default_locale', 'overuse_threshold'];
+    const keys = ['name_en', 'name_ar', 'country', 'currency', 'phone', 'email', 'address', 'tax_registration_number', 'vat_enabled', 'vat_rate', 'e_invoicing_enabled', 'default_session_minutes', 'cosign_enabled', 'timezone', 'default_locale', 'overuse_threshold', 'package_income_on'];
     // اسم واحد يكفي: لو الإنجليزي فاضي، العربي بيتحط مكانه (الخانة دي لازم تتملى).
     const nameAr = (f.name_ar || '').trim();
     const nameEn = (f.name_en || '').trim() || nameAr;
@@ -150,6 +150,10 @@ function ClinicProfile() {
           <Checkbox label={t('vat_enabled')} checked={f.vat_enabled} onChange={(v) => setF({ ...f, vat_enabled: v })} />
           <Checkbox label={t('e_invoicing')} hint={t('e_invoicing_hint')} checked={f.e_invoicing_enabled} onChange={(v) => setF({ ...f, e_invoicing_enabled: v })} />
         </div>
+      </Panel>
+      <Panel title={t('accounts_settings')}>
+        <Select label={t('package_income_on')} value={f.package_income_on || 'session'} onChange={(e) => setF({ ...f, package_income_on: e.target.value })} hint={t('package_income_hint')}
+          options={['session', 'sale'].map((v) => ({ value: v, label: t(`package_income_${v}`) }))} />
       </Panel>
       <Panel title={t('clinical_settings')}>
         <div className="grid sm:grid-cols-2 gap-4">

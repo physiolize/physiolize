@@ -22,6 +22,7 @@ const TABLES = {
   package_usages: ['Package sessions used', 'جلسات الباقات المستخدمة'], insurance_claims: ['Insurance claims', 'مطالبات التأمين'], installments: ['Instalments', 'الأقساط'],
   cash_closings: ['Cash closings', 'إغلاق الخزينة'], inventory_items: ['Inventory', 'المخزن'], payroll_runs: ['Payroll', 'المرتبات'],
   services: ['Services', 'الخدمات'], packages: ['Packages', 'الباقات'], coupons: ['Coupons', 'الكوبونات'], insurers: ['Insurers', 'شركات التأمين'],
+  drawer_moves: ['Drawer moves', 'حركة الدرج'], month_closings: ['Month closings', 'إقفال الشهور'], revenue_entries: ['Manual income', 'إيراد يدوي'],
   patient_contacts: ['Patient contacts', 'التواصل مع المرضى'], branches: ['Branches', 'الفروع'], patient_files: ['Patient files', 'ملفات المرضى'], inventory_movements: ['Stock movements', 'حركة المخزن'], payroll_entries: ['Payroll', 'المرتبات'],
 };
 const tableLabel = (name) => (TABLES[name] ? TABLES[name][getLang() === 'ar' ? 1 : 0] : fieldLabel(name));

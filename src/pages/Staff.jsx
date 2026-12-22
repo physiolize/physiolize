@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { UserPlus, Mail, KeyRound, ShieldCheck, Save, Download } from 'lucide-react';
+import { UserPlus, Mail, KeyRound, ShieldCheck, Save, Download, Lock } from 'lucide-react';
 import { useApp, useTable, useRow, useSyncState } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { supabase } from '../lib/supabase.js';
 import { t, getLang, serverMessage } from '../lib/i18n.js';
 import { IS_LOCAL, SUPABASE_URL } from '../lib/config.js';
-import { personName, money, monthStart, addMonths, downloadCsv, dropNameCopies } from '../lib/format.js';
+import { personName, money, monthStart, addMonths, today, downloadCsv, dropNameCopies } from '../lib/format.js';
 import { HOME_ROUTES } from '../lib/labels.js';
-import { PageHead, Panel, Empty, StaffAvatar, Input, Select, Checkbox, useToast, StatusChip, showFirstError, Modal } from '../components/ui.jsx';
+import { PageHead, Panel, Empty, StaffAvatar, Input, Select, Checkbox, useToast, StatusChip, showFirstError, Modal, ConfirmButton } from '../components/ui.jsx';
 import { appUrl } from './Auth.jsx';
+import { useClosed, ReopenButton, directError } from '../components/Closing.jsx';
+import { PayReview, SalaryExpenses } from '../components/PayReview.jsx';
+import { round2, priorBalance } from '../lib/ledger.js';
 import { GiveAdvanceButton } from '../components/Advance.jsx';
 import { StaffHours } from '../components/Hours.jsx';
 import WorkDays from '../components/WorkDays.jsx';
@@ -258,15 +261,14 @@ function commissionLabel(r) {
 
 /**
  * The month in money: what was invoiced, what came in, and what is still out.
- * Profit is worked out from the invoices, so a partner paid on it should see
- * how much of that is cash and how much is still a promise.
+ * Profit counts what was earned: a package earns as its sessions are given. So a partner
+ * paid on it should also see what was collected and what is sold but not given yet.
  */
 function MonthMoney({ row, cur, debts, onShowDebts }) {
   if (!row) return null;
-  const invoiced = Number(row.clinic_revenue || 0);
   const collected = Number(row.clinic_collected || 0);
   const out = Number(row.clinic_uncollected || 0);
-  const share = invoiced > 0 ? Math.round((collected / invoiced) * 100) : 100;
+  const share = collected + out > 0 ? Math.round((collected / (collected + out)) * 100) : 100;
   const Cell = ({ label, value, tone }) => (
     <div className="min-w-0">
       <div className="text-caption muted truncate">{label}</div>
@@ -275,13 +277,18 @@ function MonthMoney({ row, cur, debts, onShowDebts }) {
   );
   return (
     <div className="panel panel-pad mb-4">
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
-        <Cell label={t('invoiced')} value={invoiced} />
-        <Cell label={t('collected')} value={collected} tone="text-ok-600" />
-        <Cell label={t('uncollected')} value={out} tone={out > 0 ? 'text-warn-600' : ''} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <Cell label={t('earned')} value={Number(row.clinic_revenue || 0)} />
         <Cell label={t('expenses')} value={Number(row.clinic_expenses || 0)} />
+        <Cell label={t('team_pay')} value={Number(row.clinic_staff_cost || 0)} />
         <Cell label={t('net_profit')} value={Number(row.clinic_profit || 0)}
-          tone={Number(row.clinic_profit) < 0 ? 'text-danger' : 'title'} />
+          tone={Number(row.clinic_profit) < 0 ? 'text-bad-600' : 'title'} />
+      </div>
+      <p className="text-caption muted mt-3">{t('earned_hint')}</p>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-3 pt-3 border-t line">
+        <Cell label={t('collected_of_month')} value={collected} tone="text-ok-600" />
+        <Cell label={t('uncollected')} value={out} tone={out > 0 ? 'text-warn-600' : ''} />
+        <Cell label={t('not_given_yet')} value={Number(row.clinic_deferred || 0)} />
       </div>
       <div className="flex flex-wrap items-center gap-3 mt-3 pt-3 border-t line">
         <span className="text-body-s muted">{t('collected_share', { percent: share })}</span>
@@ -364,19 +371,32 @@ export function Payroll() {
   const [report, setReport] = useState(null);
   const [error, setError] = useState('');
   const [edits, setEdits] = useState({});
+  const [review, setReview] = useState([]);
+  const closedIn = useClosed();
+  const locked = closedIn.month(month);
+  const expenses = useTable('expenses');
   const [debtors, setDebtors] = useState(false);
   const [debtCount, setDebtCount] = useState(0);
   const cur = clinic?.currency || 'EGP';
 
+  useEffect(() => { setReport(null); setEdits({}); }, [clinicId, month]);
+  // An expense or a salary changes the month's profit, so the figures are read again after either.
   useEffect(() => {
     let live = true;
-    setReport(null); setError('');
+    setError('');
     supabase.rpc('payroll_report', { p_clinic: clinicId, p_month: month }).then(({ data, error: e }) => {
       if (!live) return;
       if (e) setError(navigator.onLine ? e.message : t('online_only')); else setReport(data);
     });
     return () => { live = false; };
-  }, [clinicId, month]);
+  }, [clinicId, month, expenses, entries]);
+
+  // Partners paid in earlier months: paid against due. Read again whenever pay or expenses change.
+  useEffect(() => {
+    let live = true;
+    supabase.rpc('payroll_review', { p_clinic: clinicId }).then(({ data }) => { if (live) setReview(data || []); });
+    return () => { live = false; };
+  }, [clinicId, entries, expenses]);
 
   useEffect(() => {
     if (!can('billing.view')) return undefined;
@@ -396,19 +416,31 @@ export function Payroll() {
     // What this month takes back of an advance: whatever the plan asks, unless
     // less is still owed. Editable, because a month can be a hard one.
     const advance = Number(ed.advance_deduction ?? e?.advance_deduction ?? r.advance_due ?? 0);
-    return { r, e, base, commission, bonus, deductions, advance,
-             net: base + commission + bonus - deductions - advance };
-  }), [report, entries, edits, month, staff]);
+    const correction = Number(ed.correction ?? e?.correction ?? 0);
+    const paid = !!e?.paid_on;
+    const beforeFix = round2(base + commission + bonus - deductions - advance);
+    // The difference from earlier months. A deduction stops at this month's pay and the rest waits.
+    const owedBefore = priorBalance(review, entries, r.membership_id, e?.id);
+    const fits = round2(Math.max(owedBefore, -Math.max(0, beforeFix)));
+    return { r, e, paid, base, commission, bonus, deductions, advance, correction, owedBefore, fits, net: round2(beforeFix + correction) };
+  }), [report, entries, edits, month, staff, review]);
 
   const setEdit = (id, k, v) => setEdits({ ...edits, [id]: { ...(edits[id] || {}), [k]: v } });
   const saveAll = (markPaid) => {
-    for (const x of rows) {
-      const row = { base_salary: x.base, commission: x.commission, bonus: x.bonus, deductions: x.deductions, advance_deduction: x.advance, ...(markPaid ? { paid_on: new Date().toISOString().slice(0, 10) } : {}) };
+    for (const x of rows.filter((y) => !y.paid)) {
+      const row = { base_salary: x.base, commission: x.commission, bonus: x.bonus, deductions: x.deductions, advance_deduction: x.advance, correction: x.correction, ...(markPaid ? { paid_on: today() } : {}) };
       if (x.e) sync.update('payroll_entries', x.e.id, row);
       else sync.insert('payroll_entries', { membership_id: x.r.membership_id, period_month: month, ...row });
     }
     setEdits({});
     toast(t('saved'));
+  };
+
+  const closeMonth = async () => {
+    try {
+      await sync.direct('close_month', { p_clinic: clinicId, p_month: month });
+      toast(t('saved'));
+    } catch (e) { toast(directError(e), 'bad'); }
   };
 
   const ar = getLang() === 'ar';
@@ -418,12 +450,14 @@ export function Payroll() {
         <input type="month" className="field w-auto" value={month.slice(0, 7)} onChange={(e) => setMonth(`${e.target.value}-01`)} aria-label={t('month')} />
         <GiveAdvanceButton />
         <button type="button" className="btn-secondary btn-md" onClick={() => downloadCsv(`payroll-${month.slice(0, 7)}.csv`, [
-          ['Name', 'Sessions', 'Billed', 'Commission basis', 'Base', 'Commission', 'Bonus', 'Deductions', 'Advance', 'Net'],
-          ...rows.map((x) => [x.r.full_name_en, x.r.sessions, x.r.billed, commissionLabel(x.r), x.base, x.commission, x.bonus, x.deductions, x.advance, x.net])])}><Download size={16} />{t('export_csv')}</button>
+          ['Name', 'Sessions', 'Billed', 'Commission basis', 'Base', 'Commission', 'Bonus', 'Deductions', 'Advance', 'Earlier months', 'Net'],
+          ...rows.map((x) => [x.r.full_name_en, x.r.sessions, x.r.billed, commissionLabel(x.r), x.base, x.commission, x.bonus, x.deductions, x.advance, x.correction, x.net])])}><Download size={16} />{t('export_csv')}</button>
       </>} />
       {error && <p className="chip chip-warn mb-3">{error}</p>}
       {debtors && <Debtors clinicId={clinicId} cur={cur} onClose={() => setDebtors(false)} />}
       {can('billing.view') && <MonthMoney row={rows[0]?.r} cur={cur} debts={debtCount} onShowDebts={() => setDebtors(true)} />}
+      <PayReview review={review} rows={rows} cur={cur} canPay={canPay} locked={locked} onApply={(id, v) => setEdit(id, 'correction', v)} />
+      <SalaryExpenses month={month} cur={cur} />
       <div className="panel overflow-x-auto">
         {!report && !error ? <p className="p-6 muted">{t('loading')}</p> : rows.length ? (
           <table className="table">
@@ -435,8 +469,11 @@ export function Payroll() {
                 <td className="tabular">{money(x.r.billed, cur)}<div className="text-caption muted">{commissionLabel(x.r)}</div></td>
                 {['base', 'commission', 'bonus', 'deductions'].map((k) => {
                   const field = k === 'base' ? 'base_salary' : k;
-                  return <td key={k}><input className="field min-h-9 h-9 w-24 tabular" type="number" min="0" value={x[k]} disabled={!canPay} aria-label={t(field)}
-                    onChange={(e) => setEdit(x.r.membership_id, field, e.target.value)} /></td>;
+                  return <td key={k}><input className="field min-h-9 h-9 w-24 tabular" type="number" min="0" value={x[k]} disabled={!canPay || x.paid || locked} aria-label={t(field)}
+                    onChange={(e) => setEdit(x.r.membership_id, field, e.target.value)} />
+                    {k === 'commission' && !x.paid && !locked && canPay && x.e && round2(x.commission) !== round2(x.r.commission) && (
+                      <button type="button" className="block text-caption text-teal-strong hover:underline" onClick={() => setEdit(x.r.membership_id, field, Number(x.r.commission))}>{t('use_calculated', { amount: money(x.r.commission, cur) })}</button>)}
+                  </td>;
                 })}
                 {/* Read only: the deduction follows the plan agreed when the advance
                     was given, so it cannot be quietly changed on payday. */}
@@ -446,15 +483,24 @@ export function Payroll() {
                     <div className="text-caption muted">{t('advance_left', { amount: money(x.r.advance_outstanding, cur) })}</div>
                   )}
                 </td>
-                <td className="tabular text-label title net-sticky">{money(x.net, cur)}</td>
-                <td>{x.e?.paid_on ? <span className="chip chip-ok">{x.e.paid_on}</span> : '—'}</td>
+                <td className="tabular text-label title net-sticky">{money(x.net, cur)}
+                  {x.correction !== 0 && <div className="text-caption muted font-normal">{t('correction_in', { amount: money(x.correction, cur) })}</div>}</td>
+                <td>{x.e?.paid_on ? <span className="inline-flex items-center gap-1"><span className="chip chip-ok">{x.e.paid_on}</span>
+                  {can('staff.manage') && !locked && <ReopenButton title={t('reopen_salary')} fn="reopen_payroll" args={{ p_entry: x.e.id }} />}</span> : '—'}</td>
               </tr>))}
             </tbody>
             <tfoot><tr><td colSpan={8} className="text-end text-label">{t('total')}</td><td className="tabular text-label title">{money(rows.reduce((s, x) => s + x.net, 0), cur)}</td><td /></tr></tfoot>
           </table>
         ) : <Empty />}
       </div>
-      {canPay && rows.length > 0 && (
+      {canPay && (locked || addMonths(month, 1) <= today()) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 mt-4 panel panel-pad">
+          <span className="text-body-s muted">{t(locked ? 'month_is_closed' : 'close_month_hint')}</span>
+          {locked ? can('staff.manage') && <ReopenButton title={t('reopen_month')} fn="reopen_month" args={{ p_clinic: clinicId, p_month: month }} />
+            : <ConfirmButton className="btn-secondary btn-md" message={t(rows.some((x) => !x.paid) ? 'close_month_unpaid' : 'close_month_confirm')} onConfirm={closeMonth}><Lock size={16} />{t('close_month')}</ConfirmButton>}
+        </div>
+      )}
+      {canPay && !locked && rows.some((x) => !x.paid) && (
         <div className="flex justify-end gap-2 mt-4">
           <button type="button" className="btn-secondary btn-md" onClick={() => saveAll(false)}><Save size={16} />{t('save_payroll')}</button>
           <button type="button" className="btn-primary btn-md" onClick={() => saveAll(true)}>{t('mark_paid')}</button>

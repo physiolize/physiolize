@@ -3,11 +3,12 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Phone, MessageCircle, Pencil, CalendarPlus, PenLine, ClipboardList, Receipt, LogOut, Printer, Upload, FileText, Image as ImageIcon, RotateCcw, Download } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
+import { patientDueOn, invoiceStatus } from '../lib/ledger.js';
 import { supabase } from '../lib/supabase.js';
 import { t, L } from '../lib/i18n.js';
 import { SafetyBanner } from './Clinical.jsx';
 import { patientName, patientOtherName, personName, age, fmtDate, fmtDateTime, fmtTime, money, waLink } from '../lib/format.js';
-import { PATIENT_STATUS, APPT_STATUS, NOTE_STATUS, INVOICE_STATUS, FILE_KINDS, label, tone, conditionGroupLabel, conditionTypeLabel } from '../lib/labels.js';
+import { PATIENT_STATUS, APPT_STATUS, NOTE_STATUS, FILE_KINDS, label, tone, conditionGroupLabel, conditionTypeLabel } from '../lib/labels.js';
 import { PageHead, Panel, Empty, StatusChip, Avatar, Tabs, LineChart, Modal, MoreMenu, Select, Input, useToast, NotAllowed } from '../components/ui.jsx';
 import { PackageScheduleButton } from '../components/PackageSchedule.jsx';
 import Progress from '../components/Progress.jsx';
@@ -105,8 +106,7 @@ export default function PatientRecord() {
     .map((s) => ({ label: fmtDate(s.session_date, 'short'), value: s.pain_before })), [mine.sessions]);
 
   if (!p) return <Empty title={t('not_found')} />;
-  const balance = mine.invoices.filter((i) => i.status !== 'void').reduce((s, i) => s + Number(i.patient_share), 0)
-    - mine.payments.filter((x) => x.method !== 'insurance').reduce((s, x) => s + (x.kind === 'refund' ? -1 : 1) * Number(x.amount), 0);
+  const balance = mine.invoices.filter((i) => i.status !== 'void').reduce((s, i) => s + patientDueOn(i, mine.payments), 0);
   const next = mine.appts.filter((a) => ['scheduled', 'requested'].includes(a.status) && new Date(a.starts_at) >= new Date()).pop();
   const setTab = (v) => setParams({ tab: v }, { replace: true });
 
@@ -314,7 +314,7 @@ export default function PatientRecord() {
                   <td className="tabular">{fmtDate(i.issued_on)}</td>
                   <td className="tabular">{money(i.total, i.currency)}</td>
                   <td className="tabular">{money(i.patient_share, i.currency)}</td>
-                  <td><StatusChip tone={tone(INVOICE_STATUS, i.status)}>{label(INVOICE_STATUS, i.status)}</StatusChip></td>
+                  <td><StatusChip tone={invoiceStatus(i, mine.payments).tone}>{invoiceStatus(i, mine.payments).label}</StatusChip></td>
                 </tr>))}
               </tbody>
             </table>

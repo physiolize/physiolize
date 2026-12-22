@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { paidOn, creditOn, dueOn } from '../lib/ledger.js';
 import { Navigate, useParams } from 'react-router-dom';
 import { Printer } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow, useSyncState } from '../lib/app.jsx';
@@ -160,7 +161,8 @@ function InvoiceDoc({ id, insurance }) {
   const { insurerById, staffById } = useLookups();
   const c = useCase(inv?.patient_id);
   if (!inv || !p) return null;
-  const paid = payments.filter((x) => x.invoice_id === inv.id).reduce((s, x) => s + (x.kind === 'refund' ? -1 : 1) * Number(x.amount), 0);
+  const paid = paidOn(inv.id, payments);
+  const credit = creditOn(inv, payments);
   return (
     <Sheet title={insurance ? t('insurance_report') : `${t('invoice')} ${inv.number || ''}`}>
       <div className="grid sm:grid-cols-2 gap-x-8 text-body-s mb-4">
@@ -182,7 +184,8 @@ function InvoiceDoc({ id, insurance }) {
         {Number(inv.insurer_share) > 0 && <KV k={`${t('insurer_share')} · ${L(insurerById[inv.insurer_id])}`} v={money(inv.insurer_share, inv.currency)} />}
         {Number(inv.insurer_share) > 0 && <KV k={t('patient_share')} v={money(inv.patient_share, inv.currency)} />}
         {!insurance && <KV k={t('paid_so_far')} v={money(paid, inv.currency)} />}
-        {!insurance && <KV k={t('balance_due')} v={money(Math.max(0, inv.total - paid), inv.currency)} />}
+        {!insurance && credit > 0 && <KV k={t('refund_credit')} v={`− ${money(credit, inv.currency)}`} />}
+        {!insurance && <KV k={t('balance_due')} v={money(Math.max(0, dueOn(inv, payments)), inv.currency)} />}
       </div>
       {insurance && (
         <section className="mt-6 text-body-s">

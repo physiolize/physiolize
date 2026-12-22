@@ -5,6 +5,7 @@ import { t, L } from '../lib/i18n.js';
 import { money, num, pct, today, addDays, monthStart, addMonths, fmtDate, localDateOf, personName, downloadCsv } from '../lib/format.js';
 import { conditionGroupLabel } from '../lib/labels.js';
 import { incomeRows } from '../lib/income.js';
+import { entryNet, isSalaryCategory } from '../lib/ledger.js';
 import { PageHead, Panel, Stat, BarChart, Donut, CHART_COLORS, Empty } from '../components/ui.jsx';
 
 export default function Reports() {
@@ -15,13 +16,19 @@ export default function Reports() {
   const payments = useTable('payments');
   const revenueRows = useTable('revenue_entries');
   const expenses = useTable('expenses');
+  const payroll = useTable('payroll_entries');
+  const advances = useTable('staff_advances');
+  const cats = useTable('expense_categories');
+  const invoices = useTable('invoices');
   const claims = useTable('insurance_claims');
-  const { therapists, insurerById, serviceById } = useLookups();
+  const { therapists, staff, staffById, insurerById, serviceById } = useLookups();
   const [period, setPeriod] = useState('90');
   const [scope, setScope] = useState('clinic');
   const cur = clinic?.currency || 'EGP';
   const from = period === 'year' ? `${today().slice(0, 4)}-01-01` : addDays(today(), -Number(period));
   const financial = can('reports.financial');
+  // من غير صلاحية المرتبات ما نقدرش نخصمها، فالشاشة بتقول «قبل المرتبات» بدل صافي ناقص.
+  const seesPay = can('payroll.view');
 
   const r = useMemo(() => {
     const inRange = (d) => d >= from && d <= today();
@@ -65,17 +72,38 @@ export default function Reports() {
     // دفعات الفواتير + الإيراد اليدوي — نفس الحساب في الداشبورد والحسابات.
     const income = incomeRows(payments, revenueRows);
     const months = Array.from({ length: 6 }, (_, i) => addMonths(monthStart(), i - 5));
+    const costs = expenses.filter((e) => !(seesPay && e.payroll_covered)).map((e) => ({ day: e.spent_on, amount: Number(e.amount) }));
+    // الكاش اللي خرج للموظفين يوم ما خرج: صافي المرتب، والسلفة يوم ما اتاخدت.
+    const pay = seesPay ? [
+      ...payroll.filter((e) => e.paid_on && !e.deleted_at).map((e) => ({ day: e.paid_on, amount: entryNet(e) })),
+      ...advances.filter((a) => !a.deleted_at).map((a) => ({ day: a.given_on, amount: Number(a.amount) })),
+    ] : [];
+    const salaryCats = new Set(cats.filter(isSalaryCategory).map((c) => c.id));
+    const maybeTwice = pay.some((x) => inRange(x.day))
+      ? expenses.filter((e) => inRange(e.spent_on) && salaryCats.has(e.category_id) && !e.payroll_covered).reduce((s, e) => s + Number(e.amount), 0) : 0;
+    const disc = {};
+    for (const i of invoices.filter((x) => x.status !== 'void' && inRange(x.issued_on) && Number(x.discount_amount) > 0)) {
+      const k = i.coupon_id ? 'coupon' : i.discount_reason || 'none';
+      disc[k] = (disc[k] || 0) + Number(i.discount_amount);
+    }
+    const byUser = Object.fromEntries(staff.map((m) => [m.user_id, m]));
+    const discBy = {};
+    for (const i of invoices.filter((x) => x.status !== 'void' && inRange(x.issued_on) && Number(x.discount_amount) > 0 && !x.coupon_id)) {
+      const k = byUser[i.created_by]?.id || '';
+      discBy[k] = (discBy[k] || 0) + Number(i.discount_amount);
+    }
     const money6 = months.map((m) => {
       const next = addMonths(m, 1);
       return {
         label: new Intl.DateTimeFormat(document.documentElement.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'short' }).format(new Date(`${m}T12:00:00`)),
         revenue: income.filter((r) => r.day >= m && r.day < next).reduce((s, r) => s + r.amount, 0),
-        expenses: expenses.filter((e) => e.spent_on >= m && e.spent_on < next).reduce((s, e) => s + Number(e.amount), 0),
+        expenses: [...costs, ...pay].filter((e) => e.day >= m && e.day < next).reduce((s, e) => s + e.amount, 0),
       };
     });
     const P = income.filter((r) => inRange(r.day));
     const revenue = P.reduce((s, r) => s + r.amount, 0);
-    const spent = expenses.filter((e) => inRange(e.spent_on)).reduce((s, e) => s + Number(e.amount), 0);
+    const spent = costs.filter((e) => inRange(e.day)).reduce((s, e) => s + e.amount, 0);
+    const paidPay = pay.filter((e) => inRange(e.day)).reduce((s, e) => s + e.amount, 0);
     const methods = {};
     for (const r of P) methods[r.method] = (methods[r.method] || 0) + r.amount;
     const methodParts = Object.entries(methods).sort((a, b) => b[1] - a[1]).map(([k, v], i) => ({ label: t(`pm_${k}`), value: Math.round(v), color: CHART_COLORS[i % CHART_COLORS.length] }));
@@ -86,9 +114,9 @@ export default function Reports() {
       activePatients: patients.filter((p) => p.status === 'active' && (!mineOnly || p.primary_therapist_id === me?.id)).length,
       sessionsDone: S.length, attended, missed,
       attendance: attended + missed ? (attended / (attended + missed)) * 100 : 0,
-      avgDrop, perWeek, conditionParts, perf, money6, revenue, spent, methodParts, recv,
+      avgDrop, perWeek, conditionParts, perf, money6, revenue, spent, paidPay, maybeTwice, disc, discBy, methodParts, recv,
     };
-  }, [appts, sessions, patients, payments, revenueRows, expenses, claims, therapists, serviceById, from, scope, me]);
+  }, [appts, sessions, patients, payments, revenueRows, expenses, payroll, advances, cats, invoices, staff, seesPay, claims, therapists, serviceById, from, scope, me]);
 
   const exportPerf = () => downloadCsv('therapist-performance.csv', [
     ['Therapist', 'Sessions', 'Patients', 'Missed %', 'Avg pain drop', 'Billed'],
@@ -141,11 +169,13 @@ export default function Reports() {
 
       {financial && (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5">
             <Stat icon={Wallet} label={t('revenue')} value={money(r.revenue, cur)} />
             <Stat label={t('expenses')} value={money(r.spent, cur)} />
-            <Stat label={t('net')} value={money(r.revenue - r.spent, cur)} tone={r.revenue - r.spent < 0 ? 'text-bad-600' : 'text-ok-600'} />
+            {seesPay && <Stat label={t('salaries_paid')} value={money(r.paidPay, cur)} />}
+            <Stat label={t(seesPay ? 'net' : 'net_before_pay')} value={money(r.revenue - r.spent - r.paidPay, cur)} tone={r.revenue - r.spent - r.paidPay < 0 ? 'text-bad-600' : 'text-ok-600'} />
           </div>
+          {r.maybeTwice > 0 && <p className="chip chip-warn whitespace-normal mb-4">{t('salaries_twice', { amount: money(r.maybeTwice, cur) })}</p>}
           <div className="grid lg:grid-cols-3 gap-4">
             <Panel title={t('revenue_by_month')} className="lg:col-span-2">
               <BarChart data={r.money6} format={(v) => money(v, cur)} series={[
@@ -153,6 +183,15 @@ export default function Reports() {
             </Panel>
             <div className="space-y-4">
               <Panel title={t('by_method')}>{r.methodParts.length ? <Donut parts={r.methodParts} size={120} /> : <Empty />}</Panel>
+              {Object.keys(r.disc).length > 0 && (
+                <Panel title={t('discounts_given')}>
+                  <ul className="space-y-1.5">{Object.entries(r.disc).sort((a, b) => b[1] - a[1]).map(([k, v]) => (
+                    <li key={k} className="flex justify-between text-body-s"><span>{t(`disc_${k}`)}</span><span className="tabular title">{money(v, cur)}</span></li>))}</ul>
+                  {Object.keys(r.discBy).length > 0 && (
+                    <ul className="space-y-1.5 mt-3 pt-3 border-t line">{Object.entries(r.discBy).sort((a, b) => b[1] - a[1]).map(([k, v]) => (
+                      <li key={k} className="flex justify-between text-body-s"><span className="muted">{personName(staffById[k])}</span><span className="tabular">{money(v, cur)}</span></li>))}</ul>)}
+                </Panel>
+              )}
               <Panel title={t('insurance_receivable')}>
                 {Object.keys(r.recv).length ? (
                   <ul className="space-y-1.5">{Object.entries(r.recv).map(([k, v]) => (

@@ -8,6 +8,7 @@ import { t, L } from '../lib/i18n.js';
 import { money, fmtTime, today, monthStart, relDay, patientName, personName, localDateOf, fmtDate, addDays, weekStart } from '../lib/format.js';
 import { openWeekdays, forecastWeek, staffDay } from '../lib/workdays.js';
 import { incomeRows, sumBetween } from '../lib/income.js';
+import { patientDueOn } from '../lib/ledger.js';
 import { APPT_STATUS, label, tone } from '../lib/labels.js';
 import { PageHead, Panel, Stat, Empty, StatusChip, Avatar, BarChart } from '../components/ui.jsx';
 import Alerts from '../components/Alerts.jsx';
@@ -259,7 +260,7 @@ export default function Dashboard() {
           {can('billing.view') && (
             <Panel title={t('unpaid_invoices')} actions={<Link to="/billing" className="text-label-s text-teal-strong hover:underline">{t('see_all')}</Link>}>
               <div className="text-title-2 title tabular">{data.unpaid.length}</div>
-              <div className="text-caption muted">{money(data.unpaid.reduce((s, i) => s + Number(i.patient_share), 0), cur)}</div>
+              <div className="text-caption muted">{money(data.unpaid.reduce((s, i) => s + Math.max(0, patientDueOn(i, payments)), 0), cur)}</div>
             </Panel>
           )}
           {can('patients.view') && (

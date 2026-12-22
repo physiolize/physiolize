@@ -47,6 +47,8 @@ export const TABLES = [
   { name: 'staff_hours' },
   { name: 'cash_closings' },
   { name: 'revenue_entries' },
+  { name: 'drawer_moves' },
+  { name: 'month_closings' },
   // أكتر من دكتور في الجلسة (كل العيادات)
   { name: 'appointment_staff' },
   // موديول الأطفال: الجداول دي فاضية في أي عيادة مش «عيادة أطفال»
@@ -480,6 +482,26 @@ class SyncEngine {
     if (QUEUED_RPCS.has(fn)) return this.enqueue({ op: 'rpc', fn, args, table, id, local });
     const { data, error } = await supabase.rpc(fn, args);
     if (error) throw error;
+    return data;
+  }
+
+  /** Waits for this device's own changes to reach the server, then reads the server again. */
+  async settle(ms = 15000) {
+    const until = Date.now() + ms;
+    while (Date.now() < until && navigator.onLine) {
+      if (!this.busy && await this.syncNow() && !this.pendingCount && !this.pendingWrites) return true;
+      await new Promise((r) => { setTimeout(r, 150); });
+    }
+    return false;
+  }
+
+  // Closing and reopening happen on the server at once, so a salary or a payment still waiting on
+  // this device must get there first. Otherwise the closing overtakes it and it is refused.
+  async direct(fn, args) {
+    if (!navigator.onLine) throw new Error('online_only');
+    if (!await this.settle()) throw new Error(navigator.onLine ? 'changes_waiting' : 'online_only');
+    const data = await this.rpc(fn, args);
+    await this.settle();
     return data;
   }
 

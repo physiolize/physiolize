@@ -4,6 +4,7 @@ import { useApp, useTable } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t } from '../lib/i18n.js';
 import { fmtDate, money, today, personName, toLatinDigits } from '../lib/format.js';
+import { useClosed } from './Closing.jsx';
 import { Input, Select, Modal, Empty, useToast, ConfirmButton, firstClick } from './ui.jsx';
 
 // فلوس دخلت العيادة من غير فاتورة مريض: تأجير غرفة، كورس، بيع منتج، تبرّع…
@@ -15,12 +16,15 @@ export function ManualRevenueModal({ onClose }) {
   const { clinic } = useApp();
   const cur = clinic?.currency || 'EGP';
   const [f, setF] = useState({ received_on: today(), amount: '', method: 'cash', description: '', received_from: '' });
+  const closedIn = useClosed();
   const [err, setErr] = useState({});
   const save = () => {
     const amount = Number(toLatinDigits(f.amount));
     const e = {};
     if (!(amount > 0)) e.amount = t('required');
     if (!f.description.trim()) e.description = t('required');
+    if (closedIn.month(f.received_on)) e.received_on = t('month_closed_msg');
+    else if (closedIn.day(f.received_on)) e.received_on = t('day_closed_money');
     setErr(e);
     if (Object.keys(e).length || !firstClick('rev')) return;
     sync.insert('revenue_entries', {
@@ -42,7 +46,7 @@ export function ManualRevenueModal({ onClose }) {
             options={REVENUE_METHODS.map((m) => ({ value: m, label: t(`pm_${m}`) }))} />
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Input label={t('date')} type="date" max={today()} value={f.received_on} onChange={(e) => setF({ ...f, received_on: e.target.value })} />
+          <Input label={t('date')} type="date" max={today()} value={f.received_on} onChange={(e) => setF({ ...f, received_on: e.target.value })} error={err.received_on} />
           <Input label={t('received_from')} value={f.received_from} onChange={(e) => setF({ ...f, received_from: e.target.value })} />
         </div>
       </div>
@@ -56,6 +60,7 @@ export function ManualRevenueList({ cur }) {
   // created_by هو حساب الشخص (auth.uid)، مش رقم العضوية — فبندوّر بالـ user_id.
   const staff = useTable('memberships');
   const byUser = Object.fromEntries(staff.map((m) => [m.user_id, m]));
+  const closedIn = useClosed();
   const [open, setOpen] = useState(false);
   return (
     <div className="space-y-3">
@@ -72,7 +77,7 @@ export function ManualRevenueList({ cur }) {
                 <td>{t(`pm_${r.method}`)}</td>
                 <td className="hidden md:table-cell">{r.received_from || '—'}</td>
                 <td className="hidden md:table-cell">{personName(byUser[r.created_by]) || '—'}</td>
-                <td>{can('billing.edit') && (
+                <td>{can('billing.edit') && !closedIn.day(r.received_on) && !closedIn.month(r.received_on) && (
                   <ConfirmButton className="btn-ghost btn-sm" message={t('manual_revenue_delete_confirm')}
                     onConfirm={() => sync.update('revenue_entries', r.id, { deleted_at: new Date().toISOString() })}><Trash2 size={16} aria-hidden="true" /><span className="sr-only">{t('delete')}</span></ConfirmButton>
                 )}</td>
