@@ -19,7 +19,6 @@ frameGuard();
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const Today = lazy(() => import('./pages/Today.jsx'));
 const FollowUp = lazy(() => import('./pages/FollowUp.jsx'));
-const Queue = lazy(() => import('./pages/Queue.jsx'));
 const Patients = lazy(() => import('./pages/Patients.jsx').then((m) => ({ default: m.PatientList })));
 const PatientForm = lazy(() => import('./pages/Patients.jsx').then((m) => ({ default: m.PatientForm })));
 const PatientRecord = lazy(() => import('./pages/PatientRecord.jsx'));
@@ -165,7 +164,7 @@ function App() {
           <Route path="/sessions/:noteId" element={<Guard perm="clinical.view"><SessionForm /></Guard>} />
           <Route path="/patients/:id/discharge" element={<Guard perm="clinical.edit"><DischargeForm /></Guard>} />
           <Route path="/cosign" element={<Guard perm="sessions.cosign"><Cosign /></Guard>} />
-          <Route path="/queue" element={<Guard perm="schedule.view"><Queue /></Guard>} />
+          <Route path="/queue" element={<Navigate to="/schedule" replace />} />
           <Route path="/schedule" element={<Guard perm="schedule.view"><Schedule /></Guard>} />
           <Route path="/schedule/new" element={<Guard perm="schedule.edit"><BookVisit /></Guard>} />
           <Route path="/schedule/:apptId" element={<Guard perm="schedule.edit"><BookVisit /></Guard>} />

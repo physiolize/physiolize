@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { CalendarPlus, MessageCircle, PhoneCall } from 'lucide-react';
 import { useApp, useTable, useLookups } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
 import { addDays, fmtDate, patientName, personName, today, waLink } from '../lib/format.js';
 import { buildFollowUps, REASONS, OUTCOMES, DECLINE_REASONS } from '../lib/followup.js';
-import { followUpOn } from '../lib/flags.js';
 import { PageHead, Tabs, Empty, StatusChip, Modal, Select, Input, useToast, firstClick } from '../components/ui.jsx';
 
 const TONE = { expiring: 'bad', missed: 'warn', unused: 'brand', quiet: 'grey' };
@@ -99,7 +98,6 @@ export default function FollowUp() {
   const waiting = all.filter((r) => r.waiting);
   const rows = tab === 'all' ? due : tab === 'contacted' ? waiting : due.filter((r) => r.reasons.includes(tab));
 
-  if (!followUpOn()) return <Navigate to="/patients" replace />;
 
   return (
     <div className="rise">

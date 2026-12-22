@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import {
   LayoutDashboard, Sun as SunIcon, Users, CalendarDays, BarChart3, Receipt, Package, UserCog, Wallet,
   Settings, History, PanelLeftClose, PanelLeftOpen, Search, Cloud, CloudOff, RefreshCw, AlertTriangle,
-  Moon, Languages, ClipboardCheck, Menu, X, Building2, User, Banknote, CalendarRange, PhoneCall, ListOrdered,
+  Moon, Languages, ClipboardCheck, Menu, X, Building2, User, Banknote, CalendarRange, PhoneCall,
 } from 'lucide-react';
 import { useApp, useSyncState, useTable } from '../lib/app.jsx';
 import { SignOutButton } from './SignOut.jsx';
@@ -13,7 +13,6 @@ import { fmtDateTime, patientName, patientOtherName, personName, searchKey } fro
 import { asset, Modal, Avatar, useToast, clinicLogoUrl, useStaffPhoto } from './ui.jsx';
 import IosInstallHint from './IosInstall.jsx';
 import IdleGuard from './IdleGuard.jsx';
-import { followUpOn, queueOn } from '../lib/flags.js';
 import { useAlertList } from '../lib/useAlerts.js';
 import { InvitePrompt } from '../pages/Access.jsx';
 
@@ -23,8 +22,7 @@ export function useNav() {
     { to: '/dashboard', label: t('nav_dashboard'), icon: LayoutDashboard, show: can('reports.view') || can('reports.financial') || me?.is_owner },
     { to: '/today', label: t('nav_today'), icon: SunIcon, show: can('clinical.edit') },
     { to: '/patients', label: t('nav_patients'), icon: Users, show: can('patients.view') },
-    { to: '/follow-up', label: t('nav_followup'), icon: PhoneCall, show: followUpOn() && can('patients.view') && can('schedule.view') },
-    { to: '/queue', label: t('nav_queue'), icon: ListOrdered, show: queueOn() && can('schedule.view') },
+    { to: '/follow-up', label: t('nav_followup'), icon: PhoneCall, show: can('patients.view') && can('schedule.view') },
     { to: '/schedule', label: t('nav_schedule'), icon: CalendarDays, show: can('schedule.view') },
     { to: '/shifts', label: t('shift_schedule'), icon: CalendarRange, show: can('schedule.view') },
     { to: '/cosign', label: t('nav_cosign'), icon: ClipboardCheck, show: can('sessions.cosign') },

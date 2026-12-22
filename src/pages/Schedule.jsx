@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { CalendarPlus, MessageCircle, Check, LogIn, UserX, X, PenLine, Send } from 'lucide-react';
+import { CalendarPlus, MessageCircle, Check, LogIn, UserX, X, PenLine, Send, Play, Undo2 } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
@@ -9,6 +9,8 @@ import { APPT_STATUS, VISIT_KINDS, label, tone } from '../lib/labels.js';
 import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, ConfirmButton, useToast, BackIcon, ForwardIcon, showFirstError, firstClick } from '../components/ui.jsx';
 import { useSlotWarnings, SlotWarnings } from '../components/Hours.jsx';
 import { isBilled } from '../lib/billing.js';
+import { buildFlow, stageOf } from '../lib/visitFlow.js';
+import { VisitFlow, useNow, useFlowSteps, timingOf } from '../components/VisitFlow.jsx';
 import { recordPackageSession, openPackage, finishVisit } from './Billing.jsx';
 
 const DAY_START = 8; // 08:00
@@ -57,6 +59,10 @@ function ApptActions({ a, onClose }) {
   const usages = useTable('package_usages');
   const pkgs = useTable('patient_packages');
   const setStatus = (status, keepOpen) => { sync.update('appointments', a.id, { status }); toast(label(APPT_STATUS, status)); if (!keepOpen) onClose(); };
+  // «بدء العلاج» وعدّاد الانتظار ليوم النهارده بس
+  const isToday = localDateOf(a.starts_at) === today();
+  const stage = isToday && can('schedule.edit') ? stageOf(a) : null;
+  const step = useFlowSteps(a);
   const billed = isBilled(a.id, invoices, usages);
   const activePkg = openPackage(pkgs, a.patient_id);
   const canBill = can('billing.edit') && a.status === 'completed' && !billed;
@@ -80,7 +86,8 @@ function ApptActions({ a, onClose }) {
       {a.notes && <p className="text-body-s mt-3 whitespace-pre-line">{a.notes}</p>}
       <div className="grid grid-cols-2 gap-2 mt-4">
         {can('schedule.edit') && a.status === 'requested' && <button type="button" className="btn-primary btn-md col-span-2" onClick={() => setStatus('scheduled')}><Check size={16} />{t('confirm_request')}</button>}
-        {can('schedule.edit') && a.status === 'scheduled' && <button type="button" className="btn-primary btn-md" onClick={() => setStatus('checked_in')}><LogIn size={16} />{t('check_in')}</button>}
+        {can('schedule.edit') && a.status === 'scheduled' && <button type="button" className="btn-primary btn-md" onClick={() => { if (!isToday) return setStatus('checked_in'); step.arrive(); onClose(); }}><LogIn size={16} />{t('check_in')}</button>}
+        {stage === 'waiting' && <button type="button" className="btn-primary btn-md" onClick={() => { step.start(); onClose(); }}><Play size={16} />{t('flow_start')}</button>}
         {can('schedule.edit') && ['scheduled', 'checked_in'].includes(a.status) && <button type="button" className="btn-secondary btn-md" onClick={markDone}><Check size={16} />{t('mark_done')}</button>}
         {can('schedule.edit') && a.status === 'scheduled' && <button type="button" className="btn-secondary btn-md" onClick={() => setStatus('no_show')}><UserX size={16} />{t('mark_no_show')}</button>}
         {can('clinical.edit') && ['checked_in', 'completed'].includes(a.status) && <button type="button" className="btn-primary btn-md" onClick={() => nav(`/patients/${a.patient_id}/session/new?appt=${a.id}`)}><PenLine size={16} />{t('write_note')}</button>}
@@ -90,6 +97,7 @@ function ApptActions({ a, onClose }) {
             <MessageCircle size={16} />{a.reminder_sent_at ? t('reminder_sent') : t('send_reminder')}
           </a>
         )}
+        {(stage === 'waiting' || stage === 'treating') && <button type="button" className="btn-ghost btn-md" onClick={stage === 'waiting' ? step.undoArrive : step.undoStart}><Undo2 size={16} />{t(stage === 'waiting' ? 'flow_undo_arrive' : 'flow_undo_start')}</button>}
         {can('schedule.edit') && <Link className="btn-ghost btn-md" to={`/schedule/${a.id}`}>{t('edit')}</Link>}
         {can('schedule.edit') && ['scheduled', 'requested'].includes(a.status) && <ConfirmButton className="btn-danger btn-md" message={t('cancel_visit_confirm')} onConfirm={() => setStatus('cancelled')}><X size={16} />{t('cancel_visit')}</ConfirmButton>}
       </div>
@@ -158,6 +166,8 @@ export function Schedule() {
   const hasStaff = (a, id) => a.therapist_id === id || (coBy[a.id] || []).includes(id);
   const dayAppts = useMemo(() => appts.filter((a) => localDateOf(a.starts_at) === day && (!therapistFilter || hasStaff(a, therapistFilter)))
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at)), [appts, day, therapistFilter, coBy]); // eslint-disable-line react-hooks/exhaustive-deps
+  const now = useNow();
+  const flow = useMemo(() => (day === today() ? buildFlow(dayAppts, now) : null), [day, dayAppts, now]);
   const columns = useMemo(() => {
     const ids = new Set(dayAppts.map((a) => a.therapist_id || 'none'));
     const list = (therapistFilter ? therapists.filter((s) => s.id === therapistFilter) : therapists.filter((s) => s.active)).map((s) => s.id);
@@ -227,6 +237,8 @@ export function Schedule() {
         </div>
       )}
 
+      {flow && dayAppts.length > 0 && <VisitFlow flow={flow} onOpen={setOpen} />}
+
       {/* Desktop: therapists side by side */}
       <div className="panel overflow-x-auto hidden md:block">
         {dayAppts.length === 0 && <Empty title={t('day_off')} />}
@@ -251,6 +263,8 @@ export function Schedule() {
                     const h = Math.max(30, ((new Date(a.ends_at) - new Date(a.starts_at)) / 60000) * PX_PER_MIN - 2);
                     const ln = lane[a.id] || { lane: 0, of: 1 };
                     const st = a.status;
+                    const row = flow?.byId[a.id];
+                    const timing = timingOf(row);
                     const cls = st === 'completed' ? 'bg-ok-50 border-ok-600 dark:bg-[#10392d]' : st === 'checked_in' ? 'bg-warn-50 border-warn-600 dark:bg-[#3a2e12]'
                       : st === 'no_show' ? 'bg-bad-50 border-bad-600 dark:bg-[#3d1a1c]' : st === 'cancelled' ? 'bg-ink-100 border-ink-300 opacity-60 line-through dark:bg-night-elevated'
                       : st === 'requested' ? 'bg-accent-50 border-accent-500 dark:bg-[#3b0112]' : 'bg-brand-50 border-brand-600 dark:bg-night-elevated';
@@ -259,7 +273,7 @@ export function Schedule() {
                         className={`absolute rounded-lg border-s-4 px-2 py-1 text-start overflow-hidden hover:shadow-card hover:z-10 ${cls}`}
                         style={{ top: top(a.starts_at) + 1, height: h, insetInlineStart: `calc(${(ln.lane * 100) / ln.of}% + 4px)`, width: `calc(${100 / ln.of}% - 8px)` }}>
                         <div className="text-label-s title truncate">{a.group_session_id && <span className="chip chip-brand me-1 !py-0">{t('group_badge')}</span>}{patientName(patientById[a.patient_id])}</div>
-                        {h >= 44 && <div className="text-caption muted truncate"><span className="ltr">{fmtTime(a.starts_at)}</span> · {L(serviceById[a.service_id]) || t(`kind_${a.kind}`)}</div>}
+                        {h >= 44 && <div className="text-caption muted truncate"><span className="ltr">{fmtTime(a.starts_at)}</span> · {timing ? <span className={row.tone === 'bad' ? 'text-bad-600' : 'title'}>{timing}</span> : L(serviceById[a.service_id]) || t(`kind_${a.kind}`)}</div>}
                         {h >= 60 && (coBy[a.id] || []).length > 0 && (
                           <div className="text-caption muted truncate">+ {[a.therapist_id, ...coBy[a.id]].filter((x) => x && x !== cid).map((x) => personName(staffById[x])).join('، ')}</div>
                         )}
@@ -283,7 +297,8 @@ export function Schedule() {
                   <span className="min-w-16 shrink-0 whitespace-nowrap text-label tabular ltr text-start">{fmtTime(a.starts_at)}</span>
                   <span className="flex-1 min-w-0"><span className="block text-label title truncate">{patientName(patientById[a.patient_id])}</span>
                     <span className="block text-caption muted truncate">{[a.therapist_id, ...(coBy[a.id] || [])].filter(Boolean).map((x) => personName(staffById[x])).join(' + ')}{a.group_session_id ? ` · ${t('group_badge')}` : ''}</span></span>
-                  <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>
+                  {timingOf(flow?.byId[a.id]) ? <StatusChip tone={flow.byId[a.id].tone}>{timingOf(flow.byId[a.id])}</StatusChip>
+                    : <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>}
                 </button>
               </li>
             ))}
