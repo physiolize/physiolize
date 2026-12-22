@@ -32,10 +32,12 @@ export default defineConfig(({ mode }) => {
         workbox: {
           // The app shell and every screen are cached so the app opens with no internet.
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+          // The 3D body is large and only some people open it: kept on the device after its first use, never before.
+          globIgnores: ['**/Body3D-*.js', 'anatomy/**'],
           navigateFallback: `${base}index.html`,
           // Never cache API traffic in the service worker: the app keeps its own copy in IndexedDB and clears it on sign-out.
           navigateFallbackDenylist: [/^\/auth/, /^\/rest/],
-          runtimeCaching: [],
+          runtimeCaching: [{ urlPattern: ({ url, sameOrigin }) => sameOrigin && (/\/anatomy\/body\./.test(url.pathname) || /\/Body3D-[^/]+\.js$/.test(url.pathname)), handler: 'CacheFirst', options: { cacheName: 'anatomy', expiration: { maxEntries: 8 } } }],
         },
       }),
     ],

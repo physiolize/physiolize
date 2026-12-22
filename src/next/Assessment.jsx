@@ -1,6 +1,6 @@
 // شيت التقييم الجديد. بيحفظ في نفس جدول التقييمات: الأجزاء الجديدة مفاتيحها بتبدأ بـ x_ جوه answers،
 // فالتقييمات القديمة بتتفتح هنا عادي، والتقييمات الجديدة بتتفتح في الشاشة القديمة من غير ما تقع.
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Lock, Plus, Trash2, Wand2, History, AlertTriangle } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
@@ -15,6 +15,9 @@ import { RomTable, StrengthTable, romSummary, strengthSummary } from './measures
 import { BodyMap } from './figures.jsx';
 import { REGIONS, regionName, SPINAL, TESTS, testOf, PAIN_TYPES, PAIN_PATTERNS, FUNCTIONS, FUNCTION_LEVELS, SPINE_LEVELS, SPINE_FINDINGS, GOAL_STATUS, PROFILES, zoneName, sideName, nm, T } from './catalog.js';
 
+// لو الملف ما اتحمّلش (أول مرة من غير نت مثلًا) نرجع للخريطة السريعة بدل ما صفحة التقييم تقع.
+const Body3D = lazy(() => import('./Body3D.jsx').catch(() => ({ default: NoModel })));
+function NoModel({ onFail }) { useEffect(() => { onFail('load'); }, []); return null; } // eslint-disable-line react-hooks/exhaustive-deps
 const GROUP_REGION = { Spine: 'back', Shoulder: 'shoulder', Knee: 'knee', Hip: 'hip', 'Foot and ankle': 'ankle', 'Elbow and hand': 'elbow' };
 const guessType = (p) => {
   const g = (p?.condition_group || '').toLowerCase();
@@ -31,44 +34,63 @@ export const latestAssessment = (rows, pid, except) => rows.filter((a) => a.pati
 
 /** الأهداف كنص، عشان الخطة والتقرير والشاشة القديمة تقراها. */
 export const goalsText = (problems = []) => problems.flatMap((p) => (p.goals || []).filter((g) => g.text?.trim()).map((g) => `• ${g.text.trim()}${g.weeks ? T(` (within ${g.weeks} weeks)`, ` (خلال ${g.weeks} أسابيع)`) : ''}`)).join('\n');
-export const painText = (p) => [[zoneName(p.zone) || p.place, sideName(p.side)].filter(Boolean).join(' '), p.score != null ? `${p.score}/10` : '', (p.types || []).map((x) => pick(PAIN_TYPES, x)).join('، '), pick(PAIN_PATTERNS, p.pattern), p.spread ? T(`spreads to ${p.spread}`, `بيسمّع في ${p.spread}`) : ''].filter(Boolean).join(' · ');
+export const painPlace = (p) => (p.struct ? T(p.en, p.ar) : zoneName(p.zone));
+const PAIN_ROLES = [['felt', 'Where it hurts', 'مكان الألم'], ['source', 'Suspected source', 'مصدر مشتبه فيه']];
+export const painText = (p) => [p.role === 'source' && T('Suspected source', 'مصدر مشتبه فيه'), [painPlace(p), sideName(p.side)].filter(Boolean).join(' '), p.score != null ? `${p.score}/10` : '', (p.types || []).map((x) => pick(PAIN_TYPES, x)).join('، '), pick(PAIN_PATTERNS, p.pattern), p.spread ? T(`spreads to ${p.spread}`, `بيسمّع في ${p.spread}`) : ''].filter(Boolean).join(' · ');
 export const testText = (x) => {
   const def = testOf(x.region, x.key);
   const r = (v) => (v === '+' ? T('positive', 'موجب') : v === '-' ? T('negative', 'سالب') : v);
   return `${def ? def[1] : x.name}: ${[x.R && `${def?.[4] ? '' : `${sideName('R')} `}${r(x.R)}`, x.L && `${sideName('L')} ${r(x.L)}`].filter(Boolean).join('، ')}${x.note ? ` (${x.note})` : ''}`;
 };
 
-function Pains({ pains, setPains, disabled }) {
-  const add = (zone, side) => {
-    const i = pains.findIndex((p) => p.zone === zone && (p.side || '') === side);
-    if (i >= 0) document.getElementById(`pain-${zone}-${side}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    else setPains([...pains, { zone, side, score: null, types: [], pattern: null, spread: '' }]);
+function Pains({ pains, setPains, disabled, region, side }) {
+  // آخر طريقة اختارها الأخصائي على الجهاز ده بتفضل زي ما هي
+  const [mode, setModeState] = useState(() => { try { return localStorage.getItem('physiolize:bodymode') || '3d'; } catch { return '3d'; } });
+  const [failed, setFailed] = useState(false);
+  const setMode = (m) => { setModeState(m); try { localStorage.setItem('physiolize:bodymode', m); } catch { /* وضع خاص */ } };
+  const id = (p) => `${p.struct || p.zone}-${p.side || ''}`;
+  const push = (row) => {
+    if (pains.some((p) => id(p) === id(row))) document.getElementById(`pain-${id(row)}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    else setPains([...pains, { score: null, types: [], pattern: null, spread: '', ...row }]);
   };
   const set = (i, patch) => setPains(pains.map((p, j) => (j === i ? { ...p, ...patch } : p)));
-  return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-5 items-start">
-      <div>
-        {!disabled && <p className="text-body-s muted mb-2">{T('Tap where it hurts. You can mark several places.', 'اضغط على مكان الألم. تقدر تعلّم أكتر من مكان.')}</p>}
-        <BodyMap pains={pains} onPick={add} disabled={disabled} />
-      </div>
-      <div className="space-y-3">
-        {pains.length === 0 && <Empty title={T('No place marked yet', 'لسه مفيش مكان متعلّم')} />}
-        {pains.map((p, i) => (
-          <div key={`${p.zone}${p.side}`} id={`pain-${p.zone}-${p.side || ''}`} className="rounded-field border line p-3 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-label title">{[zoneName(p.zone), sideName(p.side)].filter(Boolean).join(' · ')}</span>
-              {!disabled && <button type="button" className="btn-ghost btn-icon" aria-label={t('remove')} onClick={() => setPains(pains.filter((_, j) => j !== i))}><Trash2 size={16} /></button>}
-            </div>
-            <label className="flex items-center gap-3 text-body-s">
-              <span className="muted">{T('Intensity', 'الشدة')}</span>
-              <input type="range" min="0" max="10" step="1" className="flex-1 accent-[#0b3954]" dir="ltr" value={p.score ?? 0} disabled={disabled} onChange={(e) => set(i, { score: Number(e.target.value) })} />
-              <b className="tabular w-12 text-end">{p.score == null ? '—' : `${p.score}/10`}</b>
-            </label>
-            <Chips multi label={T('Type of pain', 'نوع الألم')} options={PAIN_TYPES} value={p.types} disabled={disabled} onChange={(v) => set(i, { types: v })} />
-            <Chips label={T('When', 'إمتى')} options={PAIN_PATTERNS} value={p.pattern} disabled={disabled} onChange={(v) => set(i, { pattern: v })} />
-            <input className="field" dir="auto" placeholder={T('Spreads to… (optional)', 'بيسمّع في… (اختياري)')} aria-label={T('Spreads to', 'بيسمّع في')} value={p.spread || ''} disabled={disabled} onChange={(e) => set(i, { spread: e.target.value })} />
+  const three = mode === '3d' && !failed;
+  const list = (
+    <div className={three && pains.length > 1 ? 'grid gap-3 md:grid-cols-2 items-start' : 'space-y-3'}>
+      {pains.length === 0 && <Empty title={T('Nothing marked yet', 'لسه مفيش حاجة متعلّمة')} />}
+      {pains.map((p, i) => (
+        <div key={id(p)} id={`pain-${id(p)}`} className="rounded-field border line p-3 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-label title">{[painPlace(p), sideName(p.side)].filter(Boolean).join(' · ')}</span>
+            {!disabled && <button type="button" className="btn-ghost btn-icon" aria-label={t('remove')} onClick={() => setPains(pains.filter((_, j) => j !== i))}><Trash2 size={16} /></button>}
           </div>
-        ))}
+          {p.struct && <Chips label={T('What is it', 'دي إيه')} options={PAIN_ROLES} value={p.role} disabled={disabled} onChange={(v) => set(i, { role: v || p.role })} />}
+          <label className="flex items-center gap-3 text-body-s">
+            <span className="muted">{T('Intensity', 'الشدة')}</span>
+            <input type="range" min="0" max="10" step="1" className="flex-1 accent-[#0b3954]" dir="ltr" value={p.score ?? 0} disabled={disabled} onChange={(e) => set(i, { score: Number(e.target.value) })} />
+            <b className="tabular w-12 text-end">{p.score == null ? '—' : `${p.score}/10`}</b>
+          </label>
+          <Chips multi label={T('Type of pain', 'نوع الألم')} options={PAIN_TYPES} value={p.types} disabled={disabled} onChange={(v) => set(i, { types: v })} />
+          <Chips label={T('When', 'إمتى')} options={PAIN_PATTERNS} value={p.pattern} disabled={disabled} onChange={(v) => set(i, { pattern: v })} />
+          <input className="field" dir="auto" placeholder={T('Spreads to… (optional)', 'بيسمّع في… (اختياري)')} aria-label={T('Spreads to', 'بيسمّع في')} value={p.spread || ''} disabled={disabled} onChange={(e) => set(i, { spread: e.target.value })} />
+        </div>
+      ))}
+    </div>
+  );
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Chips label={T('Body view', 'شكل الجسم')} options={[['3d', '3D anatomy', 'نموذج 3D'], ['2d', 'Quick map', 'خريطة سريعة']]} value={three ? '3d' : '2d'} onChange={(v) => v && setMode(v)} />
+        <span className="text-caption muted">{three ? T('Pick the exact muscle, bone or ligament.', 'اختار العضلة أو العظمة أو الرباط بالاسم.') : T('Tap the area where the patient points.', 'اضغط على المكان اللي المريض بيشاور عليه.')}</span>
+      </div>
+      {failed && mode === '3d' && <p className="chip chip-warn whitespace-normal">{T('The 3D model could not open on this device, so here is the quick map.', 'النموذج ما اتفتحش على الجهاز ده، فدي الخريطة السريعة.')}</p>}
+      <div className={`grid gap-5 items-start ${three ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]'}`}>
+        {three ? (
+          <Suspense fallback={<p className="muted text-body-s" role="status">{T('Loading the model…', 'النموذج بيتحمّل…')}</p>}>
+            <Body3D pains={pains} region={region} side={side} disabled={disabled} onFail={() => setFailed(true)} onMark={(p) => push({ struct: p.k, en: p.en, ar: p.ar, kind: p.t, side: p.s, role: 'source' })} />
+          </Suspense>
+        ) : <BodyMap pains={pains} onPick={(zone, sd) => push({ zone, side: sd })} disabled={disabled} />}
+        {list}
       </div>
     </div>
   );
@@ -337,7 +359,7 @@ export default function Assessment() {
     pain: () => (
       <>
         <PainScale label={`${t('pain_score')}${prev?.pain_score != null ? ` — ${T('last time', 'المرة اللي فاتت')} ${prev.pain_score}/10` : ''}`} value={f.pain_score} onChange={(v) => !disabled && setF({ ...f, pain_score: v })} />
-        <Pains pains={a.x_pains || []} setPains={(v) => setA({ x_pains: v })} disabled={disabled} />
+        <Pains pains={a.x_pains || []} setPains={(v) => setA({ x_pains: v })} disabled={disabled} region={a.x_region} side={a.x_side} />
       </>
     ),
     template: () => <div className="next-template space-y-4"><TemplateFields schema={template?.schema} answers={a} setAnswers={(v) => setF({ ...f, answers: v })} disabled={disabled} /></div>,

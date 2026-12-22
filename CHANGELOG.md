@@ -5,6 +5,7 @@
 Needs migration 20261223000032. With the switch off, nothing changes on screen or in what is asked of the server.
 
 - Assessment: body region, body map with several pains, special tests by region, left and right range of motion with normal and last values, strength by muscle, daily function, vital signs, spine levels, problems with goals, ready and clinic profiles, sections added on the spot, re-assessment that copies the last one, separate medical and physiotherapy diagnosis. Finished sections close into a readable summary.
+- Pain map: a 3D body with 600 named parts (muscles, bones, discs, joint ligaments), searched in Arabic or English, peeled by layer, and marked as where it hurts or as the suspected source. The quick map stays beside it and is used when 3D cannot open. The model (about 2 MB) is downloaded only when somebody opens it. Source: BodyParts3D, CC BY 4.0.
 - Clinics can change the questions of each assessment sheet. Signed assessments keep the sheet they were written with.
 - Session note: last sessions beside it, copy, saved phrases (/shortcut), exercises done, quick measurement, progress note, addendum after signing.
 - Plan: sessions a week, re-assessment date, picture library of 40 exercises, resistance, protocols, home program on WhatsApp or paper.
