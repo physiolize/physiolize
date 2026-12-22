@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { paidOn, creditOn, dueOn } from '../lib/ledger.js';
 import { Navigate, useParams } from 'react-router-dom';
 import { Printer } from 'lucide-react';
@@ -7,6 +7,9 @@ import { t, L } from '../lib/i18n.js';
 import { patientName, patientOtherName, personName, fmtDate, money, age, today } from '../lib/format.js';
 import { conditionTypeLabel } from '../lib/labels.js';
 import { asset, clinicLogoUrl } from '../components/ui.jsx';
+import { nextOn } from '../lib/flags.js';
+
+const HomeSheet = lazy(() => import('../next/HomeSheet.jsx'));
 
 function Sheet({ title, children }) {
   const { clinic } = useApp();
@@ -328,5 +331,6 @@ export default function Print() {
   if (kind === 'insurance') return <InvoiceDoc id={id} insurance />;
   if (kind === 'receipt') return <Receipt id={id} />;
   if (kind === 'handoff') return <HandoffSheet id={id} />;
+  if (kind === 'home' && nextOn()) return <Suspense fallback={null}><HomeSheet id={id} Sheet={Sheet} /></Suspense>;
   return <Navigate to="/" replace />;
 }

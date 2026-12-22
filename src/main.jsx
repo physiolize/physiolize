@@ -5,6 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import './index.css';
 import { AppProvider, useApp, useSyncState } from './lib/app.jsx';
 import { sync as syncEngine } from './lib/sync.js';
+import { nextOn } from './lib/flags.js';
 import { ToastProvider, Guard, asset } from './components/ui.jsx';
 import Shell from './components/Shell.jsx';
 import { Login, ForgotPassword, ResetPassword, Onboarding } from './pages/Auth.jsx';
@@ -25,6 +26,9 @@ const PatientForm = lazy(() => import('./pages/Patients.jsx').then((m) => ({ def
 const PatientRecord = lazy(() => import('./pages/PatientRecord.jsx'));
 const AssessmentForm = lazy(() => import('./pages/Clinical.jsx').then((m) => ({ default: m.AssessmentForm })));
 const SessionForm = lazy(() => import('./pages/Clinical.jsx').then((m) => ({ default: m.SessionForm })));
+// الشاشات الطبية الجديدة: ?next=on
+const NextAssessment = lazy(() => import('./next/Assessment.jsx'));
+const NextSession = lazy(() => import('./next/Session.jsx'));
 const DischargeForm = lazy(() => import('./pages/Clinical.jsx').then((m) => ({ default: m.DischargeForm })));
 const Cosign = lazy(() => import('./pages/Clinical.jsx').then((m) => ({ default: m.CosignQueue })));
 const Schedule = lazy(() => import('./pages/Schedule.jsx').then((m) => ({ default: m.Schedule })));
@@ -159,10 +163,10 @@ function App() {
           <Route path="/patients/new" element={<Guard perm="patients.edit"><PatientForm /></Guard>} />
           <Route path="/patients/:id" element={<Guard perm="patients.view"><PatientRecord /></Guard>} />
           <Route path="/patients/:id/edit" element={<Guard perm="patients.edit"><PatientForm /></Guard>} />
-          <Route path="/patients/:id/assessment/new" element={<Guard perm="clinical.edit"><AssessmentForm /></Guard>} />
-          <Route path="/assessments/:noteId" element={<Guard perm="clinical.view"><AssessmentForm /></Guard>} />
-          <Route path="/patients/:id/session/new" element={<Guard perm="clinical.edit"><SessionForm /></Guard>} />
-          <Route path="/sessions/:noteId" element={<Guard perm="clinical.view"><SessionForm /></Guard>} />
+          <Route path="/patients/:id/assessment/new" element={<Guard perm="clinical.edit">{nextOn() ? <NextAssessment /> : <AssessmentForm />}</Guard>} />
+          <Route path="/assessments/:noteId" element={<Guard perm="clinical.view">{nextOn() ? <NextAssessment /> : <AssessmentForm />}</Guard>} />
+          <Route path="/patients/:id/session/new" element={<Guard perm="clinical.edit">{nextOn() ? <NextSession /> : <SessionForm />}</Guard>} />
+          <Route path="/sessions/:noteId" element={<Guard perm="clinical.view">{nextOn() ? <NextSession /> : <SessionForm />}</Guard>} />
           <Route path="/patients/:id/discharge" element={<Guard perm="clinical.edit"><DischargeForm /></Guard>} />
           <Route path="/cosign" element={<Guard perm="sessions.cosign"><Cosign /></Guard>} />
           <Route path="/queue" element={<Guard perm="schedule.view"><Queue /></Guard>} />

@@ -94,8 +94,18 @@ export const hhmmOf = (ts) => {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
+// وضع إخفاء الأسماء: الشاشة قدام المريض بتعرض الحروف الأولى بس. الورق المطبوع بالاسم الكامل دايمًا.
+let hideNames = false;
+export const setHideNames = (v) => { hideNames = !!v; };
+const printing = () => typeof window !== 'undefined' && window.location.pathname.includes('/print/');
+const mask = (name) => name.split(/\s+/).filter(Boolean).map((w) => `${w[0]}.`).join(' ');
+
 export function patientName(p, lang = getLang()) {
   if (!p) return '—';
+  if (hideNames && !printing()) return mask(fullName(p, lang));
+  return fullName(p, lang);
+}
+export function fullName(p, lang = getLang()) {
   const ar = [p.first_name_ar, p.last_name_ar].filter(Boolean).join(' ');
   const en = [p.first_name_en, p.last_name_en].filter(Boolean).join(' ');
   return lang === 'ar' ? ar || en : en || ar;

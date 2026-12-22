@@ -8,11 +8,11 @@ import { patientName, personName, fmtDate, fmtTime, today, localDateOf } from '.
 import { NOTE_STATUS, CONDITION_TYPES, label, tone, conditionTypeLabel } from '../lib/labels.js';
 import { PageHead, Empty, StatusChip, Input, Select, TextArea, PainScale, NeutralScale, Checkbox, ConfirmButton, Modal, Rows, useToast, showFirstError, firstClick } from '../components/ui.jsx';
 
-const FUNCTIONAL_SCALES = ['Oswestry (ODI)', 'Neck Disability Index', 'DASH', 'QuickDASH', 'LEFS', 'KOOS', 'WOMAC', 'Berg balance', 'Timed Up and Go (s)', 'SPADI', 'VISA-A', 'Other'];
+export const FUNCTIONAL_SCALES = ['Oswestry (ODI)', 'Neck Disability Index', 'DASH', 'QuickDASH', 'LEFS', 'KOOS', 'WOMAC', 'Berg balance', 'Timed Up and Go (s)', 'SPADI', 'VISA-A', 'Other'];
 
 // Keeps an unfinished note on this device every few seconds, so a call or a locked screen loses nothing.
 export const DRAFT_PREFIX = 'physiolize:draft:';
-function useAutosave(key, value, enabled) {
+export function useAutosave(key, value, enabled) {
   const first = useRef(true);
   useEffect(() => {
     if (!enabled || !key) return undefined;
@@ -29,14 +29,14 @@ function useAutosave(key, value, enabled) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [key, enabled]);
 }
-function readAutosave(key, since) {
+export function readAutosave(key, since) {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT_PREFIX + key));
     if (d && (!since || d.at > Date.parse(since))) return d.value;
   } catch { /* ignore */ }
   return null;
 }
-function clearAutosave(key) { try { localStorage.removeItem(DRAFT_PREFIX + key); } catch { /* ignore */ } }
+export function clearAutosave(key) { try { localStorage.removeItem(DRAFT_PREFIX + key); } catch { /* ignore */ } }
 
 // Allergies, precautions and red flags, shown wherever treatment is written.
 // Clinics write "none" rather than leaving a field empty, and a red warning that
@@ -70,7 +70,7 @@ export function SafetyBanner({ patientId }) {
   );
 }
 
-function ReviewComment({ note }) {
+export function ReviewComment({ note }) {
   if (note?.status !== 'draft' || !note.review_comment) return null;
   return (
     <div className="panel panel-pad mb-4 border-warn-400 bg-warn-50 dark:bg-[#3a2e12] flex gap-3">
@@ -80,7 +80,7 @@ function ReviewComment({ note }) {
   );
 }
 
-function NoteHeader({ patient, status, author, date, onPrint }) {
+export function NoteHeader({ patient, status, author, date, onPrint }) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-body-s muted mb-4">
       <Link to={`/patients/${patient?.id}`} className="text-label title hover:underline">{patientName(patient)}</Link>
@@ -93,7 +93,7 @@ function NoteHeader({ patient, status, author, date, onPrint }) {
   );
 }
 
-function CosignBar({ table, note }) {
+export function CosignBar({ table, note }) {
   const { can, me } = useApp();
   const toast = useToast();
   const [returning, setReturning] = useState(false);
@@ -124,7 +124,7 @@ function CosignBar({ table, note }) {
   );
 }
 
-function TemplateFields({ schema, answers, setAnswers, disabled }) {
+export function TemplateFields({ schema, answers, setAnswers, disabled }) {
   const ar = getLang() === 'ar';
   const set = (k, v) => setAnswers({ ...answers, [k]: v });
   return (schema?.sections || []).map((sec) => (

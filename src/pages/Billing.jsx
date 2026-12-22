@@ -4,7 +4,7 @@ import { Plus, Trash2, Printer, Wallet, Ban, Download, FileCheck2 } from 'lucide
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L } from '../lib/i18n.js';
-import { patientName, fmtDate, money, today, addMonths, monthStart, downloadCsv, localDateOf, personName, searchKey } from '../lib/format.js';
+import { fullName, patientName, fmtDate, money, today, addMonths, monthStart, downloadCsv, localDateOf, personName, searchKey } from '../lib/format.js';
 import { CLAIM_STATUS, PAYMENT_METHODS, label, tone } from '../lib/labels.js';
 import { PageHead, Panel, Empty, StatusChip, Input, Select, TextArea, Modal, Tabs, Stat, useToast, ConfirmButton, firstClick } from '../components/ui.jsx';
 import { GiveAdvanceButton, AdvancesList, canGiveAdvance } from '../components/Advance.jsx';
@@ -144,7 +144,7 @@ export function Billing() {
     const s = searchKey(q).trim();
     return invoices
       .filter((i) => status === 'all' || (status === 'open' ? ['issued', 'partially_paid'].includes(i.status) : i.status === status))
-      .filter((i) => !s || searchKey(i.number).includes(s) || searchKey(patientName(patientById[i.patient_id])).includes(s))
+      .filter((i) => !s || searchKey(i.number).includes(s) || searchKey(fullName(patientById[i.patient_id] || {})).includes(s))
       .sort((a, b) => (b.issued_on + b.number).localeCompare(a.issued_on + a.number));
   }, [invoices, status, q, patientById]);
 
@@ -168,7 +168,7 @@ export function Billing() {
 
   const exportCsv = () => downloadCsv('invoices.csv', [
     ['Number', 'Date', 'Patient', 'Total', 'Insurance', 'Patient share', 'Paid', 'Status', 'Currency'],
-    ...filtered.map((i) => [i.number, i.issued_on, patientName(patientById[i.patient_id], 'en'), i.total, i.insurer_share, i.patient_share, paidOn(i.id, payments), i.status, i.currency]),
+    ...filtered.map((i) => [i.number, i.issued_on, fullName(patientById[i.patient_id] || {}, 'en'), i.total, i.insurer_share, i.patient_share, paidOn(i.id, payments), i.status, i.currency]),
   ]);
 
   return (

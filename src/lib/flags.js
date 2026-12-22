@@ -43,7 +43,7 @@ export function erpDesign() {
 export function readScreenFlagsFromUrl() {
   let params;
   try { params = new URLSearchParams(window.location.search); } catch { return; }
-  for (const name of ['followup', 'queue']) {
+  for (const name of ['followup', 'queue', 'next']) {
     const value = params.get(name);
     if (value === null) continue;
     const flags = read();
@@ -54,3 +54,9 @@ export function readScreenFlagsFromUrl() {
 }
 export const followUpOn = () => read().followup === true;
 export const queueOn = () => read().queue === true;
+
+/* مساحة الشغل الطبي الجديدة (التقييم، النوت، الخطة، المقاييس، الاختصارات).
+ *   ?next=on   ?next=off
+ * مقفولة افتراضيًا، والتشغيل على الجهاز ده بس. محتاجة migration رقم 32 يتنفّذ الأول.
+ */
+export const nextOn = () => read().next === true;

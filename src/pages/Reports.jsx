@@ -34,7 +34,7 @@ export default function Reports() {
     const inRange = (d) => d >= from && d <= today();
     const mineOnly = scope === 'mine';
     const A = appts.filter((a) => inRange(localDateOf(a.starts_at)) && (!mineOnly || a.therapist_id === me?.id));
-    const S = sessions.filter((s) => inRange(s.session_date) && ['signed', 'cosigned', 'awaiting_cosign'].includes(s.status) && (!mineOnly || s.author_id === me?.id));
+    const S = sessions.filter((s) => inRange(s.session_date) && s.note_type !== 'progress' && ['signed', 'cosigned', 'awaiting_cosign'].includes(s.status) && (!mineOnly || s.author_id === me?.id));
     const attended = A.filter((a) => a.status === 'completed').length;
     const missed = A.filter((a) => a.status === 'no_show').length;
 

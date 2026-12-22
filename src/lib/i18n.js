@@ -387,6 +387,7 @@ const S = {
   comment_for_therapist: ['What needs changing', 'المطلوب تعديله'],
   screening_required: ['Complete the red-flag screening (tick "None" if there are none).', 'أكمل فحص العلامات التحذيرية (اختر "لا يوجد" إن لم توجد).'],
   red_flag_action_required: ['A red flag is ticked: write the action taken or who the patient was referred to.', 'توجد علامة تحذيرية: اكتب الإجراء المتخذ أو جهة التحويل.'],
+  assessment_sheets: ['Assessment sheets', 'شيتات التقييم'],
   template_switch_warning: ['Changing the template clears the answers you entered. Continue?', 'تغيير النموذج يمسح الإجابات التي أدخلتها. هل تريد المتابعة؟'],
   discharge_confirm: ['Discharge this patient? The discharge cannot be edited afterwards.', 'إنهاء علاج هذا المريض؟ لا يمكن تعديل الإنهاء بعد حفظه.'],
   prec_pacemaker: ['Pacemaker', 'منظم ضربات القلب'],

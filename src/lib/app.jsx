@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, u
 import { supabase } from './supabase.js';
 import { sync } from './sync.js';
 import { setLang as setI18nLang, t } from './i18n.js';
-import { erpDesign, readDesignFlagFromUrl, readScreenFlagsFromUrl } from './flags.js';
+import { setHideNames } from './format.js';
+import { nextOn, erpDesign, readDesignFlagFromUrl, readScreenFlagsFromUrl } from './flags.js';
 import { startTableCards } from './tableCards.js';
 
 readDesignFlagFromUrl();
@@ -43,6 +44,7 @@ export function AppProvider({ children }) {
   }, []);
 
   setI18nLang(prefs.lang);
+  setHideNames(nextOn() && prefs.hideNames);
   useEffect(() => {
     document.documentElement.lang = prefs.lang;
     document.documentElement.dir = prefs.lang === 'ar' ? 'rtl' : 'ltr';

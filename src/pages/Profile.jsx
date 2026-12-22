@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
+import { nextOn } from '../lib/flags.js';
 import { useApp } from '../lib/app.jsx';
 import { supabase } from '../lib/supabase.js';
 import { sync } from '../lib/sync.js';
@@ -41,6 +42,8 @@ function ThemePicker({ prefs, setPrefs }) {
     </Panel>
   );
 }
+
+const Phrases = lazy(() => import('../next/Phrases.jsx'));
 
 export default function Profile() {
   const { me, user, prefs, setPrefs } = useApp();
@@ -105,6 +108,7 @@ export default function Profile() {
         <Input label={t('new_password')} type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} hint={t('password_hint')} error={pwError} />
         <div className="flex justify-end mt-4"><button type="button" className="btn-secondary btn-md" onClick={changePw}>{t('set_password')}</button></div>
       </Panel>
+      {nextOn() && <Suspense fallback={null}><Phrases /></Suspense>}
       <TwoStep />
     </div>
   );

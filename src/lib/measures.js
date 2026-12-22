@@ -1,4 +1,5 @@
 import { searchKey } from './format.js';
+import { nextOn } from './flags.js';
 
 // Standardised outcome measures.
 //
@@ -131,6 +132,18 @@ export const MEASURES = {
   },
 };
 
+// اختبارات أداء بالساعة أو العدّ. بتظهر مع مساحة الشغل الجديدة بس.
+// مفيش هنا «حد التغير المهم» لأنه بيختلف من حالة لحالة، فالشاشة بتعرض الرقم من غير حكم من عندنا.
+const PERFORMANCE = {
+  tug: { name_en: 'Timed Up and Go', name_ar: 'القيام والمشي 3 متر والرجوع', short: 'TUG', unit_en: 'seconds', unit_ar: 'ثانية', max: 300, step: 0.1 },
+  chair_stand_30: { name_en: '30-second chair stand', name_ar: 'القيام من الكرسي في 30 ثانية', short: '30s CST', unit_en: 'times', unit_ar: 'مرة', max: 60, higherIsBetter: true },
+  walk_6min: { name_en: '6-minute walk', name_ar: 'المشي 6 دقايق', short: '6MWT', unit_en: 'metres', unit_ar: 'متر', max: 1200, higherIsBetter: true, fields: ['aid'] },
+  single_leg_stance: { name_en: 'Single leg stance', name_ar: 'الوقوف على رجل واحدة', short: 'SLS', unit_en: 'seconds', unit_ar: 'ثانية', max: 180, higherIsBetter: true, fields: ['side'] },
+};
+if (nextOn()) {
+  for (const [code, def] of Object.entries(PERFORMANCE)) MEASURES[code] = { kind: MEASURE_KINDS.QUANTITY, min: 0, conditions: ['*'], licence: 'free', ...def };
+}
+
 /** The measures worth offering for a condition, best match first. */
 export function measuresFor(conditionType) {
   const specific = [], general = [];
@@ -180,4 +193,4 @@ export function seriesOf(m) {
   const parts = (def?.fields || []).map((f) => String(m.detail?.[f] ?? '').trim().replace(/\s+/g, ' '));
   return { key: [m.measure_code, ...parts.map(searchKey)].join('|'), label: parts.filter(Boolean).join(' · ') };
 }
-
+

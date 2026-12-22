@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { PaymentForm, PaymentStatus, useLastPaymentRequest } from './Access.jsx';
 import { IS_LOCAL, SUPABASE_URL } from '../lib/config.js';
@@ -13,6 +13,9 @@ import { COUNTRIES, CURRENCIES } from '../lib/labels.js';
 import { PageHead, Panel, Input, Select, Checkbox, Tabs, Modal, Empty, useToast, PicturePicker, clinicLogoUrl } from '../components/ui.jsx';
 import { ClinicHours, ClinicHolidays } from '../components/Hours.jsx';
 import { uploadPicture, forgetPicture } from '../lib/images.js';
+import { nextOn } from '../lib/flags.js';
+
+const SheetBuilder = lazy(() => import('../next/SheetBuilder.jsx'));
 
 // A small editor for the simple lists a clinic keeps: services, packages, insurers...
 function CatalogEditor({ table, columns, title }) {
@@ -255,6 +258,7 @@ export default function Settings() {
         { value: 'modalities', label: t('modalities') }, { value: 'insurers', label: t('insurers') }, { value: 'coupons', label: t('coupons') },
         { value: 'hours', label: t('clinic_hours') },
         { value: 'branches', label: t('branches') }, { value: 'expense_categories', label: t('expense_categories') }, { value: 'device', label: t('data_on_device') },
+        ...(nextOn() ? [{ value: 'sheets', label: t('assessment_sheets') }] : []),
       ]} />
       {tab === 'clinic' && <ClinicProfile key={clinic?.updated_at} />}
       {tab === 'hours' && (
@@ -282,6 +286,7 @@ export default function Settings() {
         { key: 'city', label: t('city') }, { key: 'address', label: t('address'), hidden: true }, { key: 'phone', label: t('phone'), dir: 'ltr' }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
       {tab === 'expense_categories' && <CatalogEditor table="expense_categories" title={t('expense_categories')} columns={nameCols} />}
       {tab === 'device' && <DeviceData />}
+      {tab === 'sheets' && nextOn() && <Suspense fallback={null}><SheetBuilder /></Suspense>}
     </div>
   );
 }

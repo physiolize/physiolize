@@ -4,7 +4,7 @@ import { UserPlus, Search, Download } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
-import { patientName, patientOtherName, personName, age, fmtDate, localDateOf, today, downloadCsv, searchKey, dropNameCopies } from '../lib/format.js';
+import { fullName, patientName, patientOtherName, personName, age, fmtDate, localDateOf, today, downloadCsv, searchKey, dropNameCopies } from '../lib/format.js';
 import { PATIENT_STATUS, CONDITION_GROUPS, conditionGroupLabel, label, tone } from '../lib/labels.js';
 import { PageHead, Empty, StatusChip, Avatar, Input, Select, TextArea, Checkbox, Tabs, useToast, showFirstError, firstClick } from '../components/ui.jsx';
 
@@ -37,7 +37,7 @@ export function PatientList() {
       .filter((p) => !therapist || p.primary_therapist_id === therapist)
       .filter((p) => !s || [p.first_name_en, p.last_name_en, p.first_name_ar, p.last_name_ar, `${p.first_name_en || ''} ${p.last_name_en || ''}`, `${p.first_name_ar || ''} ${p.last_name_ar || ''}`, p.file_number, p.phone, p.national_id, p.diagnosis]
         .some((v) => v && searchKey(v).includes(s)))
-      .sort((a, b) => patientName(a).localeCompare(patientName(b), getLang()));
+      .sort((a, b) => fullName(a).localeCompare(fullName(b), getLang()));
   }, [patients, q, status, therapist]);
 
   const counts = useMemo(() => ({
@@ -49,7 +49,7 @@ export function PatientList() {
 
   const exportCsv = () => downloadCsv('patients.csv', [
     ['File', 'Name (EN)', 'Name (AR)', 'Gender', 'Date of birth', 'Phone', 'Diagnosis', 'Status', 'Therapist', 'Insurance'],
-    ...rows.map((p) => [p.file_number, patientName(p, 'en'), patientName(p, 'ar'), p.gender, p.date_of_birth, p.phone, p.diagnosis, p.status,
+    ...rows.map((p) => [p.file_number, fullName(p, 'en'), fullName(p, 'ar'), p.gender, p.date_of_birth, p.phone, p.diagnosis, p.status,
       personName(staffById[p.primary_therapist_id], 'en'), insurerById[p.insurer_id]?.name_en || '']),
   ]);
 

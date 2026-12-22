@@ -9,11 +9,12 @@ import { APPT_STATUS, VISIT_KINDS, label, tone } from '../lib/labels.js';
 import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, ConfirmButton, useToast, BackIcon, ForwardIcon, showFirstError, firstClick } from '../components/ui.jsx';
 import { useSlotWarnings, SlotWarnings } from '../components/Hours.jsx';
 import { isBilled } from '../lib/billing.js';
+import { nextOn } from '../lib/flags.js';
+import { useScheduleView, ViewButton, ApptIcons } from '../next/schedule.jsx';
 import { recordPackageSession, openPackage, finishVisit } from './Billing.jsx';
 
-const DAY_START = 8; // 08:00
-const DAY_END = 22;  // 22:00
-const PX_PER_MIN = 1.6; // a 30-minute visit is tall enough for its two lines
+// The day the grid covers and its scale; with ?next=on each person sets their own.
+const GRID = { from: 8, to: 22, px: 1.6 }; // a 30-minute visit is tall enough for its two lines
 
 // Visits that overlap in one column sit side by side instead of on top of each other.
 function lanes(list) {
@@ -146,6 +147,8 @@ export function Schedule() {
   const therapistFilter = params.get('therapist') || '';
   const [open, setOpen] = useState(null);
   const [reminders, setReminders] = useState(false);
+  const view = useScheduleView();
+  const { from: DAY_START, to: DAY_END, px: PX_PER_MIN } = nextOn() ? view.grid(appts, day) : GRID;
   const setParam = (k, v) => { const n = new URLSearchParams(params); if (v) n.set(k, v); else n.delete(k); setParams(n, { replace: true }); };
 
   // الدكاترة الزيادة في كل معاد: المعاد بيظهر في عمود كل واحد فيهم كمان.
@@ -156,19 +159,19 @@ export function Schedule() {
     return m;
   }, [staffRows]);
   const hasStaff = (a, id) => a.therapist_id === id || (coBy[a.id] || []).includes(id);
-  const dayAppts = useMemo(() => appts.filter((a) => localDateOf(a.starts_at) === day && (!therapistFilter || hasStaff(a, therapistFilter)))
-    .sort((a, b) => a.starts_at.localeCompare(b.starts_at)), [appts, day, therapistFilter, coBy]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dayAppts = useMemo(() => appts.filter((a) => localDateOf(a.starts_at) === day && (!therapistFilter || hasStaff(a, therapistFilter)) && (!view.hideCancelled || a.status !== 'cancelled'))
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at)), [appts, day, therapistFilter, coBy, view.hideCancelled]); // eslint-disable-line react-hooks/exhaustive-deps
   const columns = useMemo(() => {
     const ids = new Set(dayAppts.map((a) => a.therapist_id || 'none'));
     const list = (therapistFilter ? therapists.filter((s) => s.id === therapistFilter) : therapists.filter((s) => s.active)).map((s) => s.id);
     for (const id of ids) if (!list.includes(id)) list.push(id);
-    return list;
-  }, [dayAppts, therapists, therapistFilter]);
+    return view.onlyBusy && !therapistFilter ? list.filter((id) => dayAppts.some((a) => (a.therapist_id || 'none') === id || (coBy[a.id] || []).includes(id))) : list;
+  }, [dayAppts, therapists, therapistFilter, coBy, view.onlyBusy]);
   const week = useMemo(() => {
     const d0 = new Date(`${day}T12:00:00`);
     const start = addDays(day, -((d0.getDay() + 1) % 7)); // weeks start on Saturday
-    return Array.from({ length: 7 }, (_, i) => addDays(start, i));
-  }, [day]);
+    return Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter((d) => d === day || !view.hiddenDays.includes(new Date(`${d}T12:00:00`).getDay()));
+  }, [day, view.hiddenDays]);
   const counts = useMemo(() => {
     const c = {};
     for (const a of appts) if (a.status !== 'cancelled') { const d = localDateOf(a.starts_at); c[d] = (c[d] || 0) + 1; }
@@ -195,7 +198,7 @@ export function Schedule() {
       <div className="panel p-3 mb-4">
         <div className="flex items-center gap-2 mb-3">
           <button type="button" className="btn-ghost btn-icon" onClick={() => setParam('date', addDays(day, -7))} aria-label={t('previous')}><BackIcon size={18} /></button>
-          <div className="grid grid-cols-7 gap-1 flex-1">
+          <div className="grid gap-1 flex-1" style={{ gridTemplateColumns: `repeat(${week.length}, minmax(0, 1fr))` }}>
             {week.map((d) => (
               <button key={d} type="button" onClick={() => setParam('date', d)}
                 className={`rounded-field py-2 text-center ${d === day ? 'bg-brand-600 text-white' : d === today() ? 'bg-brand-100 dark:bg-night-elevated' : 'hover:bg-ink-100 dark:hover:bg-night-elevated'}`}>
@@ -215,6 +218,7 @@ export function Schedule() {
             <option value="">{t('every_therapist')}</option>
             {therapists.map((s) => <option key={s.id} value={s.id}>{personName(s)}</option>)}
           </select>
+          {nextOn() && <ViewButton />}
         </div>
       </div>
 
@@ -258,7 +262,7 @@ export function Schedule() {
                       <button key={a.id} type="button" onClick={() => setOpen(a)}
                         className={`absolute rounded-lg border-s-4 px-2 py-1 text-start overflow-hidden hover:shadow-card hover:z-10 ${cls}`}
                         style={{ top: top(a.starts_at) + 1, height: h, insetInlineStart: `calc(${(ln.lane * 100) / ln.of}% + 4px)`, width: `calc(${100 / ln.of}% - 8px)` }}>
-                        <div className="text-label-s title truncate">{a.group_session_id && <span className="chip chip-brand me-1 !py-0">{t('group_badge')}</span>}{patientName(patientById[a.patient_id])}</div>
+                        <div className="text-label-s title truncate">{a.group_session_id && <span className="chip chip-brand me-1 !py-0">{t('group_badge')}</span>}{nextOn() && <ApptIcons a={a} />}{patientName(patientById[a.patient_id])}</div>
                         {h >= 44 && <div className="text-caption muted truncate"><span className="ltr">{fmtTime(a.starts_at)}</span> · {L(serviceById[a.service_id]) || t(`kind_${a.kind}`)}</div>}
                         {h >= 60 && (coBy[a.id] || []).length > 0 && (
                           <div className="text-caption muted truncate">+ {[a.therapist_id, ...coBy[a.id]].filter((x) => x && x !== cid).map((x) => personName(staffById[x])).join('، ')}</div>
@@ -283,6 +287,7 @@ export function Schedule() {
                   <span className="min-w-16 shrink-0 whitespace-nowrap text-label tabular ltr text-start">{fmtTime(a.starts_at)}</span>
                   <span className="flex-1 min-w-0"><span className="block text-label title truncate">{patientName(patientById[a.patient_id])}</span>
                     <span className="block text-caption muted truncate">{[a.therapist_id, ...(coBy[a.id] || [])].filter(Boolean).map((x) => personName(staffById[x])).join(' + ')}{a.group_session_id ? ` · ${t('group_badge')}` : ''}</span></span>
+                  {nextOn() && <ApptIcons a={a} />}
                   <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>
                 </button>
               </li>

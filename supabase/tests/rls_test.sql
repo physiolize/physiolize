@@ -1136,3 +1136,68 @@ select t.expect_error(format('select * from public.payroll_review(%L)', t.id('cl
 select t.expect((select count(*) = 1 from public.drawer_day(t.id('clinicA'), current_date)), 'reception reads the drawer it closes');
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
+
+-- ---------------------------------------------------------------------------
+-- مساحة الشغل الطبي الجديدة (20261223000032)
+-- ---------------------------------------------------------------------------
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+insert into t.ids select 'ownerM', id from public.memberships where clinic_id = t.id('clinicA') and user_id = '00000000-0000-0000-0000-00000000000a';
+with r as (insert into public.patients (clinic_id, first_name_en, last_name_en, consent_given_at) values (t.id('clinicA'), 'Work', 'Space', now()) returning id)
+insert into t.ids select 'wsP', id from r;
+-- النسخة القديمة من التطبيق ما تعرفش الأعمدة الجديدة، ولازم تفضل شغالة
+with r as (insert into public.treatment_sessions (clinic_id, patient_id, subjective, status) values (t.id('clinicA'), t.id('wsP'), 'old app', 'signed') returning id)
+insert into t.ids select 'wsS', id from r;
+select t.expect((select note_type = 'daily' and exercises = '[]' from public.treatment_sessions where id = t.id('wsS')), 'a note from the old app saves with the new columns empty');
+with r as (insert into public.treatment_plans (clinic_id, patient_id, goals) values (t.id('clinicA'), t.id('wsP'), 'old plan') returning id)
+insert into t.ids select 'wsPl', id from r;
+select t.expect((select measure_goals = '{}' and review_on is null from public.treatment_plans where id = t.id('wsPl')), 'a plan from the old app saves as before');
+select t.expect_error(format('update public.treatment_sessions set exercises = ''[{"name":"x"}]'' where id = %L', t.id('wsS')), 'exercises changed on a signed note');
+with r as (insert into public.treatment_sessions (clinic_id, patient_id, subjective, status) values (t.id('clinicA'), t.id('wsP'), 'draft', 'draft') returning id)
+insert into t.ids select 'wsD', id from r;
+
+insert into public.note_addenda (clinic_id, patient_id, note_table, note_id, body, author_id, created_at) values (t.id('clinicA'), t.id('wsP'), 'treatment_sessions', t.id('wsS'), 'left side, not right', t.id('ownerM'), '2020-01-01');
+select t.expect((select count(*) = 1 and min(created_at) > now() - interval '1 hour' from public.note_addenda), 'an addendum carries the server time');
+select t.expect_error(format('insert into public.note_addenda (clinic_id, patient_id, note_table, note_id, body, author_id) values (%L, %L, ''treatment_sessions'', %L, ''x'', %L)', t.id('clinicA'), t.id('wsP'), t.id('wsD'), t.id('ownerM')), 'an addendum on a draft');
+select t.expect_error('update public.note_addenda set body = ''changed''', 'an addendum is edited');
+select t.expect_error('delete from public.note_addenda', 'an addendum is deleted');
+-- نوت التقدم ما بتزودش عدد الجلسات في المرتب
+insert into public.treatment_sessions (clinic_id, patient_id, subjective, status, note_type) values (t.id('clinicA'), t.id('wsP'), 'progress', 'signed', 'progress');
+reset role;
+select t.expect((select sum(sessions) from app.session_value(t.id('clinicA'), current_date))
+  = (select count(*) from public.treatment_sessions where clinic_id = t.id('clinicA') and deleted_at is null and status in ('signed','cosigned') and note_type = 'daily' and author_id is not null and session_date >= date_trunc('month', current_date)), 'a separate progress note is not paid as a session');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+insert into public.text_snippets (clinic_id, membership_id, shortcut, body) values (t.id('clinicA'), null, 'home', 'shared phrase'), (t.id('clinicA'), t.id('ownerM'), 'mine', 'owner phrase');
+insert into public.care_templates (clinic_id, kind, name, author_id) values (t.id('clinicA'), 'protocol', 'ACL 0-6', t.id('ownerM'));
+reset role;
+
+-- الاستقبال مالوش سجل طبي
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', false);
+set role authenticated;
+select t.expect((select count(*) from public.note_addenda) = 0 and (select count(*) from public.text_snippets) = 0 and (select count(*) from public.care_templates) = 0, 'reception reads none of the clinical workspace');
+reset role;
+-- أخصائي أول: يشوف عبارات المركز مش عبارات غيره، وما يعدّلش المشترك
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+set role authenticated;
+insert into t.ids select 'seniorM2', id from public.memberships where clinic_id = t.id('clinicA') and user_id = '00000000-0000-0000-0000-00000000000e';
+select t.expect((select array_agg(shortcut) = array['home'] from public.text_snippets), 'a therapist sees shared phrases, not a colleague''s');
+insert into public.text_snippets (clinic_id, membership_id, shortcut, body) values (t.id('clinicA'), t.id('seniorM2'), 'sr', 'senior phrase');
+select t.expect_error(format('insert into public.text_snippets (clinic_id, membership_id, shortcut, body) values (%L, null, ''all'', ''x'')', t.id('clinicA')), 'a therapist writes a shared phrase');
+select t.expect_error(format('insert into public.text_snippets (clinic_id, membership_id, shortcut, body) values (%L, %L, ''as'', ''x'')', t.id('clinicA'), t.id('ownerM')), 'a phrase written into a colleague''s list');
+select t.expect_error(format('insert into public.note_addenda (clinic_id, patient_id, note_table, note_id, body, author_id) values (%L, %L, ''treatment_sessions'', %L, ''x'', %L)', t.id('clinicA'), t.id('wsP'), t.id('wsS'), t.id('ownerM')), 'an addendum signed with a colleague''s name');
+update public.care_templates set name = 'hijack';
+reset role;
+select t.expect((select name = 'ACL 0-6' from public.care_templates where clinic_id = t.id('clinicA')), 'a therapist cannot change a colleague''s protocol');
+-- أخصائي مبتدئ ما يشوفش مريض مش بتاعه
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+set role authenticated;
+select t.expect((select count(*) from public.note_addenda) = 0, 'an addendum stays with the patients a therapist may see');
+reset role;
+-- عيادة تانية
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+select t.expect((select count(*) from public.note_addenda) = 0 and (select count(*) from public.text_snippets) = 0 and (select count(*) from public.care_templates) = 0, 'another clinic reads none of it');
+select t.expect_error(format('insert into public.care_templates (clinic_id, kind, name, author_id) values (%L, ''protocol'', ''x'', %L)', t.id('clinicA'), t.id('ownerM')), 'another clinic writes a protocol');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);

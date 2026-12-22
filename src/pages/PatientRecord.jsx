@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Phone, MessageCircle, Pencil, CalendarPlus, PenLine, ClipboardList, Receipt, LogOut, Printer, Upload, FileText, Image as ImageIcon, RotateCcw, Download } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
@@ -13,6 +13,10 @@ import { PageHead, Panel, Empty, StatusChip, Avatar, Tabs, LineChart, Modal, Mor
 import { PackageScheduleButton } from '../components/PackageSchedule.jsx';
 import Progress from '../components/Progress.jsx';
 import Plan from '../components/Plan.jsx';
+import { nextOn } from '../lib/flags.js';
+
+const NextPlan = lazy(() => import('../next/Plan.jsx'));
+const NextProgress = lazy(() => import('../next/Progress.jsx'));
 
 function Row({ k, v, ltr }) {
   return (
@@ -257,11 +261,11 @@ export default function PatientRecord() {
       ) : <NotAllowed />)}
 
       {tab === 'progress' && (can('clinical.view')
-        ? <Progress patient={p} canEdit={can('clinical.edit')} />
+        ? (nextOn() ? <Suspense fallback={null}><NextProgress patient={p} canEdit={can('clinical.edit')} /></Suspense> : <Progress patient={p} canEdit={can('clinical.edit')} />)
         : <NotAllowed />)}
 
       {tab === 'plan' && (can('clinical.view')
-        ? <Plan patient={p} canEdit={can('clinical.edit')} />
+        ? (nextOn() ? <Suspense fallback={null}><NextPlan patient={p} canEdit={can('clinical.edit')} /></Suspense> : <Plan patient={p} canEdit={can('clinical.edit')} />)
         : <NotAllowed />)}
 
       {tab === 'sessions' && (can('clinical.view') ? (

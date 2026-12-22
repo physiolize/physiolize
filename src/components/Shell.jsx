@@ -13,7 +13,8 @@ import { fmtDateTime, patientName, patientOtherName, personName, searchKey } fro
 import { asset, Modal, Avatar, useToast, clinicLogoUrl, useStaffPhoto } from './ui.jsx';
 import IosInstallHint from './IosInstall.jsx';
 import IdleGuard from './IdleGuard.jsx';
-import { followUpOn, queueOn } from '../lib/flags.js';
+import { followUpOn, queueOn, nextOn } from '../lib/flags.js';
+import { useShortcuts, ShortcutHelp, PrivacyButton } from '../next/shell.jsx';
 import { useAlertList } from '../lib/useAlerts.js';
 import { InvitePrompt } from '../pages/Access.jsx';
 
@@ -208,6 +209,7 @@ export default function Shell() {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
   useEffect(() => { setMobileOpen(false); }, [loc.pathname]);
+  const [help, setHelp] = useShortcuts();
 
   const isActive = (to) => loc.pathname === to || loc.pathname.startsWith(`${to}/`);
   // Inside the app the clinic's own mark comes first; ours keeps a small place at the foot of the
@@ -309,6 +311,7 @@ export default function Shell() {
               <span className="hidden md:inline-flex chip chip-brand max-w-[200px] truncate" title={t('switch_clinic')}><Building2 size={14} className="shrink-0" />{L(clinic)}</span>
             )}
             <button type="button" onClick={() => setSearch(true)} className="sm:hidden btn-ghost btn-icon" aria-label={t('find_patient')}><Search size={18} /></button>
+            {nextOn() && <PrivacyButton />}
             <SyncBadge />
             <button type="button" className="btn-ghost btn-sm hidden sm:inline-flex font-semibold tracking-wide"
               onClick={() => setPrefs({ lang: prefs.lang === 'ar' ? 'en' : 'ar' })} aria-label={t('switch_language')} title={t('switch_language')}>
@@ -330,6 +333,7 @@ export default function Shell() {
         </main>
       </div>
       {search && <PatientSearch onClose={() => setSearch(false)} />}
+      {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       <IdleGuard />
     </div>
   );

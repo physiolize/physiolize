@@ -8,6 +8,7 @@
 
 import { openDB } from 'idb';
 import { supabase } from './supabase.js';
+import { nextOn, readScreenFlagsFromUrl } from './flags.js';
 
 export const TABLES = [
   { name: 'clinics', scope: 'self' },
@@ -66,6 +67,9 @@ export const TABLES = [
   { name: 'care_plans' },
   { name: 'care_plan_lines' },
 ];
+// جداول الشاشات الجديدة: بتتطلب من السيرفر بس لما المفتاح مفتوح على الجهاز ده.
+readScreenFlagsFromUrl();
+if (nextOn()) TABLES.push({ name: 'note_addenda' }, { name: 'text_snippets' }, { name: 'care_templates' });
 const KEY = Object.fromEntries(TABLES.map((t) => [t.name, t.key || 'id']));
 const COLS = Object.fromEntries(TABLES.map((t) => [t.name, t.columns || '*']));
 const PAGE = 1000;
