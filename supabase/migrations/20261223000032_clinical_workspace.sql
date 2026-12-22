@@ -4,6 +4,26 @@
 -- بتكتب وتقرا زي ما هي، والعيادة الشغالة ما بيتغيرش عندها حاجة.
 -- الشاشات اللي بتستخدم الجداول دي مقفولة لحد ما تتفتح بـ ?next=on.
 
+-- التحديث بينزل والناس شغالة: بيحجز كل الجداول اللي هيلمسها مرة واحدة، وبيستنى كل جدول 40 جزء من ألف من الثانية بالكتير.
+-- لو جدول مشغول بيسيب الكل فورًا ويجرّب تاني. المحاولة كلها أقل من ثانية (deadlock_timeout)، فمحدش بيترفض
+-- حفظه (الحجز واحد ورا التاني كان بيعمل deadlock مع الحفظ العادي).
+do $$
+declare stop_at timestamptz := clock_timestamp() + interval '60 seconds';
+begin
+  loop
+    begin
+      set local lock_timeout = '40ms';
+      lock table public.treatment_sessions, public.treatment_plans, public.clinics, public.memberships, public.patients, auth.users
+        in access exclusive mode;
+      exit;
+    exception when lock_not_available then
+      if clock_timestamp() > stop_at then raise; end if;
+      perform pg_sleep(0.02 + random() * 0.05);
+    end;
+  end loop;
+end $$;
+set local lock_timeout = '3s';
+
 -- ---------------------------------------------------------------------------
 -- النوت: نوعها، والتمارين اللي اتعملت في الجلسة
 -- ---------------------------------------------------------------------------

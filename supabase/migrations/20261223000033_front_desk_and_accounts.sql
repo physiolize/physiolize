@@ -6,6 +6,26 @@
 -- الشاشات اللي بتستخدم ده مقفولة لحد ما تتفتح بـ ?next=on، وصفحة الحجز العامة
 -- مقفولة لحد ما مدير المركز يفتحها بنفسه من الإعدادات.
 
+-- التحديث بينزل والناس شغالة: بيحجز كل الجداول اللي هيلمسها مرة واحدة، وبيستنى كل جدول 40 جزء من ألف من الثانية بالكتير.
+-- لو جدول مشغول بيسيب الكل فورًا ويجرّب تاني. المحاولة كلها أقل من ثانية (deadlock_timeout)، فمحدش بيترفض
+-- حفظه (الحجز واحد ورا التاني كان بيعمل deadlock مع الحفظ العادي).
+do $$
+declare stop_at timestamptz := clock_timestamp() + interval '60 seconds';
+begin
+  loop
+    begin
+      set local lock_timeout = '40ms';
+      lock table public.appointments, public.assessments, public.branches, public.clinics, public.drawer_moves, public.insurance_claims, public.insurers, public.inventory_items, public.inventory_movements, public.invoices, public.memberships, public.package_usages, public.patient_files, public.patient_packages, public.patients, public.payments, public.services, public.treatment_plans, public.treatment_sessions, auth.users
+        in access exclusive mode;
+      exit;
+    exception when lock_not_available then
+      if clock_timestamp() > stop_at then raise; end if;
+      perform pg_sleep(0.02 + random() * 0.05);
+    end;
+  end loop;
+end $$;
+set local lock_timeout = '3s';
+
 -- ═══ ١) أعمدة على جداول موجودة ════════════════════════════════════════════
 alter table public.clinics
   add column if not exists noshow_fee_kind text not null default 'none' check (noshow_fee_kind in ('none', 'amount', 'percent')),
