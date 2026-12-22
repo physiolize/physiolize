@@ -1010,3 +1010,129 @@ update public.appointments set started_at = now() where id = t.id('flow1');
 reset role;
 select t.expect((select started_at is null from public.appointments where id = t.id('flow1')), 'another clinic cannot start this visit');
 
+
+
+-- ---------------------------------------------------------------------------
+-- 26. Accounts: what the clinic earned, refunds, the drawer and closing
+-- ---------------------------------------------------------------------------
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000ac', 'acc@t');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000ac', false);
+select public.create_clinic('Accounts', 'حسابات', 'EGP', 'EG', 'Own', 'مالك');
+insert into t.ids select 'ac', id from public.clinics where name_en = 'Accounts';
+update public.clinic_subscriptions set paid_until = now() + interval '1 month' where clinic_id = t.id('ac');
+insert into t.ids select 'acm', id from public.memberships where clinic_id = t.id('ac');
+update public.memberships set commission_kind = 'percent_profit', commission_value = 50 where id = t.id('acm');
+create function t.mon(n int) returns date language sql as $$ select (date_trunc('month', current_date) + make_interval(months => n))::date $$;
+grant execute on function t.mon(int) to authenticated;
+set role authenticated;
+with r as (insert into public.patients (clinic_id, first_name_en, last_name_en, consent_given_at) values (t.id('ac'), 'P', 'T', now()) returning id)
+insert into t.ids select 'acp', id from r;
+with r as (insert into public.packages (clinic_id, name_en, sessions_count, price) values (t.id('ac'), '12', 12, 6000) returning id)
+insert into t.ids select 'ack', id from r;
+with r as (insert into public.invoices (clinic_id, patient_id, currency, issued_on, items)
+  values (t.id('ac'), t.id('acp'), 'EGP', t.mon(-2) + 3, jsonb_build_array(jsonb_build_object('type', 'package', 'package_id', t.id('ack'), 'qty', 1, 'price', 6000))) returning id)
+insert into t.ids select 'aci', id from r;
+with r as (insert into public.patient_packages (clinic_id, patient_id, package_id, invoice_id, sessions_total)
+  values (t.id('ac'), t.id('acp'), t.id('ack'), t.id('aci'), 12) returning id)
+insert into t.ids select 'acpp', id from r;
+insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, paid_at) values (t.id('ac'), t.id('aci'), t.id('acp'), 6000, 'cash', t.mon(-2) + 3 + time '12:00');
+select t.expect((select commission = 0 and clinic_deferred = 6000 and clinic_collected = 6000 from public.payroll_report(t.id('ac'), t.mon(-2))),
+  'a package sold and not yet given earns the partner nothing');
+insert into public.package_usages (clinic_id, patient_package_id, used_on) values
+  (t.id('ac'), t.id('acpp'), t.mon(-2) + 5), (t.id('ac'), t.id('acpp'), t.mon(-1) + 2), (t.id('ac'), t.id('acpp'), t.mon(-1) + 4);
+select t.expect((select clinic_revenue = 500 and commission = 250 and clinic_deferred = 5500 from public.payroll_report(t.id('ac'), t.mon(-2))),
+  'one session of twelve earns a twelfth');
+select t.expect((select clinic_revenue = 1000 and commission = 500 from public.payroll_report(t.id('ac'), t.mon(-1))), 'the next month earns its own sessions only');
+insert into public.revenue_entries (clinic_id, amount, method, description, received_on) values (t.id('ac'), 1000, 'cash', 'rent', t.mon(-1) + 6);
+select t.expect((select clinic_revenue = 2000 and commission = 1000 from public.payroll_report(t.id('ac'), t.mon(-1))), 'income without an invoice is income');
+
+-- a refund eats the sessions not given first, then what was earned
+insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, kind, reason, paid_at)
+  values (t.id('ac'), t.id('aci'), t.id('acp'), 2000, 'cash', 'refund', 'stopped', t.mon(-1) + 10 + time '12:00');
+select t.expect((select clinic_revenue = 2000 and clinic_deferred = 2500 from public.payroll_report(t.id('ac'), t.mon(-1))), 'a refund of sessions not given leaves the earned ones alone');
+select t.expect((select count(*) = 0 from public.collections_report(t.id('ac'))), 'a refund is not a debt');
+select t.expect((select status = 'paid' from public.invoices where id = t.id('aci')), 'and the invoice is settled');
+with r as (insert into public.invoices (clinic_id, patient_id, currency, issued_on, items)
+  values (t.id('ac'), t.id('acp'), 'EGP', t.mon(-1) + 1, '[{"type":"service","qty":1,"price":500}]') returning id)
+insert into t.ids select 'aci2', id from r;
+insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, paid_at) values (t.id('ac'), t.id('aci2'), t.id('acp'), 500, 'cash', t.mon(-1) + 1 + time '12:00');
+insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, kind, reason, paid_at)
+  values (t.id('ac'), t.id('aci2'), t.id('acp'), 200, 'cash', 'refund', 'complaint', t.mon(-1) + 11 + time '12:00');
+select t.expect((select clinic_revenue = 2300 and commission = 1150 from public.payroll_report(t.id('ac'), t.mon(-1))), 'a refund on a finished visit lowers the profit');
+insert into t.ids select 'acr', id from public.payments where invoice_id = t.id('aci2') and kind = 'refund';
+select public.set_refund_kind(t.id('acr'), 'redo');
+select t.expect((select outstanding = 200 from public.collections_report(t.id('ac'))), 'a refund to be paid again is still owed');
+insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, paid_at) values (t.id('ac'), t.id('aci2'), t.id('acp'), 200, 'card', t.mon(-1) + 12 + time '12:00');
+select public.set_refund_kind(t.id('acr'), 'credit');
+select t.expect((select clinic_revenue = 2500 from public.payroll_report(t.id('ac'), t.mon(-1))), 'paid again in full earns in full, whatever the refund was called');
+
+-- salaries written twice, and expenses
+with r as (insert into public.expenses (clinic_id, amount, spent_on, method) values (t.id('ac'), 700, t.mon(-1) + 5, 'cash') returning id)
+insert into t.ids select 'ace', id from r;
+select t.expect((select clinic_profit = 1800 from public.payroll_report(t.id('ac'), t.mon(-1))), 'an expense lowers the profit');
+update public.expenses set payroll_covered = true where id = t.id('ace');
+select t.expect((select clinic_profit = 2500 from public.payroll_report(t.id('ac'), t.mon(-1))), 'a salary already in payroll is not counted twice');
+update public.expenses set payroll_covered = false where id = t.id('ace');
+
+-- what was paid before stays paid; the difference is shown
+insert into public.payroll_entries (clinic_id, membership_id, period_month, commission, paid_on) values (t.id('ac'), t.id('acm'), t.mon(-2), 3000, t.mon(-1));
+insert into t.ids select 'acpe', id from public.payroll_entries where membership_id = t.id('acm');
+select t.expect((select paid = 3000 and should_be = 250 from public.payroll_review(t.id('ac'))), 'the review shows paid against due');
+select t.expect_error(format('update public.payroll_entries set commission = 1 where id = %L', t.id('acpe')), 'a paid salary is changed');
+select t.expect_error(format('update public.payroll_entries set deleted_at = now() where id = %L', t.id('acpe')), 'a paid salary is deleted');
+update public.payroll_entries set paid_on = current_date, commission_accepted = true where id = t.id('acpe');
+select t.expect((select paid_on = t.mon(-1) and commission_accepted from public.payroll_entries where id = t.id('acpe')), 'accepting keeps the day it was paid');
+select t.expect_error(format('select public.reopen_payroll(%L, '' '')', t.id('acpe')), 'a salary reopened with no reason');
+
+-- the drawer
+insert into public.drawer_moves (clinic_id, moved_on, direction, reason, amount) values (t.id('ac'), t.mon(-1) + 5, 'out', 'owner', 100);
+insert into public.cash_closings (clinic_id, closed_on, counted_cash, difference, opening_cash, left_in_drawer, expected) values (t.id('ac'), t.mon(-1) + 5, 200, 999, 1000, 150, '{}');
+select t.expect((select difference = 0 from public.cash_closings where clinic_id = t.id('ac')), 'the server works out the drawer: 1000 - 700 - 100 = 200');
+select t.expect((select opening = 150 from public.drawer_day(t.id('ac'), t.mon(-1) + 6)), 'what was left opens the next day');
+select t.expect_error(format('update public.expenses set amount = 1 where id = %L', t.id('ace')), 'a cash expense on a closed day is changed');
+select t.expect_error(format('insert into public.drawer_moves (clinic_id, moved_on, direction, reason, amount) values (%L, %L, ''out'', ''owner'', 5)', t.id('ac'), t.mon(-1) + 5), 'cash taken on a closed day');
+insert into public.expenses (clinic_id, amount, spent_on, method) values (t.id('ac'), 50, t.mon(-1) + 5, 'bank_transfer');
+select t.expect((select count(*) = 2 from public.expenses where clinic_id = t.id('ac')), 'a late bill paid by transfer is still accepted');
+select t.expect_error(format('select public.reopen_day(%L, %L, '''')', t.id('ac'), t.mon(-1) + 5), 'a day reopened with no reason');
+select public.reopen_day(t.id('ac'), t.mon(-1) + 5, 'miscount');
+update public.expenses set amount = 710 where id = t.id('ace');
+
+-- the month
+select t.expect_error(format('select public.close_month(%L, current_date)', t.id('ac')), 'the running month is closed');
+select public.close_month(t.id('ac'), t.mon(-1));
+select t.expect_error(format('insert into public.expenses (clinic_id, amount, spent_on, method) values (%L, 5, %L, ''card'')', t.id('ac'), t.mon(-1) + 5), 'an expense in a closed month');
+select t.expect_error(format('update public.expenses set spent_on = current_date where id = %L', t.id('ace')), 'an expense moved out of a closed month');
+select t.expect_error(format('update public.revenue_entries set deleted_at = now() where clinic_id = %L', t.id('ac')), 'income removed from a closed month');
+select t.expect_error(format('insert into public.invoices (clinic_id, patient_id, currency, issued_on, items) values (%L, %L, ''EGP'', %L, ''[{"qty":1,"price":5}]'')', t.id('ac'), t.id('acp'), t.mon(-1) + 5), 'an invoice in a closed month');
+select t.expect_error(format('insert into public.payroll_entries (clinic_id, membership_id, period_month) values (%L, %L, %L)', t.id('ac'), t.id('acm'), t.mon(-1)), 'payroll added to a closed month');
+with r as (insert into public.invoices (clinic_id, patient_id, currency, items) values (t.id('ac'), t.id('acp'), 'EGP', '[{"type":"service","qty":1,"price":300}]') returning id)
+insert into t.ids select 'aci3', id from r;
+insert into public.payments (clinic_id, invoice_id, patient_id, amount, method) values (t.id('ac'), t.id('aci3'), t.id('acp'), 300, 'cash');
+select t.expect((select status = 'paid' from public.invoices where id = t.id('aci3')), 'today goes on as usual');
+select t.expect_error(format('select public.reopen_month(%L, %L, '''')', t.id('ac'), t.mon(-1)), 'a month reopened with no reason');
+select public.reopen_month(t.id('ac'), t.mon(-1), 'late invoice');
+insert into public.expenses (clinic_id, amount, spent_on, method) values (t.id('ac'), 5, t.mon(-1) + 5, 'card');
+select t.expect_error('update public.month_closings set deleted_at = now()', 'a month reopened around the function');
+
+-- the clinic that pays its partner on the sale day keeps doing so
+update public.clinics set package_income_on = 'sale' where id = t.id('ac');
+select t.expect((select clinic_revenue = 6000 from public.payroll_report(t.id('ac'), t.mon(-2))), 'a clinic may count a package on the day it is sold');
+reset role;
+
+-- nobody else
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+select t.expect((select count(*) from public.month_closings) = 0 and (select count(*) from public.drawer_moves) = 0, 'another clinic reads no closings or drawer');
+select t.expect_error(format('select * from public.payroll_review(%L)', t.id('ac')), 'another clinic reads the payroll review');
+select t.expect_error(format('select * from public.drawer_day(%L, current_date)', t.id('ac')), 'another clinic reads the drawer');
+select t.expect_error(format('select public.close_month(%L, %L)', t.id('ac'), t.mon(-1)), 'another clinic closes a month');
+select t.expect_error(format('select public.set_refund_kind(%L, ''redo'')', t.id('acr')), 'another clinic changes a refund');
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', false);
+set role authenticated;
+select t.expect_error(format('select public.close_month(%L, %L)', t.id('clinicA'), t.mon(-1)), 'reception closes a month');
+select t.expect_error(format('select public.reopen_day(%L, ''2027-01-05'', ''x'')', t.id('clinicA')), 'reception reopens a day');
+select t.expect_error(format('select * from public.payroll_review(%L)', t.id('clinicA')), 'reception reads the payroll review');
+select t.expect((select count(*) = 1 from public.drawer_day(t.id('clinicA'), current_date)), 'reception reads the drawer it closes');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
