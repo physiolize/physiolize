@@ -18,6 +18,7 @@ frameGuard();
 
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const Today = lazy(() => import('./pages/Today.jsx'));
+const FollowUp = lazy(() => import('./pages/FollowUp.jsx'));
 const Patients = lazy(() => import('./pages/Patients.jsx').then((m) => ({ default: m.PatientList })));
 const PatientForm = lazy(() => import('./pages/Patients.jsx').then((m) => ({ default: m.PatientForm })));
 const PatientRecord = lazy(() => import('./pages/PatientRecord.jsx'));
@@ -152,6 +153,7 @@ function App() {
           <Route index element={<Home />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/today" element={<Guard perm="clinical.edit"><Today /></Guard>} />
+          <Route path="/follow-up" element={<Guard perm="patients.view"><Guard perm="schedule.view"><FollowUp /></Guard></Guard>} />
           <Route path="/patients" element={<Guard perm="patients.view"><Patients /></Guard>} />
           <Route path="/patients/new" element={<Guard perm="patients.edit"><PatientForm /></Guard>} />
           <Route path="/patients/:id" element={<Guard perm="patients.view"><PatientRecord /></Guard>} />

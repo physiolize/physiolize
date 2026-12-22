@@ -34,3 +34,17 @@ export function readDesignFlagFromUrl() {
 export function erpDesign() {
   return read().design === 'erp';
 }
+
+/* قائمة المتابعة. مطفية افتراضيًا، فالعيادة الشغالة ما تشوفهاش.
+ *   تشغيل على الجهاز ده بس:  ?followup=on      إطفاء:  ?followup=off
+ */
+export function readFollowUpFlagFromUrl() {
+  let value = null;
+  try { value = new URLSearchParams(window.location.search).get('followup'); } catch { /* لا شيء */ }
+  if (value === null) return;
+  const flags = read();
+  if (value === 'on') flags.followup = true;
+  else delete flags.followup;
+  write(flags);
+}
+export const followUpOn = () => read().followup === true;
