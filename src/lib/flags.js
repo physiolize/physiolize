@@ -35,25 +35,17 @@ export function erpDesign() {
   return read().design === 'erp';
 }
 
-/* شاشات جديدة مطفية افتراضيًا، فالعيادة الشغالة ما تشوفهاش.
- *   المتابعة:     ?followup=on   ?followup=off
- *   طابور اليوم:  ?queue=on      ?queue=off
- * التشغيل بيبقى على الجهاز ده بس.
- */
+/** يقرا ?next= من الرابط ويسجّله على الجهاز ده بس. */
 export function readScreenFlagsFromUrl() {
   let params;
   try { params = new URLSearchParams(window.location.search); } catch { return; }
-  for (const name of ['followup', 'queue', 'next']) {
-    const value = params.get(name);
-    if (value === null) continue;
-    const flags = read();
-    if (value === 'on') flags[name] = true;
-    else delete flags[name];
-    write(flags);
-  }
+  const value = params.get('next');
+  if (value === null) return;
+  const flags = read();
+  if (value === 'on') flags.next = true;
+  else delete flags.next;
+  write(flags);
 }
-export const followUpOn = () => read().followup === true;
-export const queueOn = () => read().queue === true;
 
 /* مساحة الشغل الطبي الجديدة (التقييم، النوت، الخطة، المقاييس، الاختصارات).
  *   ?next=on   ?next=off
