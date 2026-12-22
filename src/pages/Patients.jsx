@@ -5,12 +5,18 @@ import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
 import { fullName, patientName, patientOtherName, personName, age, fmtDate, localDateOf, today, downloadCsv, searchKey, dropNameCopies } from '../lib/format.js';
+import { nextOn } from '../lib/flags.js';
+import { inBranch } from '../lib/branch.js';
+import { SOURCES } from '../next/front.js';
+import { opts } from '../next/shared.jsx';
+import { T } from '../next/catalog.js';
 import { PATIENT_STATUS, CONDITION_GROUPS, conditionGroupLabel, label, tone } from '../lib/labels.js';
 import { PageHead, Empty, StatusChip, Avatar, Input, Select, TextArea, Checkbox, Tabs, useToast, showFirstError, firstClick } from '../components/ui.jsx';
 
 export function PatientList() {
-  const { can, me } = useApp();
-  const patients = useTable('patients');
+  const { can, me, prefs } = useApp();
+  const everyone = useTable('patients');
+  const patients = useMemo(() => (nextOn() ? everyone.filter(inBranch) : everyone), [everyone, prefs.branch]); // eslint-disable-line react-hooks/exhaustive-deps
   const appts = useTable('appointments');
   const { staffById, therapists, insurerById } = useLookups();
   const [params, setParams] = useSearchParams();
@@ -118,6 +124,7 @@ const EMPTY = {
   emergency_contact_name: '', emergency_contact_phone: '', condition_group: '', diagnosis: '', status: 'active', primary_therapist_id: '',
 };
 
+const fields = () => (nextOn() ? { ...EMPTY, referral_source: '', admin_note: '' } : EMPTY);
 const PRECAUTIONS = ['pacemaker', 'pregnancy', 'metal_implant', 'anticoagulants', 'cancer', 'dvt', 'osteoporosis', 'epilepsy', 'skin'];
 
 export function PatientForm() {
@@ -128,9 +135,17 @@ export function PatientForm() {
   const { therapists, insurers, patients } = useLookups();
   const toast = useToast();
   const nav = useNavigate();
+  // ملف جديد من طلب حجز أو من حد سأل: الاسم والرقم بييجوا جاهزين
+  const [params] = useSearchParams();
+  const request = useRow('booking_requests', nextOn() ? params.get('request') : null);
+  const lead = useRow('leads', nextOn() ? params.get('lead') : null);
   const [f, setF] = useState(() => {
-    if (existing) return { ...EMPTY, ...Object.fromEntries(Object.entries(dropNameCopies(existing, ['first_name', 'last_name'])).map(([k, v]) => [k, v ?? ''])) };
-    return { ...EMPTY, primary_therapist_id: can('patients.view_all') ? '' : me?.id || '' };
+    if (existing) return { ...fields(), ...Object.fromEntries(Object.entries(dropNameCopies(existing, ['first_name', 'last_name'])).map(([k, v]) => [k, v ?? ''])) };
+    const from = request || lead;
+    const words = from ? from.name.trim().split(/\s+/) : [];
+    const latin = from && /^[\x20-\x7e]+$/.test(from.name);
+    const src = from && SOURCES.some((s) => s[0] === from.source) ? from.source : request ? 'website' : '';
+    return { ...fields(), ...(from ? { [latin ? 'first_name_en' : 'first_name_ar']: words[0] || '', [latin ? 'last_name_en' : 'last_name_ar']: words.slice(1).join(' '), phone: from.phone || '', referral_source: src } : {}), primary_therapist_id: can('patients.view_all') ? '' : me?.id || '' };
   });
   const [h, setH] = useState(() => ({ chronic_conditions: '', past_surgeries: '', medications: '', allergies: '', precautions: '', personal_history: '', present_history: '', special_history: '', ...(history || {}), precaution_flags: history?.precaution_flags || [] }));
   const [consent, setConsent] = useState(!!existing?.consent_given_at);
@@ -154,7 +169,7 @@ export function PatientForm() {
     if (!existing && !consent) er.consent = t('consent_needed');
     setErrors(er);
     if (Object.keys(er).length) { showFirstError(); return; }
-    const clean = Object.fromEntries(Object.entries(f).filter(([k]) => k in EMPTY).map(([k, v]) => [k, typeof v === 'string' ? v.trim() || null : v]));
+    const clean = Object.fromEntries(Object.entries(f).filter(([k]) => k in fields()).map(([k, v]) => [k, typeof v === 'string' ? v.trim() || null : v]));
     clean.first_name_en = clean.first_name_en || clean.first_name_ar;
     clean.last_name_en = clean.last_name_en || clean.last_name_ar;
     clean.status = clean.status || 'active';
@@ -179,8 +194,9 @@ export function PatientForm() {
         sync.insert('medical_history', { patient_id: pid, ...hv, precaution_flags: h.precaution_flags });
       }
     }
+    if (lead && !existing) sync.update('leads', lead.id, { status: 'booked', patient_id: pid });
     toast(t('patient_saved'));
-    nav(`/patients/${pid}`);
+    nav(request && !existing ? `/schedule?date=${localDateOf(request.starts_at)}` : lead && !existing ? `/schedule/new?patient=${pid}` : `/patients/${pid}`);
   };
 
   return (
@@ -207,6 +223,7 @@ export function PatientForm() {
             <Input label={t('email')} type="email" value={f.email} onChange={set('email')} dir="ltr" />
             <Input label={t('address')} value={f.address} onChange={set('address')} className="sm:col-span-2" />
             <Input label={t('city')} value={f.city} onChange={set('city')} />
+            {nextOn() && <Select label={T('How they heard of us', 'عرفنا منين')} value={f.referral_source} onChange={set('referral_source')} placeholder="—" options={opts(SOURCES)} />}
             <Input label={t('referring_doctor')} value={f.referring_doctor} onChange={set('referring_doctor')} />
             <Input label={t('emergency_name')} value={f.emergency_contact_name} onChange={set('emergency_contact_name')} />
             <Input label={t('emergency_phone')} type="tel" value={f.emergency_contact_phone} onChange={set('emergency_contact_phone')} dir="ltr" />

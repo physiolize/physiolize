@@ -9,6 +9,7 @@
 import { openDB } from 'idb';
 import { supabase } from './supabase.js';
 import { nextOn, readScreenFlagsFromUrl } from './flags.js';
+import { currentBranch, BRANCHED } from './branch.js';
 
 export const TABLES = [
   { name: 'clinics', scope: 'self' },
@@ -69,7 +70,11 @@ export const TABLES = [
 ];
 // جداول الشاشات الجديدة: بتتطلب من السيرفر بس لما المفتاح مفتوح على الجهاز ده.
 readScreenFlagsFromUrl();
-if (nextOn()) TABLES.push({ name: 'note_addenda' }, { name: 'text_snippets' }, { name: 'care_templates' });
+if (nextOn()) TABLES.push({ name: 'note_addenda' }, { name: 'text_snippets' }, { name: 'care_templates' },
+  ...['patient_cases', 'resources', 'staff_blocks', 'waitlist', 'patient_links', 'patient_credits', 'package_changes', 'insurance_approvals', 'leads', 'message_log',
+    'service_rates', 'staff_attendance', 'booking_settings', 'booking_requests', 'patient_merges'].map((name) => ({ name })),
+  // بصمة الرابط السيرفر ما بيطلعهاش، فالأعمدة مكتوبة بالاسم
+  { name: 'intake_links', columns: 'id,clinic_id,patient_id,expires_at,submitted_at,data,reviewed_at,reviewed_by,created_by,created_at,updated_at,deleted_at' });
 const KEY = Object.fromEntries(TABLES.map((t) => [t.name, t.key || 'id']));
 const COLS = Object.fromEntries(TABLES.map((t) => [t.name, t.columns || '*']));
 const PAGE = 1000;
@@ -275,6 +280,8 @@ class SyncEngine {
       this.busy = false;
       this.emit();
     }
+    // تغيير اتكتب واحنا بنبعت: يتبعت على طول بدل ما يستنى الدورة الجاية
+    if (ok && nextOn() && this.outbox.some((o) => !o.error)) setTimeout(() => this.syncNow(), 0);
     return ok;
   }
 
@@ -461,6 +468,7 @@ class SyncEngine {
     const full = { ...row };
     if (key === 'id' && !full.id) full.id = uuid();
     if (table !== 'clinics' && !full.clinic_id) full.clinic_id = this.clinicId;
+    if (currentBranch() && BRANCHED.has(table) && full.branch_id === undefined) full.branch_id = currentBranch();
     const now = new Date().toISOString();
     if (!full.created_at) full.created_at = now;
     // Stock moves change the item's quantity on the server; mirror that on the device straight away.

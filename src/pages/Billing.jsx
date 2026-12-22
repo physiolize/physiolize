@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Plus, Trash2, Printer, Wallet, Ban, Download, FileCheck2 } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
@@ -12,6 +12,12 @@ import { PackageScheduleButton } from '../components/PackageSchedule.jsx';
 import { ManualRevenueList } from '../components/ManualRevenue.jsx';
 import { DailyClose, useClosed, directError } from '../components/Closing.jsx';
 import { incomeRows, sumBetween } from '../lib/income.js';
+import { nextOn } from '../lib/flags.js';
+import { inBranch } from '../lib/branch.js';
+import { T } from '../next/catalog.js';
+
+const part = (name) => lazy(() => import('../next/money.jsx').then((m) => ({ default: m[name] })));
+const OverdueTab = part('OverdueTab'); const BatchClaims = part('BatchClaims'); const PackageActions = part('PackageActions'); const InvoiceExtras = part('InvoiceExtras'); const ProductPicker = part('ProductPicker');
 import { round2, paidOn, creditOn, dueOn, patientDueOn, invoiceStatus } from '../lib/ledger.js';
 
 // Same formula as the server (app.guard_invoice): VAT only on taxable lines, after their share of the discount.
@@ -122,8 +128,9 @@ function RefundModal({ invoice, onClose }) {
 }
 
 export function Billing() {
-  const { can, clinic } = useApp();
-  const invoices = useTable('invoices');
+  const { can, clinic, prefs } = useApp();
+  const everyInvoice = useTable('invoices');
+  const invoices = useMemo(() => (nextOn() ? everyInvoice.filter(inBranch) : everyInvoice), [everyInvoice, prefs.branch]); // eslint-disable-line react-hooks/exhaustive-deps
   const payments = useTable('payments');
   const revenue = useTable('revenue_entries');
   const claims = useTable('insurance_claims');
@@ -186,6 +193,7 @@ export function Billing() {
       </div>
       <Tabs value={tab} onChange={(v) => setParams({ tab: v }, { replace: true })} tabs={[
         { value: 'invoices', label: t('invoices') }, { value: 'payments', label: t('payments') },
+        ...(nextOn() ? [{ value: 'overdue', label: T('Who owes', 'مين عليه فلوس') }, { value: 'batch', label: T('Monthly claim', 'مطالبة الشهر') }] : []),
         { value: 'income', label: t('manual_revenue') },
         { value: 'claims', label: t('claims'), count: claims.filter((c) => !['paid', 'rejected'].includes(c.status)).length },
         { value: 'installments', label: t('installment_plan'), count: installments.filter((i) => !i.payment_id).length },
@@ -200,6 +208,8 @@ export function Billing() {
         </div>
       )}
       {tab === 'close' && <DailyClose cur={cur} />}
+      {nextOn() && tab === 'overdue' && <Suspense fallback={null}><OverdueTab cur={cur} /></Suspense>}
+      {nextOn() && tab === 'batch' && <Suspense fallback={null}><BatchClaims cur={cur} /></Suspense>}
       {tab === 'income' && <ManualRevenueList cur={cur} />}
 
       {tab === 'invoices' && (
@@ -331,12 +341,12 @@ export function Billing() {
                     <td>{L(packageById[k.package_id]) || '—'}</td>
                     <td className="tabular">{k.sessions_used} / {k.sessions_total}</td>
                     <td className="tabular">{fmtDate(k.expires_on)} {expired && <span className="chip chip-bad">{t('overdue')}</span>}</td>
-                    <td><div className="flex items-center gap-2 whitespace-nowrap">{can('billing.edit') && left > 0 && !expired && (
+                    <td><div className="flex items-center gap-2 whitespace-nowrap">{can('billing.edit') && left > 0 && !expired && !k.frozen_on && (
                       <button type="button" className="btn-secondary btn-sm" onClick={() => {
                         recordPackageSession(k);
                         toast(t('sessions_left', { n: left - 1 }));
                       }}>{t('package_session')}</button>)}
-                      <PackageScheduleButton pkg={k} /></div></td>
+                      <PackageScheduleButton pkg={k} />{nextOn() && <Suspense fallback={null}><PackageActions k={k} /></Suspense>}</div></td>
                   </tr>);
               })}
               </tbody>
@@ -357,7 +367,7 @@ export function recordPackageSession(pkg, appointmentId = null) {
 }
 
 /** The package a finished visit draws from: the patient's open one with sessions left. */
-export const openPackage = (pkgs, patientId) => pkgs.find((k) => k.patient_id === patientId && k.sessions_used < k.sessions_total && (!k.expires_on || k.expires_on >= today()));
+export const openPackage = (pkgs, patientId) => pkgs.find((k) => k.patient_id === patientId && k.sessions_used < k.sessions_total && (!k.expires_on || k.expires_on >= today()) && !k.frozen_on);
 
 /**
  * Finishes a visit. A finished visit of a patient with a prepaid package uses one of its sessions
@@ -432,11 +442,13 @@ export function InvoiceForm() {
   const save = () => {
     if (!patient) return setError(t('required'));
     if (!items.length || totals.subtotal <= 0) return setError(t('items'));
+    const short = items.find((i) => i.type === 'product' && Number(i.qty) > i.max);
+    if (short) return setError(T(`Only ${short.max} of ${L(short)} in stock`, `موجود ${short.max} بس من ${L(short)}`));
     if (totals.discount > 0 && !coupon && !discReason) return setError(t('discount_reason_required'));
     if (!firstClick('invoice')) return;
     const inv = sync.insert('invoices', {
       patient_id: patient.id, issued_on: today(), currency: cur,
-      items: items.map((i) => ({ ...i, qty: Number(i.qty), price: Number(i.price) })),
+      items: items.map(({ max: _max, ...i }) => ({ ...i, qty: Number(i.qty), price: Number(i.price) })),
       subtotal: totals.subtotal, discount_kind: coupon ? coupon.kind : (Number(discValue) ? discKind : null),
       discount_value: coupon ? Number(coupon.value) : Number(discValue || 0), coupon_id: coupon?.id || null, discount_amount: totals.discount, discount_reason: totals.discount > 0 && !coupon ? discReason : null,
       vat_rate: clinic?.vat_enabled ? Number(clinic.vat_rate) : 0, vat_amount: totals.vat, total: totals.total,
@@ -494,6 +506,7 @@ export function InvoiceForm() {
               <option value="">+ {t('sell_package')}</option>
               {packages.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{L(s)} · {money(s.price, cur)}</option>)}
             </select>
+            {nextOn() && <Suspense fallback={null}><ProductPicker items={items} setItems={setItems} cur={cur} /></Suspense>}
           </div>
           {items.length === 0 ? <p className="muted text-body-s">—</p> : (
             <div className="space-y-2">
@@ -613,7 +626,7 @@ export function InvoiceView() {
           <div className="flex justify-between text-title-3 title border-t line pt-2"><dt>{t('total')}</dt><dd className="tabular">{money(inv.total, inv.currency)}</dd></div>
           {Number(inv.insurer_share) > 0 && <div className="flex justify-between"><dt className="muted">{t('insurer_share')} · {L(insurerById[inv.insurer_id])}</dt><dd className="tabular">{money(inv.insurer_share, inv.currency)}</dd></div>}
           <div className="flex justify-between"><dt className="muted">{t('paid_so_far')}</dt><dd className="tabular">{money(paid, inv.currency)}</dd></div>
-          {credit > 0 && <div className="flex justify-between"><dt className="muted">{t('refund_credit')}</dt><dd className="tabular">− {money(credit, inv.currency)}</dd></div>}
+          {credit > 0 && <div className="flex justify-between"><dt className="muted">{t(Number(inv.written_off) > 0 && credit <= Number(inv.written_off) ? 'inv_written_off' : 'refund_credit')}</dt><dd className="tabular">− {money(credit, inv.currency)}</dd></div>}
           <div className="flex justify-between text-label"><dt>{t('balance_due')}</dt><dd className="tabular">{money(Math.max(0, due), inv.currency)}</dd></div>
         </dl>
         {inv.notes && <p className="text-body-s muted mt-3 whitespace-pre-line">{inv.notes}</p>}
@@ -653,6 +666,7 @@ export function InvoiceView() {
           {can('billing.edit') && paid <= 0 && <ConfirmButton className="btn-danger btn-md" message={t('void_confirm')} onConfirm={() => sync.update('invoices', inv.id, { status: 'void' })}><Ban size={16} />{t('void_invoice')}</ConfirmButton>}
         </div>
       )}
+      {nextOn() && <Suspense fallback={null}><InvoiceExtras inv={inv} p={p} payments={mine} due={due} /></Suspense>}
       {pay && <PaymentModal invoice={inv} onClose={() => setPay(false)} />}
       {refund && <RefundModal invoice={inv} onClose={() => setRefund(false)} />}
     </div>

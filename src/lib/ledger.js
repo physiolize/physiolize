@@ -15,7 +15,9 @@ export const paidOn = (invoiceId, payments) => round2(sum(on({ id: invoiceId }, 
 export function creditOn(invoice, payments) {
   const mine = on(invoice, payments);
   const refunds = mine.filter((p) => p.kind === 'refund' && p.refund_kind !== 'redo').reduce((s, p) => s + Number(p.amount), 0);
-  return round2(Math.max(0, Math.min(refunds, Number(invoice.patient_share) - sum(mine.filter(byPatient)))));
+  // دين اتعدم بيتشال من المتبقي زي المرتجع بالظبط
+  const gone = Number(invoice.written_off || 0);
+  return round2(Math.max(0, Math.min(refunds, Number(invoice.patient_share) - gone - sum(mine.filter(byPatient)))) + gone);
 }
 export const dueOn = (invoice, payments) => round2(Number(invoice.total) - creditOn(invoice, payments) - paidOn(invoice.id, payments));
 export const patientDueOn = (invoice, payments) => round2(Number(invoice.patient_share) - creditOn(invoice, payments)
@@ -23,6 +25,7 @@ export const patientDueOn = (invoice, payments) => round2(Number(invoice.patient
 
 /** «مدفوعة» على فاتورة رجعت فلوسها كلها بتلخبط، فبتتكتب باسمها. */
 export function invoiceStatus(invoice, payments) {
+  if (invoice.status !== 'void' && Number(invoice.written_off) > 0) return { tone: 'grey', label: t('inv_written_off') };
   if (invoice.status !== 'void' && creditOn(invoice, payments) > 0 && paidOn(invoice.id, payments) <= 0) return { tone: 'grey', label: t('inv_refunded') };
   return { tone: tone(INVOICE_STATUS, invoice.status), label: label(INVOICE_STATUS, invoice.status) };
 }

@@ -6,6 +6,8 @@ import { t, L } from '../lib/i18n.js';
 import { money, num, fmtDateTime, toLatinDigits, today, weekStart, dropNameCopies } from '../lib/format.js';
 import { stockStats } from '../lib/stock.js';
 import { PageHead, Stat, Empty, Modal, Input, useToast, firstClick } from '../components/ui.jsx';
+import { nextOn } from '../lib/flags.js';
+import { T } from '../next/catalog.js';
 
 function ItemModal({ item, onClose }) {
   const toast = useToast();
@@ -16,6 +18,7 @@ function ItemModal({ item, onClose }) {
     if (!firstClick('item')) return;
     const row = { name_en: f.name_en.trim() || f.name_ar.trim(), name_ar: f.name_ar.trim() || null, category: f.category || null, unit: f.unit || null,
       reorder_level: Number(f.reorder_level || 0), unit_cost: Number(f.unit_cost || 0), supplier: f.supplier || null };
+    if (nextOn()) row.sale_price = f.sale_price === '' || f.sale_price == null ? null : Number(f.sale_price);
     if (item) sync.update('inventory_items', item.id, row);
     else {
       const created = sync.insert('inventory_items', { ...row, quantity: 0 });
@@ -35,6 +38,7 @@ function ItemModal({ item, onClose }) {
         {!item && <Input label={t('in_stock')} type="number" min="0" value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} />}
         <Input label={t('reorder_at')} type="number" min="0" value={f.reorder_level} onChange={(e) => setF({ ...f, reorder_level: e.target.value })} />
         <Input label={t('unit_cost')} type="number" min="0" step="0.01" value={f.unit_cost} onChange={(e) => setF({ ...f, unit_cost: e.target.value })} />
+        {nextOn() && <Input label={T('Selling price', 'سعر البيع')} type="number" min="0" step="0.01" value={f.sale_price ?? ''} onChange={(e) => setF({ ...f, sale_price: e.target.value })} hint={T('With a price it can be sold on an invoice.', 'لو ليه سعر بيع، بيظهر في الفاتورة.')} />}
         <Input label={t('supplier')} value={f.supplier || ''} onChange={(e) => setF({ ...f, supplier: e.target.value })} />
       </div>
     </Modal>
@@ -119,7 +123,7 @@ function CountModal({ item, onClose }) {
 
 const fmt1 = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 const SEV_DOT = { alert: 'bg-bad-600', warn: 'bg-warn-600' };
-const REASON_LABEL = { received: 'receive', used: 'use', adjusted: 'stock_count', expired: 'expired' };
+const REASON_LABEL = { received: 'receive', used: 'use', adjusted: 'stock_count', expired: 'expired', sold: 'stock_sold', returned: 'stock_returned' };
 
 export default function Inventory() {
   const { can, clinic } = useApp();

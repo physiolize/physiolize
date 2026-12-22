@@ -3,6 +3,7 @@ import { supabase } from './supabase.js';
 import { sync } from './sync.js';
 import { setLang as setI18nLang, t } from './i18n.js';
 import { setHideNames } from './format.js';
+import { setBranch } from './branch.js';
 import { nextOn, erpDesign, readDesignFlagFromUrl, readScreenFlagsFromUrl } from './flags.js';
 import { startTableCards } from './tableCards.js';
 
@@ -140,6 +141,9 @@ export function AppProvider({ children }) {
   }, [session, clinicId, version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clinic = clinicId ? sync.row('clinics', clinicId) : null;
+  // الفرع بيتحسب بس لو لسه موجود وشغال
+  const branchId = nextOn() ? prefs.branch?.[clinicId] : null;
+  setBranch(branchId && sync.rows('branches').some((b) => b.id === branchId && b.active) ? branchId : null);
 
   const can = useCallback((perm) => {
     if (!me) return false;

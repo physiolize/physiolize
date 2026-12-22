@@ -28,6 +28,10 @@ const SessionForm = lazy(() => import('./pages/Clinical.jsx').then((m) => ({ def
 // الشاشات الطبية الجديدة: ?next=on
 const NextAssessment = lazy(() => import('./next/Assessment.jsx'));
 const NextSession = lazy(() => import('./next/Session.jsx'));
+const Leads = lazy(() => import('./next/Leads.jsx'));
+// صفحتين من غير حساب؛ السيرفر بيقفلهم لحد ما المركز يفتحهم
+const BookPage = lazy(() => import('./next/Public.jsx').then((m) => ({ default: m.BookPage })));
+const IntakePage = lazy(() => import('./next/Public.jsx').then((m) => ({ default: m.IntakePage })));
 const DischargeForm = lazy(() => import('./pages/Clinical.jsx').then((m) => ({ default: m.DischargeForm })));
 const Cosign = lazy(() => import('./pages/Clinical.jsx').then((m) => ({ default: m.CosignQueue })));
 const Schedule = lazy(() => import('./pages/Schedule.jsx').then((m) => ({ default: m.Schedule })));
@@ -148,6 +152,8 @@ function App() {
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/onboarding" element={<Onboarding />} />
         <Route path="/print/:kind/:id" element={<Print />} />
+        <Route path="/book/:slug" element={<BookPage />} />
+        <Route path="/intake/:token" element={<IntakePage />} />
         <Route path="/welcome" element={<Landing />} />
         <Route path="/privacy" element={<Legal kind="privacy" />} />
         <Route path="/terms" element={<Legal kind="terms" />} />
@@ -168,6 +174,7 @@ function App() {
           <Route path="/sessions/:noteId" element={<Guard perm="clinical.view">{nextOn() ? <NextSession /> : <SessionForm />}</Guard>} />
           <Route path="/patients/:id/discharge" element={<Guard perm="clinical.edit"><DischargeForm /></Guard>} />
           <Route path="/cosign" element={<Guard perm="sessions.cosign"><Cosign /></Guard>} />
+          {nextOn() && <Route path="/leads" element={<Guard perm="schedule.edit"><Leads /></Guard>} />}
           <Route path="/queue" element={<Navigate to="/schedule" replace />} />
           <Route path="/schedule" element={<Guard perm="schedule.view"><Schedule /></Guard>} />
           <Route path="/schedule/new" element={<Guard perm="schedule.edit"><BookVisit /></Guard>} />

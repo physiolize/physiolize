@@ -15,6 +15,11 @@ import Progress from '../components/Progress.jsx';
 import Plan from '../components/Plan.jsx';
 import { nextOn } from '../lib/flags.js';
 
+const NextTop = lazy(() => import('../next/patient.jsx').then((m) => ({ default: m.PatientTop })));
+const NextMenu = lazy(() => import('../next/patient.jsx').then((m) => ({ default: m.PatientMenu })));
+const NextDialog = lazy(() => import('../next/patient.jsx').then((m) => ({ default: m.PatientDialog })));
+const NextMoney = lazy(() => import('../next/money.jsx').then((m) => ({ default: m.PatientMoney })));
+const NextPackage = lazy(() => import('../next/money.jsx').then((m) => ({ default: m.PackageActions })));
 const NextPlan = lazy(() => import('../next/Plan.jsx'));
 const NextProgress = lazy(() => import('../next/Progress.jsx'));
 
@@ -91,20 +96,26 @@ export default function PatientRecord() {
   const tab = params.get('tab') || 'overview';
   const [upload, setUpload] = useState(false);
   const cur = clinic?.currency || 'EGP';
+  const [nextDialog, setNextDialog] = useState(null);
+  // حالة واحدة من حالات المريض، أو كلها
+  const caseId = nextOn() ? params.get('case') ?? 'all' : 'all';
+  const setCase = (v) => { const n = new URLSearchParams(params); if (v === 'all') n.delete('case'); else n.set('case', v); setParams(n, { replace: true }); };
+  const caseQ = caseId !== 'all' && caseId ? `case=${caseId}` : '';
 
   const mine = useMemo(() => {
     const by = (rows, key = 'patient_id') => rows.filter((r) => r[key] === id);
+    const inCase = (rows) => (caseId === 'all' ? rows : rows.filter((r) => (r.case_id || '') === caseId));
     return {
-      appts: by(appts).sort((a, b) => b.starts_at.localeCompare(a.starts_at)),
-      assessments: by(assessments).sort((a, b) => b.assessed_on.localeCompare(a.assessed_on)),
-      sessions: by(sessions).sort((a, b) => b.session_date.localeCompare(a.session_date)),
+      appts: inCase(by(appts)).sort((a, b) => b.starts_at.localeCompare(a.starts_at)),
+      assessments: inCase(by(assessments)).sort((a, b) => b.assessed_on.localeCompare(a.assessed_on)),
+      sessions: inCase(by(sessions)).sort((a, b) => b.session_date.localeCompare(a.session_date)),
       files: by(files).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '')),
       invoices: by(invoices).sort((a, b) => b.issued_on.localeCompare(a.issued_on)),
       payments: by(payments),
       pkgs: by(pkgs),
       discharge: by(discharges).sort((a, b) => b.discharged_on.localeCompare(a.discharged_on))[0],
     };
-  }, [appts, assessments, sessions, files, invoices, payments, pkgs, discharges, id]);
+  }, [appts, assessments, sessions, files, invoices, payments, pkgs, discharges, id, caseId]);
 
   const pain = useMemo(() => [...mine.sessions].reverse().filter((s) => s.pain_before != null)
     .map((s) => ({ label: fmtDate(s.session_date, 'short'), value: s.pain_before })), [mine.sessions]);
@@ -112,7 +123,7 @@ export default function PatientRecord() {
   if (!p) return <Empty title={t('not_found')} />;
   const balance = mine.invoices.filter((i) => i.status !== 'void').reduce((s, i) => s + patientDueOn(i, mine.payments), 0);
   const next = mine.appts.filter((a) => ['scheduled', 'requested'].includes(a.status) && new Date(a.starts_at) >= new Date()).pop();
-  const setTab = (v) => setParams({ tab: v }, { replace: true });
+  const setTab = (v) => setParams({ tab: v, ...(caseId !== 'all' ? { case: caseId } : {}) }, { replace: true });
 
   const tabs = [
     { value: 'overview', label: t('tab_overview') },
@@ -139,10 +150,11 @@ export default function PatientRecord() {
           {p.phone && <a href={`tel:${p.phone}`} className="btn-secondary btn-md"><Phone size={16} />{t('call')}</a>}
           {p.phone && <a href={waLink(p.phone, '')} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-md"><MessageCircle size={16} />{t('whatsapp')}</a>}
           <MoreMenu label={t('more')}>
-            {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/assessment/new`} className="menu-item"><ClipboardList size={17} />{t('new_assessment')}</Link>}
+            {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/assessment/new${caseQ && `?${caseQ}`}`} className="menu-item"><ClipboardList size={17} />{t('new_assessment')}</Link>}
             {can('billing.edit') && <Link to={`/billing/invoice/new?patient=${id}`} className="menu-item"><Receipt size={17} />{t('new_invoice')}</Link>}
             {can('clinical.view') && <a href={`${import.meta.env.BASE_URL}print/case/${id}`} target="_blank" rel="noopener noreferrer" className="menu-item"><Printer size={17} />{t('case_report')}</a>}
             {can('clinical.view') && <a href={`${import.meta.env.BASE_URL}print/handoff/${id}`} target="_blank" rel="noopener noreferrer" className="menu-item"><FileText size={17} />{t('print_handoff')}</a>}
+            {nextOn() && <Suspense fallback={null}><NextMenu onPick={setNextDialog} /></Suspense>}
             {can('patients.edit') && <Link to={`/patients/${id}/edit`} className="menu-item"><Pencil size={17} />{t('edit')}</Link>}
             {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/discharge`} className="menu-item"><LogOut size={17} />{t('discharge')}</Link>}
             {can('patients.edit') && p.status === 'discharged' && (
@@ -156,10 +168,12 @@ export default function PatientRecord() {
           of equally loud choices. */}
       <div className="flex flex-wrap gap-2 mb-5 no-print">
         {can('schedule.edit') && p.status !== 'discharged' && <Link to={`/schedule/new?patient=${id}`} className="btn-primary btn-md"><CalendarPlus size={18} />{t('book_visit')}</Link>}
-        {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/session/new`} className="btn-primary btn-md"><PenLine size={18} />{t('new_session')}</Link>}
+        {can('clinical.edit') && p.status !== 'discharged' && <Link to={`/patients/${id}/session/new${caseQ && `?${caseQ}`}`} className="btn-primary btn-md"><PenLine size={18} />{t('new_session')}</Link>}
       </div>
 
       <PatientAlerts p={p} />
+      {nextDialog && <Suspense fallback={null}><NextDialog which={nextDialog} p={p} onClose={() => setNextDialog(null)} /></Suspense>}
+      {nextOn() && <Suspense fallback={null}><NextTop p={p} onTab={setTab} caseId={caseId} setCase={setCase} /></Suspense>}
       <Tabs value={tab} onChange={setTab} tabs={tabs} />
 
       {tab === 'overview' && (
@@ -209,7 +223,7 @@ export default function PatientRecord() {
                       <span>{fmtDate(k.starts_on)} → {fmtDate(k.expires_on)}</span>
                       <span className="flex items-center gap-2">
                         <span className="chip chip-brand">{t('sessions_left', { n: k.sessions_total - k.sessions_used })}</span>
-                        <PackageScheduleButton pkg={k} />
+                        <PackageScheduleButton pkg={k} />{nextOn() && <Suspense fallback={null}><NextPackage k={k} /></Suspense>}
                       </span>
                     </div>
                   ))}
@@ -265,7 +279,7 @@ export default function PatientRecord() {
         : <NotAllowed />)}
 
       {tab === 'plan' && (can('clinical.view')
-        ? (nextOn() ? <Suspense fallback={null}><NextPlan patient={p} canEdit={can('clinical.edit')} /></Suspense> : <Plan patient={p} canEdit={can('clinical.edit')} />)
+        ? (nextOn() ? <Suspense fallback={null}><NextPlan key={caseId} caseId={caseId === 'all' ? undefined : caseId} patient={p} canEdit={can('clinical.edit')} /></Suspense> : <Plan patient={p} canEdit={can('clinical.edit')} />)
         : <NotAllowed />)}
 
       {tab === 'sessions' && (can('clinical.view') ? (
@@ -307,6 +321,7 @@ export default function PatientRecord() {
         </div>
       ) : <NotAllowed />)}
 
+      {tab === 'billing' && nextOn() && can('billing.view') && <Suspense fallback={null}><NextMoney p={p} /></Suspense>}
       {tab === 'billing' && (can('billing.view') ? (
         <div className="panel overflow-x-auto">
           {mine.invoices.length ? (

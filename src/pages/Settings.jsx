@@ -14,7 +14,9 @@ import { PageHead, Panel, Input, Select, Checkbox, Tabs, Modal, Empty, useToast,
 import { ClinicHours, ClinicHolidays } from '../components/Hours.jsx';
 import { uploadPicture, forgetPicture } from '../lib/images.js';
 import { nextOn } from '../lib/flags.js';
+import { T } from '../next/catalog.js';
 
+const FrontSettings = lazy(() => import('../next/FrontSettings.jsx'));
 const SheetBuilder = lazy(() => import('../next/SheetBuilder.jsx'));
 
 // A small editor for the simple lists a clinic keeps: services, packages, insurers...
@@ -247,7 +249,7 @@ function SubscriptionPanel() {
 export default function Settings() {
   const { clinic } = useApp();
   const loc = useLocation();
-  const [tab, setTab] = useState(loc.state?.tab || 'clinic');
+  const [tab, setTab] = useState(loc.state?.tab || (nextOn() && new URLSearchParams(loc.search).get('tab')) || 'clinic');
   const cur = clinic?.currency || 'EGP';
   const nameCols = [{ key: 'name_ar', label: t('name_ar'), dir: 'rtl' }, { key: 'name_en', label: t('name_en'), dir: 'ltr' }];
   return (
@@ -258,7 +260,7 @@ export default function Settings() {
         { value: 'modalities', label: t('modalities') }, { value: 'insurers', label: t('insurers') }, { value: 'coupons', label: t('coupons') },
         { value: 'hours', label: t('clinic_hours') },
         { value: 'branches', label: t('branches') }, { value: 'expense_categories', label: t('expense_categories') }, { value: 'device', label: t('data_on_device') },
-        ...(nextOn() ? [{ value: 'sheets', label: t('assessment_sheets') }] : []),
+        ...(nextOn() ? [{ value: 'front', label: T('Front desk', 'الاستقبال') }, { value: 'sheets', label: t('assessment_sheets') }] : []),
       ]} />
       {tab === 'clinic' && <ClinicProfile key={clinic?.updated_at} />}
       {tab === 'hours' && (
@@ -286,6 +288,7 @@ export default function Settings() {
         { key: 'city', label: t('city') }, { key: 'address', label: t('address'), hidden: true }, { key: 'phone', label: t('phone'), dir: 'ltr' }, { key: 'active', label: t('active'), type: 'bool', default: true }]} />}
       {tab === 'expense_categories' && <CatalogEditor table="expense_categories" title={t('expense_categories')} columns={nameCols} />}
       {tab === 'device' && <DeviceData />}
+      {tab === 'front' && nextOn() && <Suspense fallback={null}><FrontSettings CatalogEditor={CatalogEditor} nameCols={nameCols} /></Suspense>}
       {tab === 'sheets' && nextOn() && <Suspense fallback={null}><SheetBuilder /></Suspense>}
     </div>
   );

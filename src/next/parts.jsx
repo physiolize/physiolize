@@ -114,13 +114,14 @@ export function PhraseArea({ label, value, onChange, disabled, rows = 3, previou
 // ---------------------------------------------------------------------------
 // ملخص الحالة جنب الشاشة
 // ---------------------------------------------------------------------------
-export const activePlan = (plans, pid) => plans.filter((p) => p.patient_id === pid && p.status === 'active')
+/** caseId: undefined = أي حالة، '' = الحالة الأولى. */
+export const activePlan = (plans, pid, caseId) => plans.filter((p) => p.patient_id === pid && p.status === 'active' && (caseId === undefined || (p.case_id || '') === caseId))
   .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0] || null;
 
 /** عدد الجلسات اللي اتعملت من يوم الخطة، والمطلوب. */
 export function visitCount(plan, appts, pid) {
   const from = plan ? localDateOf(plan.created_at) : '';
-  const done = appts.filter((a) => a.patient_id === pid && a.status === 'completed' && localDateOf(a.starts_at) >= from).length;
+  const done = appts.filter((a) => a.patient_id === pid && a.status === 'completed' && localDateOf(a.starts_at) >= from && (!plan || (a.case_id || '') === (plan.case_id || ''))).length;
   const total = plan?.visits_per_week && plan?.weeks ? plan.visits_per_week * plan.weeks : null;
   return { done, total };
 }
@@ -130,7 +131,7 @@ export const planReview = (plan) => {
   return { days, due: days <= 0, soon: days <= 7 };
 };
 
-export function CasePanel({ patient }) {
+export function CasePanel({ patient, caseId }) {
   const { can } = useApp();
   const { staffById } = useLookups();
   const plans = useTable('treatment_plans');
@@ -141,13 +142,14 @@ export function CasePanel({ patient }) {
   const [open, setOpen] = useState(false);
   const d = useMemo(() => {
     const pid = patient.id;
-    const plan = activePlan(plans, pid);
-    const last = sessions.filter((s) => s.patient_id === pid && s.status !== 'draft').sort((a, b) => b.session_date.localeCompare(a.session_date))[0];
-    const as = assessments.filter((a) => a.patient_id === pid && a.status !== 'draft').sort((a, b) => b.assessed_on.localeCompare(a.assessed_on))[0];
+    const plan = activePlan(plans, pid, caseId);
+    const same = (r) => caseId === undefined || (r.case_id || '') === caseId;
+    const last = sessions.filter((s) => s.patient_id === pid && same(s) && s.status !== 'draft').sort((a, b) => b.session_date.localeCompare(a.session_date))[0];
+    const as = assessments.filter((a) => a.patient_id === pid && same(a) && a.status !== 'draft').sort((a, b) => b.assessed_on.localeCompare(a.assessed_on))[0];
     const next = appts.filter((a) => a.patient_id === pid && ['scheduled', 'requested'].includes(a.status) && new Date(a.starts_at) > new Date()).sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
     const left = pkgs.filter((k) => k.patient_id === pid && (!k.expires_on || k.expires_on >= today())).reduce((s, k) => s + k.sessions_total - k.sessions_used, 0);
     return { plan, last, as, next, left, n: visitCount(plan, appts, pid) };
-  }, [patient.id, plans, sessions, assessments, appts, pkgs]);
+  }, [patient.id, plans, sessions, assessments, appts, pkgs, caseId]);
   const review = planReview(d.plan);
   const goal = d.as?.answers?.x_patient_goal || d.plan?.goals || d.as?.goals;
   const rows = [

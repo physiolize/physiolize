@@ -14,7 +14,7 @@ export function canBookPackage(can) {
 
 /** A package still worth booking: not used up, not expired, not deleted. */
 export function packageIsOpen(k) {
-  return !k.deleted_at && Number(k.sessions_used) < Number(k.sessions_total)
+  return !k.deleted_at && !k.frozen_on && Number(k.sessions_used) < Number(k.sessions_total)
     && (!k.expires_on || k.expires_on >= today());
 }
 

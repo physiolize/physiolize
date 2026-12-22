@@ -1,12 +1,15 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Users, CalendarCheck, TrendingDown, Wallet, UserX, Download } from 'lucide-react';
 import { useApp, useTable, useLookups } from '../lib/app.jsx';
 import { t, L } from '../lib/i18n.js';
 import { money, num, pct, today, addDays, monthStart, addMonths, fmtDate, localDateOf, personName, downloadCsv } from '../lib/format.js';
 import { conditionGroupLabel } from '../lib/labels.js';
 import { incomeRows } from '../lib/income.js';
+import { nextOn } from '../lib/flags.js';
 import { entryNet, isSalaryCategory } from '../lib/ledger.js';
 import { PageHead, Panel, Stat, BarChart, Donut, CHART_COLORS, Empty } from '../components/ui.jsx';
+
+const FrontReports = lazy(() => import('../next/FrontReports.jsx'));
 
 export default function Reports() {
   const { can, clinic, me } = useApp();
@@ -203,6 +206,7 @@ export default function Reports() {
           </div>
         </>
       )}
+      {nextOn() && can('reports.view') && scope === 'clinic' && <Suspense fallback={null}><FrontReports from={from} /></Suspense>}
     </div>
   );
 }

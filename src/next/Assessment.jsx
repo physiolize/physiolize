@@ -246,6 +246,7 @@ export default function Assessment() {
   const a = f.answers || {};
   // الرسمة على حسب نوع المريض، والأخصائي يقدر يغيّرها
   const [bodyPick, setBody] = useState(null);
+  const caseId = (existing ? existing.case_id : new URLSearchParams(window.location.search).get('case')) || '';
   const sex = bodyPick || a.x_body || (patient?.gender === 'female' ? 'f' : 'm');
   const setA = (patch) => setF((s) => ({ ...s, answers: { ...(s.answers || {}), ...patch } }));
 
@@ -257,7 +258,7 @@ export default function Assessment() {
     const typed = templates.filter((x) => x.condition_type === f.condition_type && x.active !== false);
     return trim(own || typed.find((x) => x.clinic_id) || typed[0]);
   }, [templates, f.condition_type, existing]);
-  const prev = useMemo(() => latestAssessment(assessments, patient?.id, noteId), [assessments, patient?.id, noteId]);
+  const prev = useMemo(() => latestAssessment(assessments.filter((x) => (x.case_id || '') === caseId), patient?.id, noteId), [assessments, patient?.id, noteId, caseId]);
   const pa = prev?.answers || {};
   const blocks = a.x_blocks || [];
   const has = (k) => blocks.includes(k);
@@ -292,7 +293,7 @@ export default function Assessment() {
       rom: (f.rom || []).filter((r) => (r.joint || r.movement) && (r.active != null || r.passive != null)), strength: (f.strength || []).filter((r) => r.muscle && r.grade != null && r.grade !== ''),
       functional_scores: (f.functional_scores || []).filter((r) => r.scale), goals: goalsText(problems) || f.goals?.trim() || null, plan: f.plan?.trim() || null, status,
     };
-    if (existing) sync.update('assessments', existing.id, row); else sync.insert('assessments', { ...row, author_id: me?.id });
+    if (existing) sync.update('assessments', existing.id, row); else sync.insert('assessments', { ...row, author_id: me?.id, ...(caseId ? { case_id: caseId } : {}) });
     const flagged = (a.red_flags || []).some((x) => x !== 'none');
     if (status === 'signed' && flagged && patient.status === 'active' && can('patients.edit')) {
       sync.update('patients', patient.id, { status: 'on_hold' });
@@ -407,7 +408,7 @@ export default function Assessment() {
       {!editable && <p className="chip chip-grey mb-4 whitespace-normal"><Lock size={14} />{t('signed_locked')}</p>}
       {existing && <Addenda table="assessments" note={existing} />}
       <div className="flex flex-col xl:flex-row-reverse gap-x-5 items-stretch xl:items-start">
-        <CasePanel patient={patient} />
+        <CasePanel caseId={caseId} patient={patient} />
         <div className="flex-1 min-w-0 max-w-4xl">
           {!disabled && !existing && prev && !a.x_reassess_of && (
             <div className="panel panel-pad mb-3 flex flex-wrap items-center gap-3">

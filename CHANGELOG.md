@@ -13,6 +13,18 @@ Needs migration 20261223000032. With the switch off, nothing changes on screen o
 - Keyboard shortcuts, hide patient names, a schedule view per person, note and billing marks on visits.
 - Pay: a separate progress note is not counted as a session.
 
+## Unreleased: front desk and accounts (off by default, ?next=on)
+
+Needs migration 20261223000033, after 20261223000032. With the switch off, screens and requests stay as they were.
+
+- Schedule: drag to move or resize with undo, week and room views, rooms and devices, repeating visits, first free times, blocked time, waiting list, book the same next week, cancel reasons, day sheet to print.
+- Front desk: public booking page (`/book/<name>`, closed until a manager opens it; every request waits for reception), booking rules, links by source, WhatsApp confirmation, pre-visit form by a one-time link (`/intake/<token>`).
+- Patient file: numbers on top, office note, family, several cases, merge a duplicate and undo it.
+- Accounts: payment in advance, one payment over several invoices or a family, statement, invoice and overdue reminders on WhatsApp, missed-visit fee, write-off, products from stock, freeze or extend a package, package session for an earlier visit.
+- Insurance: approvals with sessions left and a warning when booking, monthly claim per insurer.
+- Reports: patients who stayed, booked hours, sources, new patients, best sellers, visits before discharge, cancel reasons.
+- Staff clock-in and corrections, a rate per service, follow-up of people who asked, Google review requests, branch picker.
+
 ## 1.7.0 · 2026-12-03
 
 Clinic (local) edition — for clinics that take a lifetime licence and run the system on

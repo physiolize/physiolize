@@ -97,10 +97,13 @@ export default function Session() {
   const toast = useToast();
 
   const mine = useMemo(() => appts.filter((a) => a.patient_id === pid && ['checked_in', 'completed', 'scheduled'].includes(a.status)).sort((a, b) => b.starts_at.localeCompare(a.starts_at)).slice(0, 20), [appts, pid]);
-  const past = useMemo(() => all.filter((s) => s.patient_id === pid && s.id !== noteId && s.status !== 'draft' && (!existing || s.session_date <= existing.session_date))
-    .sort((a, b) => b.session_date.localeCompare(a.session_date) || String(b.created_at).localeCompare(String(a.created_at))), [all, pid, noteId, existing]);
-  const plan = useMemo(() => activePlan(plans, pid), [plans, pid]);
-  const lastA = useMemo(() => latestAssessment(assessments, pid), [assessments, pid]);
+  // الحالة: من الرابط، أو من الميعاد اللي النوت بتتكتب عليه
+  const apptCase = appts.find((a) => a.id === (existing?.appointment_id || params.get('appt')))?.case_id;
+  const caseId = (existing ? existing.case_id : params.get('case') || apptCase) || '';
+  const past = useMemo(() => all.filter((s) => s.patient_id === pid && (s.case_id || '') === caseId && s.id !== noteId && s.status !== 'draft' && (!existing || s.session_date <= existing.session_date))
+    .sort((a, b) => b.session_date.localeCompare(a.session_date) || String(b.created_at).localeCompare(String(a.created_at))), [all, pid, noteId, existing, caseId]);
+  const plan = useMemo(() => activePlan(plans, pid, caseId), [plans, pid, caseId]);
+  const lastA = useMemo(() => latestAssessment(assessments.filter((x) => (x.case_id || '') === caseId), pid), [assessments, pid, caseId]);
   const myMeasures = useMemo(() => measurements.filter((m) => m.patient_id === pid), [measurements, pid]);
   const draftKey = `${me?.id}:session:${noteId || `${pid}:${params.get('appt') || ''}`}`;
   const [f, setF] = useState(() => {
@@ -128,7 +131,7 @@ export default function Session() {
     const txt = (k) => f[k]?.trim() || null;
     const row = { patient_id: pid, appointment_id: f.appointment_id || null, session_date: f.session_date, note_format: f.note_format, note_type: f.note_type, subjective: txt('subjective'), objective: txt('objective'), assessment: txt('assessment'), plan: txt('plan'),
       free_text: txt('free_text'), pain_before: f.pain_before, pain_after: f.pain_after, modality_ids: f.modality_ids || [], exercises: (f.exercises || []).filter((x) => x.name), status };
-    if (existing) sync.update('treatment_sessions', existing.id, row); else sync.insert('treatment_sessions', { ...row, author_id: me?.id });
+    if (existing) sync.update('treatment_sessions', existing.id, row); else sync.insert('treatment_sessions', { ...row, author_id: me?.id, ...(caseId ? { case_id: caseId } : {}) });
     const appt = appts.find((a) => a.id === row.appointment_id);
     if (status === 'signed' && appt && appt.status !== 'completed' && can('schedule.edit')) sync.update('appointments', appt.id, { status: 'completed' });
     toast(t('saved'));
@@ -159,7 +162,7 @@ export default function Session() {
       {!editable && <p className="chip chip-grey mb-4 whitespace-normal"><Lock size={14} />{t('signed_locked')}</p>}
       {existing && <Addenda table="treatment_sessions" note={existing} />}
       <div className="flex flex-col xl:flex-row-reverse gap-x-5 items-stretch xl:items-start">
-        <CasePanel patient={patient} />
+        <CasePanel caseId={caseId} patient={patient} />
         <div className="flex-1 min-w-0 max-w-4xl space-y-4">
           {!disabled && last?.plan && (
             <div role="note" className="panel panel-pad border-s-4 border-brand-600 flex gap-3"><ListChecks size={18} className="text-teal-strong shrink-0 mt-0.5" />

@@ -21,13 +21,13 @@ export const homeText = (patient, rows, clinic) => [
   T('Stop and call us if the pain gets clearly worse.', 'لو الألم زاد بشكل واضح، وقّف التمرين وكلّمنا.'), L(clinic),
 ].join('\n');
 
-export default function PlanNext({ patient, canEdit }) {
+export default function PlanNext({ patient, canEdit, caseId }) {
   const { me, clinic, can } = useApp();
   const staff = useTable('memberships'); const plans = useTable('treatment_plans'); const appts = useTable('appointments');
   const sessions = useTable('treatment_sessions'); const care = useTable('care_templates'); const assessments = useTable('assessments');
   const toast = useToast();
-  const plan = activePlan(plans, patient.id);
-  const lastA = latestAssessment(assessments, patient.id);
+  const plan = activePlan(plans, patient.id, caseId);
+  const lastA = latestAssessment(caseId === undefined ? assessments : assessments.filter((a) => (a.case_id || '') === caseId), patient.id);
   const region = lastA?.answers?.x_region || null;
   const [draft, setDraft] = useState(null); const [dialog, setDialog] = useState(null); const [errors, setErrors] = useState({});
   const f = draft || plan;
@@ -41,7 +41,7 @@ export default function PlanNext({ patient, canEdit }) {
       visits_per_week: int('visits_per_week', 1, 14), weeks: int('weeks', 1, 104), remeasure_every: int('remeasure_every', 1, 60), review_on: draft.review_on || null };
     setErrors(er);
     if (Object.keys(er).length) return;
-    if (plan && draft.id === plan.id) sync.update('treatment_plans', plan.id, clean); else sync.insert('treatment_plans', { patient_id: patient.id, assessment_id: lastA?.id || null, author_id: me?.id || null, status: 'active', ...(clean.therapist_id === me?.id ? { acknowledged_at: new Date().toISOString(), acknowledged_by: me.id } : {}), ...clean });
+    if (plan && draft.id === plan.id) sync.update('treatment_plans', plan.id, clean); else sync.insert('treatment_plans', { patient_id: patient.id, assessment_id: lastA?.id || null, author_id: me?.id || null, status: 'active', ...(caseId ? { case_id: caseId } : {}), ...(clean.therapist_id === me?.id ? { acknowledged_at: new Date().toISOString(), acknowledged_by: me.id } : {}), ...clean });
     setDraft(null); toast(t('plan_saved'));
   };
   if (!f) return <div className="space-y-4"><Empty art="plan" title={t('no_plan')} />{canEdit && <button type="button" className="btn-primary btn-md" onClick={start}>{t('new_plan')}</button>}</div>;

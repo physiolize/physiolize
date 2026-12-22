@@ -1201,3 +1201,161 @@ select t.expect((select count(*) from public.note_addenda) = 0 and (select count
 select t.expect_error(format('insert into public.care_templates (clinic_id, kind, name, author_id) values (%L, ''protocol'', ''x'', %L)', t.id('clinicA'), t.id('ownerM')), 'another clinic writes a protocol');
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
+
+-- ═══ المواعيد والاستقبال والحسابات (migration 33) ═══
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+insert into public.patients (clinic_id, first_name_en, last_name_en, consent_given_at, phone) values (t.id('clinicA'), 'Keep', 'Me', now(), '01000000001'), (t.id('clinicA'), 'Drop', 'Me', now(), null), (t.id('clinicA'), 'Son', 'Me', now(), null);
+insert into t.ids select 'keepP', id from public.patients where first_name_en = 'Keep' union all select 'dropP', id from public.patients where first_name_en = 'Drop' union all select 'sonP', id from public.patients where first_name_en = 'Son';
+
+-- رصيد المريض
+select t.expect(public.move_patient_credit('33000000-0000-0000-0000-000000000001', t.id('keepP'), 'deposit', 500, 'cash') = 500, 'a deposit becomes the patient''s credit');
+select t.expect(public.move_patient_credit('33000000-0000-0000-0000-000000000001', t.id('keepP'), 'deposit', 500, 'cash') = 500, 'the same deposit sent twice counts once');
+select t.expect((select count(*) from public.drawer_moves where credit_id is not null and direction = 'in' and amount = 500) = 1, 'a cash deposit goes into the drawer once');
+select t.expect((select moved_in from public.drawer_day(t.id('clinicA'), (now() at time zone 'Africa/Cairo')::date)) >= 500, 'the day count expects the deposit');
+select t.expect_error('update public.drawer_moves set deleted_at = now() where credit_id is not null', 'removing the drawer side of a deposit');
+insert into public.invoices (clinic_id, patient_id, currency, items) values (t.id('clinicA'), t.id('keepP'), 'EGP', '[{"type":"service","name_en":"x","qty":1,"price":300}]');
+insert into t.ids select 'invK', id from public.invoices where patient_id = t.id('keepP');
+select t.expect_error(format('select public.pay_from_credit(gen_random_uuid(), %L, 301)', t.id('invK')), 'paying more than what is due from credit');
+select t.expect(public.pay_from_credit('33000000-0000-0000-0000-000000000002', t.id('invK'), 200) = 300, 'credit pays an invoice');
+select t.expect(public.pay_from_credit('33000000-0000-0000-0000-000000000002', t.id('invK'), 200) = 300 and (select count(*) from public.payments where method = 'credit') = 1, 'the same use of credit sent twice counts once');
+select t.expect((select status from public.invoices where id = t.id('invK')) = 'partially_paid', 'credit counts as a payment on the invoice');
+select t.expect_error(format('select public.move_patient_credit(gen_random_uuid(), %L, ''refund'', 301, ''cash'', null, ''x'')', t.id('keepP')), 'refunding more credit than there is');
+select t.expect_error(format('select public.move_patient_credit(gen_random_uuid(), %L, ''refund'', 10, ''cash'', null, '' '')', t.id('keepP')), 'refunding credit without a reason');
+select t.expect_error(format('insert into public.patient_credits (clinic_id, patient_id, kind, amount, method) values (%L, %L, ''deposit'', 1, ''cash'')', t.id('clinicA'), t.id('keepP')), 'writing credit by hand');
+
+-- إعدام دين
+insert into t.ids values ('m0', gen_random_uuid());
+select t.expect_error(format('update public.invoices set written_off = 100 where id = %L', t.id('invK')), 'writing off by hand');
+select t.expect_error(format('select public.write_off_invoice(%L, '''')', t.id('invK')), 'writing off without a reason');
+reset role;
+create table t.profit as select profit from app.month_money(t.id('clinicA'), current_date);
+set role authenticated;
+select public.write_off_invoice(t.id('invK'), 'moved abroad');
+select t.expect((select status = 'paid' and written_off = 100 from public.invoices where id = t.id('invK')), 'a write-off settles the invoice');
+select t.expect(not exists (select 1 from public.collections_report(t.id('clinicA')) where invoice_id = t.id('invK')), 'a written-off debt leaves the collections list');
+reset role;
+select t.expect((select p.profit - 100 = m.profit from t.profit p, app.month_money(t.id('clinicA'), current_date) m), 'a write-off lowers this month''s profit by the same amount');
+set role authenticated;
+select t.expect_error(format('update public.invoices set status = ''void'' where id = %L', t.id('invK')), 'voiding a written-off invoice');
+select public.undo_write_off(t.id('invK'));
+select t.expect((select status = 'partially_paid' and written_off = 0 from public.invoices where id = t.id('invK')), 'undoing a write-off brings the debt back');
+
+-- بيع من المخزن
+insert into public.inventory_items (clinic_id, name_en, quantity, sale_price) values (t.id('clinicA'), 'Band', 5, 80);
+insert into t.ids select 'band', id from public.inventory_items where name_en = 'Band';
+insert into public.invoices (clinic_id, patient_id, currency, items) values (t.id('clinicA'), t.id('sonP'), 'EGP', jsonb_build_array(jsonb_build_object('type', 'product', 'item_id', t.id('band'), 'name_en', 'Band', 'qty', 2, 'price', 80)));
+select t.expect((select quantity from public.inventory_items where id = t.id('band')) = 3, 'a sold product leaves the stock');
+select t.expect_error(format('insert into public.invoices (clinic_id, patient_id, currency, items) values (%L, %L, ''EGP'', %L)', t.id('clinicA'), t.id('sonP'), jsonb_build_array(jsonb_build_object('type', 'product', 'item_id', t.id('band'), 'name_en', 'Band', 'qty', 9, 'price', 80))), 'selling more than the stock');
+update public.invoices set status = 'void' where patient_id = t.id('sonP');
+select t.expect((select quantity from public.inventory_items where id = t.id('band')) = 5, 'voiding the invoice returns the product');
+
+-- تجميد باقة
+insert into public.patient_packages (clinic_id, patient_id, sessions_total, expires_on) values (t.id('clinicA'), t.id('keepP'), 6, current_date + 10);
+insert into t.ids select 'pkg33', id from public.patient_packages where patient_id = t.id('keepP');
+select t.expect_error(format('select public.change_package(%L, ''freeze'', null, '''')', t.id('pkg33')), 'freezing without a reason');
+select public.change_package(t.id('pkg33'), 'freeze', null, 'travel');
+select t.expect_error(format('insert into public.package_usages (clinic_id, patient_package_id) values (%L, %L)', t.id('clinicA'), t.id('pkg33')), 'using a frozen package');
+select public.change_package(t.id('pkg33'), 'unfreeze', null, 'back');
+select public.change_package(t.id('pkg33'), 'extend', 7, 'illness');
+select t.expect((select frozen_on is null and expires_on between current_date + 16 and current_date + 18 from public.patient_packages where id = t.id('pkg33')), 'a package keeps its days after a freeze, and is extended');
+select t.expect((select count(*) from public.package_changes where patient_package_id = t.id('pkg33')) = 3, 'every package change is written down');
+
+-- نسبة لكل خدمة: من غير سطور، زي ما كان
+insert into public.staff_blocks (clinic_id, membership_id, starts_at, ends_at, title) values (t.id('clinicA'), t.id('ownerM'), now(), now() + interval '1 hour', 'break');
+insert into public.leads (clinic_id, name, phone, source) values (t.id('clinicA'), 'Caller', '01011111111', 'facebook');
+insert into public.patient_links (clinic_id, patient_id, related_id, relation) values (t.id('clinicA'), t.id('keepP'), t.id('sonP'), 'child');
+select t.expect_error(format('insert into public.patient_links (clinic_id, patient_id, related_id, relation) values (%L, %L, %L, ''parent'')', t.id('clinicA'), t.id('sonP'), t.id('keepP')), 'linking the same two people twice');
+select t.expect_error(format('insert into public.patient_links (clinic_id, patient_id, related_id, relation) values (%L, %L, %L, ''other'')', t.id('clinicA'), t.id('keepP'), t.id('patientB')), 'linking a patient of another clinic');
+insert into public.booking_settings (clinic_id, enabled, slug, min_notice_hours, service_ids) values (t.id('clinicA'), false, 'clinic-a', 0, array(select id from public.services where clinic_id = t.id('clinicA')));
+select public.clock(t.id('clinicA'), 'in');
+select t.expect_error(format('select public.clock(%L, ''in'')', t.id('clinicA')), 'clocking in twice');
+select public.clock(t.id('clinicA'), 'out');
+reset role;
+
+-- صفحة الحجز: مقفولة لحد ما تتفتح، وبعدها ما بتقولش أي اسم
+select set_config('request.jwt.claim.sub', '', false);
+grant usage on schema t to anon; grant execute on function t.expect(boolean, text), t.id(text) to anon; grant select on t.ids to anon;
+set role anon;
+select t.expect(public.booking_page('clinic-a') is null, 'the public page is shut until a manager opens it');
+select t.expect(public.request_booking('clinic-a', 'Visitor', '01012345678', gen_random_uuid(), now()) = 'closed', 'a shut page takes no requests');
+select t.expect_error('select * from public.booking_settings', 'a visitor reads the booking settings');
+select t.expect_error('select * from public.booking_requests', 'a visitor reads booking requests');
+select t.expect_error('select * from public.patients', 'a visitor reads patients');
+select t.expect_error('select app.token_hash(''x'')', 'a visitor calls an internal function');
+reset role;
+update public.booking_settings set enabled = true;
+create table t.day as select (now() at time zone 'Africa/Cairo')::date + 3 as d; grant select on t.day to anon;
+insert into t.ids select 'svcA', id from public.services where clinic_id = t.id('clinicA') and active limit 1;
+delete from public.clinic_hours where clinic_id = t.id('clinicA'); delete from public.clinic_holidays where clinic_id = t.id('clinicA'); delete from public.staff_hours where clinic_id = t.id('clinicA');
+set role anon;
+select t.expect(public.booking_page('clinic-a') ->> 'name_en' = 'Clinic A' and public.booking_page('clinic-a')::text !~* 'owner|senior|keep', 'the public page names the clinic and nobody in it');
+select t.expect((select count(*) from public.booking_slots('clinic-a', t.id('svcA'), (select d from t.day))) > 5, 'the public page offers free times');
+select t.expect(public.request_booking('clinic-a', 'Visitor', '010 1234 5678', t.id('svcA'), (select min(s) from public.booking_slots('clinic-a', t.id('svcA'), (select d from t.day)) s), false, null, 'instagram') = 'ok', 'a visitor asks for a visit');
+select t.expect(public.request_booking('clinic-a', 'V', '01012345678', t.id('svcA'), now()) = 'bad_input', 'a one-letter name is refused');
+select t.expect(public.request_booking('clinic-a', 'Visitor', '01012345678', t.id('svcA'), now() + interval '400 days') = 'taken', 'a time that was never offered is refused');
+select t.expect(public.request_booking('clinic-a', 'Visitor', '+201012345678', t.id('svcA'), (select max(s) from public.booking_slots('clinic-a', t.id('svcA'), (select d from t.day)) s)) = 'ok', 'a second request');
+select t.expect(public.request_booking('clinic-a', 'Visitor', '01012345678', t.id('svcA'), (select max(s) from public.booking_slots('clinic-a', t.id('svcA'), (select d from t.day)) s)) = 'too_many', 'one phone cannot fill the list');
+reset role;
+select t.expect((select count(*) from public.booking_requests) = 2 and (select count(*) from public.appointments a join public.booking_requests r on r.starts_at = a.starts_at) = 0, 'a request is not a visit until reception accepts it');
+
+-- بيانات قبل الزيارة
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+create temp table tok as select public.create_intake_link(t.id('keepP')) as v;
+select t.expect_error('select token_hash from public.intake_links', 'reading the fingerprint of a link');
+reset role;
+grant select on tok to anon;
+select set_config('request.jwt.claim.sub', '', false);
+set role anon;
+select t.expect(public.intake_page((select v from tok)) ->> 'clinic_en' = 'Clinic A' and public.intake_page((select v from tok))::text !~* 'keep', 'the pre-visit link names the clinic, not the patient');
+select t.expect(public.intake_page('nope') is null, 'a wrong link opens nothing');
+select t.expect(public.submit_intake((select v from tok), '{"allergies":"penicillin","hack":"x"}'), 'the patient sends the pre-visit form');
+select t.expect(not public.submit_intake((select v from tok), '{"allergies":"none"}'), 'a sent form cannot be sent again');
+reset role;
+select t.expect((select data = '{"allergies":"penicillin"}' from public.intake_links where submitted_at is not null), 'only the known answers are kept');
+
+-- دمج ورجوع
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+set role authenticated;
+insert into public.appointments (clinic_id, patient_id, starts_at, ends_at) values (t.id('clinicA'), t.id('dropP'), now() + interval '9 days', now() + interval '9 days 1 hour');
+insert into public.treatment_sessions (clinic_id, patient_id, subjective, status) values (t.id('clinicA'), t.id('dropP'), 'signed note', 'signed');
+insert into public.invoices (clinic_id, patient_id, currency, items) values (t.id('clinicA'), t.id('dropP'), 'EGP', '[{"type":"service","name_en":"x","qty":1,"price":50}]');
+insert into public.medical_history (clinic_id, patient_id, allergies) values (t.id('clinicA'), t.id('dropP'), 'latex');
+insert into public.medical_history (clinic_id, patient_id, allergies) values (t.id('clinicA'), t.id('keepP'), 'aspirin');
+insert into t.ids select 'merge', public.merge_patients(t.id('keepP'), t.id('dropP'));
+select t.expect((select count(*) from public.treatment_sessions where patient_id = t.id('keepP') and subjective = 'signed note' and status = 'signed') = 1 and (select count(*) from public.invoices where patient_id = t.id('dropP')) = 0 and (select count(*) from public.appointments where patient_id = t.id('dropP')) = 0, 'a merge moves notes, invoices and visits');
+select t.expect((select allergies like '%aspirin%' and allergies like '%latex%' from public.medical_history where patient_id = t.id('keepP')), 'a merge keeps the allergies of both files');
+select t.expect((select deleted_at is not null and merged_into = t.id('keepP') from public.patients where id = t.id('dropP')), 'the second file is put away');
+select t.expect_error('update public.treatment_sessions set subjective = ''x'' where subjective = ''signed note''', 'signed notes stay locked after a merge');
+select public.undo_merge(t.id('merge'));
+select t.expect((select count(*) from public.invoices where patient_id = t.id('dropP')) = 1 and (select count(*) from public.invoices where patient_id = t.id('keepP')) = 1 and (select deleted_at is null from public.patients where id = t.id('dropP')), 'a merge can be undone');
+insert into t.ids select 'merge2', gen_random_uuid();
+reset role;
+select t.expect((select count(*) from pg_trigger where tgenabled = 'D') = 0, 'no guard is left switched off after a merge');
+
+-- صلاحيات الاستقبال والأخصائي
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', false);
+set role authenticated;
+select t.expect((select count(*) from public.booking_requests) = 2 and (select count(*) from public.leads) = 1, 'reception sees requests and callers');
+select t.expect((select count(*) from public.service_rates) = 0 and (select count(*) from public.patient_merges) = 0 and (select count(*) from public.staff_attendance) = 0, 'reception sees no pay rates, merges or colleagues'' attendance');
+select t.expect_error(format('select public.merge_patients(%L, %L)', t.id('keepP'), t.id('dropP')), 'reception merges files');
+select t.expect_error(format('select public.write_off_invoice(%L, ''x'')', t.id('invK')), 'reception writes off a debt');
+select t.expect_error(format('select public.move_patient_credit(gen_random_uuid(), %L, ''refund'', 1, ''cash'', null, ''x'')', t.id('keepP')), 'reception refunds credit');
+select t.expect_error(format('insert into public.resources (clinic_id, name_en) values (%L, ''Room'')', t.id('clinicA')), 'reception adds a room');
+select t.expect_error('update public.booking_requests set name = ''x''', 'changing what a visitor wrote');
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+set role authenticated;
+select t.expect((select count(*) from public.patient_credits) = 0 and (select count(*) from public.leads) = 0 and (select count(*) from public.booking_requests) = 0 and (select count(*) from public.intake_links) = 0 and (select count(*) from public.patient_links) = 0, 'a junior therapist sees no money, callers or other patients'' links');
+select t.expect_error(format('insert into public.staff_blocks (clinic_id, membership_id, starts_at, ends_at) values (%L, %L, now(), now() + interval ''1 hour'')', t.id('clinicA'), t.id('ownerM')), 'blocking a colleague''s time');
+reset role;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+set role authenticated;
+select t.expect((select count(*) from public.patient_credits) + (select count(*) from public.leads) + (select count(*) from public.booking_requests) + (select count(*) from public.patient_links) + (select count(*) from public.package_changes) + (select count(*) from public.staff_blocks) + (select count(*) from public.booking_settings) + (select count(*) from public.patient_merges) = 0, 'another clinic reads none of the front desk');
+select t.expect_error(format('select public.move_patient_credit(gen_random_uuid(), %L, ''deposit'', 1, ''cash'')', t.id('keepP')), 'another clinic adds credit');
+select t.expect_error(format('select public.change_package(%L, ''extend'', 5, ''x'')', t.id('pkg33')), 'another clinic extends a package');
+select t.expect_error(format('select public.create_intake_link(%L)', t.id('keepP')), 'another clinic makes a pre-visit link');
+select t.expect_error(format('select public.merge_patients(%L, %L)', t.id('keepP'), t.id('dropP')), 'another clinic merges files');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);

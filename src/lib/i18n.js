@@ -889,6 +889,10 @@ const S = {
   pm_insurance: ['Insurance', 'تأمين'],
   pm_installment: ['Instalment', 'قسط'],
   pm_bank_transfer: ['Bank transfer', 'تحويل بنكي'],
+  pm_credit: ['Patient credit', 'من رصيد المريض'],
+  inv_written_off: ['Written off', 'دين اتعدم'],
+  stock_sold: ['Sold', 'اتباع'],
+  stock_returned: ['Returned', 'رجع من فاتورة ملغية'],
   reference: ['Reference', 'المرجع'],
   receipt: ['Receipt', 'إيصال'],
   receipt_no: ['Receipt no.', 'رقم الإيصال'],
@@ -1267,6 +1271,15 @@ const SERVER_AR = {
   'This email is already used by another staff member': 'هذا البريد مستخدم لموظف آخر في العيادة.',
   'Insurance coverage must be between 0 and 100': 'نسبة تغطية التأمين يجب أن تكون بين 0 و100.',
   not_allowed: 'ليست لديك صلاحية لهذا التغيير.',
+  'This package is frozen': 'الباقة متجمدة. فك التجميد الأول.',
+  'Not enough credit': 'رصيد المريض أقل من المبلغ ده.',
+  'Write the reason': 'اكتب السبب.',
+  'Nothing is due on this invoice': 'مفيش متبقي على الفاتورة دي.',
+  'Undo the write-off first': 'رجّع الدين اللي اتعدم الأول.',
+  'This move belongs to a patient credit': 'الحركة دي تبع رصيد مريض، بتترجع من ملفه.',
+  'You are already clocked in': 'حضورك متسجل بالفعل.',
+  'You are not clocked in': 'مفيش حضور مفتوح ليك.',
+  'Both files have a child record. Merge them by hand': 'الملفين فيهم سجل أطفال، فالدمج التلقائي ممكن يضيّع بيانات.',
 };
 const SERVER_EN = { not_allowed: 'You do not have permission for this change.' };
 export function serverMessage(msg) {

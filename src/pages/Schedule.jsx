@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CalendarPlus, MessageCircle, Check, LogIn, UserX, X, PenLine, Send, Play, Undo2 } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
@@ -10,10 +10,16 @@ import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, ConfirmBut
 import { useSlotWarnings, SlotWarnings } from '../components/Hours.jsx';
 import { isBilled } from '../lib/billing.js';
 import { nextOn } from '../lib/flags.js';
+import { inBranch } from '../lib/branch.js';
 import { useScheduleView, ViewButton, ApptIcons } from '../next/schedule.jsx';
+import { ApptExtras, BookingRequests, EndVisit, ScheduleTools, Waitlist } from '../next/frontdesk.jsx';
+import { BookedDialog, BookingExtras, laterDates, startExtras } from '../next/booking.jsx';
+import { clashOf } from '../next/front.js';
 import { buildFlow, stageOf } from '../lib/visitFlow.js';
 import { VisitFlow, useNow, useFlowSteps, timingOf } from '../components/VisitFlow.jsx';
 import { recordPackageSession, openPackage, finishVisit } from './Billing.jsx';
+
+const NextGrid = lazy(() => import('../next/Grid.jsx'));
 
 // The day the grid covers and its scale; with ?next=on each person sets their own.
 const GRID = { from: 8, to: 22, px: 1.6 }; // a 30-minute visit is tall enough for its two lines
@@ -50,7 +56,8 @@ export function reminderText(a, patient, clinic) {
   });
 }
 
-function ApptActions({ a, onClose }) {
+function ApptActions({ a, onClose, onFreed }) {
+  const [end, setEnd] = useState(null);
   const { can, clinic } = useApp();
   const { patientById, staffById, serviceById } = useLookups();
   const nav = useNavigate();
@@ -76,6 +83,7 @@ function ApptActions({ a, onClose }) {
     toast(label(APPT_STATUS, 'completed'));
     if (!can('billing.edit')) onClose();
   };
+  if (end) return <EndVisit a={a} kind={end} onClose={() => setEnd(null)} onDone={(x, kind) => { onClose(); if (kind === 'cancelled') onFreed?.(x); }} />;
   return (
     <Modal title={patientName(p)} onClose={onClose}>
       <div className="text-body-s muted mb-3">
@@ -90,7 +98,7 @@ function ApptActions({ a, onClose }) {
         {can('schedule.edit') && a.status === 'scheduled' && <button type="button" className="btn-primary btn-md" onClick={() => { if (!isToday) return setStatus('checked_in'); step.arrive(); onClose(); }}><LogIn size={16} />{t('check_in')}</button>}
         {stage === 'waiting' && <button type="button" className="btn-primary btn-md" onClick={() => { step.start(); onClose(); }}><Play size={16} />{t('flow_start')}</button>}
         {can('schedule.edit') && ['scheduled', 'checked_in'].includes(a.status) && <button type="button" className="btn-secondary btn-md" onClick={markDone}><Check size={16} />{t('mark_done')}</button>}
-        {can('schedule.edit') && a.status === 'scheduled' && <button type="button" className="btn-secondary btn-md" onClick={() => setStatus('no_show')}><UserX size={16} />{t('mark_no_show')}</button>}
+        {!nextOn() && can('schedule.edit') && a.status === 'scheduled' && <button type="button" className="btn-secondary btn-md" onClick={() => setStatus('no_show')}><UserX size={16} />{t('mark_no_show')}</button>}
         {can('clinical.edit') && ['checked_in', 'completed'].includes(a.status) && <button type="button" className="btn-primary btn-md" onClick={() => nav(`/patients/${a.patient_id}/session/new?appt=${a.id}`)}><PenLine size={16} />{t('write_note')}</button>}
         {p?.phone && ['scheduled', 'requested'].includes(a.status) && (
           <a className="btn-secondary btn-md" href={waLink(p.phone, reminderText(a, p, clinic))} target="_blank" rel="noopener noreferrer"
@@ -100,8 +108,9 @@ function ApptActions({ a, onClose }) {
         )}
         {(stage === 'waiting' || stage === 'treating') && <button type="button" className="btn-ghost btn-md" onClick={stage === 'waiting' ? step.undoArrive : step.undoStart}><Undo2 size={16} />{t(stage === 'waiting' ? 'flow_undo_arrive' : 'flow_undo_start')}</button>}
         {can('schedule.edit') && <Link className="btn-ghost btn-md" to={`/schedule/${a.id}`}>{t('edit')}</Link>}
-        {can('schedule.edit') && ['scheduled', 'requested'].includes(a.status) && <ConfirmButton className="btn-danger btn-md" message={t('cancel_visit_confirm')} onConfirm={() => setStatus('cancelled')}><X size={16} />{t('cancel_visit')}</ConfirmButton>}
+        {!nextOn() && can('schedule.edit') && ['scheduled', 'requested'].includes(a.status) && <ConfirmButton className="btn-danger btn-md" message={t('cancel_visit_confirm')} onConfirm={() => setStatus('cancelled')}><X size={16} />{t('cancel_visit')}</ConfirmButton>}
       </div>
+      {nextOn() && <ApptExtras a={a} onClose={onClose} onEnd={setEnd} />}
       {a.status === 'completed' && can('billing.view') && (
         <div className="mt-4 pt-4 border-t line">
           <div className="text-label title mb-2">{t('checkout')}</div>
@@ -147,10 +156,14 @@ function RemindersModal({ list, onClose }) {
 }
 
 export function Schedule() {
-  const { can } = useApp();
-  const appts = useTable('appointments');
+  const { can, prefs } = useApp();
+  const everyAppt = useTable('appointments');
+  const branch = prefs.branch; // تغيير الفرع بيعيد الحساب
+  const appts = useMemo(() => (nextOn() ? everyAppt.filter(inBranch) : everyAppt), [everyAppt, branch]); // eslint-disable-line react-hooks/exhaustive-deps
   const { staffById, therapists, patientById, serviceById } = useLookups();
   const [params, setParams] = useSearchParams();
+  const [freed, setFreed] = useState(null);
+  const mode = nextOn() ? params.get('view') || '' : ''; const by = nextOn() ? params.get('by') || '' : '';
   const day = params.get('date') || today();
   const therapistFilter = params.get('therapist') || '';
   const [open, setOpen] = useState(null);
@@ -182,6 +195,8 @@ export function Schedule() {
     const start = addDays(day, -((d0.getDay() + 1) % 7)); // weeks start on Saturday
     return Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter((d) => d === day || !view.hiddenDays.includes(new Date(`${d}T12:00:00`).getDay()));
   }, [day, view.hiddenDays]);
+  const weekAppts = useMemo(() => (mode === 'week' ? appts.filter((a) => week.includes(localDateOf(a.starts_at)) && (!therapistFilter || hasStaff(a, therapistFilter)) && (!view.hideCancelled || a.status !== 'cancelled')) : []), [mode, appts, week, therapistFilter, coBy, view.hideCancelled]); // eslint-disable-line react-hooks/exhaustive-deps
+  const weekGrid = useMemo(() => { const g = week.map((d) => view.grid(weekAppts, d)); return { from: Math.min(...g.map((x) => x.from)), to: Math.max(...g.map((x) => x.to)), px: g[0]?.px || 1.6 }; }, [week, weekAppts, view]);
   const counts = useMemo(() => {
     const c = {};
     for (const a of appts) if (a.status !== 'cancelled') { const d = localDateOf(a.starts_at); c[d] = (c[d] || 0) + 1; }
@@ -228,10 +243,11 @@ export function Schedule() {
             <option value="">{t('every_therapist')}</option>
             {therapists.map((s) => <option key={s.id} value={s.id}>{personName(s)}</option>)}
           </select>
-          {nextOn() && <ViewButton />}
+          {nextOn() && <><ViewButton /><ScheduleTools day={day} mode={mode} by={by} set={setParam} /></>}
         </div>
       </div>
 
+      {nextOn() && <BookingRequests />}
       {requests.length > 0 && can('schedule.edit') && (
         <div className="panel panel-pad mb-4 border-accent-200">
           <h2 className="text-label title mb-2">{t('visit_requests')} ({requests.length})</h2>
@@ -243,8 +259,11 @@ export function Schedule() {
 
       {flow && dayAppts.length > 0 && <VisitFlow flow={flow} onOpen={setOpen} />}
 
+      {nextOn() && <Suspense fallback={null}><NextGrid day={day} week={week} mode={mode} by={by} staffIds={columns} coBy={coBy} lanes={lanes} flow={flow} therapistFilter={therapistFilter} onOpen={setOpen}
+        grid={mode === 'week' ? weekGrid : { from: DAY_START, to: DAY_END, px: PX_PER_MIN }}
+        appts={mode === 'week' ? weekAppts : dayAppts} /></Suspense>}
       {/* Desktop: therapists side by side */}
-      <div className="panel overflow-x-auto hidden md:block">
+      {!nextOn() && <div className="panel overflow-x-auto hidden md:block">
         {dayAppts.length === 0 && <Empty title={t('day_off')} />}
         <div className="flex min-w-full" style={{ minWidth: 80 + columns.length * 200 }}>
           <div className="w-16 flex-shrink-0 border-e line">
@@ -289,7 +308,7 @@ export function Schedule() {
             );
           })}
         </div>
-      </div>
+      </div>}
 
       {/* Mobile: one list */}
       <div className="md:hidden panel">
@@ -311,7 +330,9 @@ export function Schedule() {
         ) : <Empty title={t('day_off')} />}
       </div>
 
-      {open && <ApptActions a={appts.find((x) => x.id === open.id) || open} onClose={() => setOpen(null)} />}
+      {open && <ApptActions a={appts.find((x) => x.id === open.id) || open} onClose={() => setOpen(null)} onFreed={setFreed} />}
+      {nextOn() && freed && new Date(freed.starts_at) > new Date() && <Waitlist slot={freed} onClose={() => setFreed(null)} />}
+      {nextOn() && params.get('booked') && <BookedDialog id={params.get('booked')} onClose={() => setParam('booked', '')} />}
       {reminders && <RemindersModal list={tomorrowList} onClose={() => setReminders(false)} />}
     </div>
   );
@@ -321,21 +342,28 @@ export function BookVisit() {
   const { apptId } = useParams();
   const existing = useRow('appointments', apptId);
   const [params] = useSearchParams();
+  // نسخة من ميعاد قديم: نفس المريض والأخصائي والساعة، بعدها بأسبوع
+  const copy = useRow('appointments', nextOn() ? params.get('copy') : null);
   const { clinic, me, clinicId } = useApp();
   const appts = useTable('appointments');
   const { patients, therapists, services, staffById } = useLookups();
   const nav = useNavigate();
   const toast = useToast();
-  const initialPatient = existing?.patient_id || params.get('patient') || '';
+  const initialPatient = existing?.patient_id || copy?.patient_id || params.get('patient') || '';
   const patientRow = patients.find((p) => p.id === initialPatient);
   const [f, setF] = useState(() => existing ? {
     patient_id: existing.patient_id, therapist_id: existing.therapist_id || '', service_id: existing.service_id || '', kind: existing.kind,
     date: localDateOf(existing.starts_at), time: hhmmOf(existing.starts_at),
     minutes: Math.round((new Date(existing.ends_at) - new Date(existing.starts_at)) / 60000), notes: existing.notes || '', status: existing.status,
+  } : copy ? {
+    patient_id: copy.patient_id, therapist_id: copy.therapist_id || '', service_id: copy.service_id || '', kind: copy.kind, date: [7, 14, 21, 28].map((n) => addDays(localDateOf(copy.starts_at), n)).find((d) => d > today()) || addDays(today(), 7), time: hhmmOf(copy.starts_at),
+    minutes: Math.round((new Date(copy.ends_at) - new Date(copy.starts_at)) / 60000), notes: '', status: 'scheduled',
   } : {
-    patient_id: initialPatient, therapist_id: patientRow?.primary_therapist_id || (me && therapists.some((s) => s.id === me.id) ? me.id : ''),
-    service_id: '', kind: 'treatment', date: params.get('date') || today(), time: '10:00', minutes: clinic?.default_session_minutes || 45, notes: '', status: 'scheduled',
+    patient_id: initialPatient, therapist_id: (nextOn() && params.get('therapist')) || patientRow?.primary_therapist_id || (me && therapists.some((s) => s.id === me.id) ? me.id : ''),
+    service_id: '', kind: 'treatment', date: params.get('date') || today(), time: (nextOn() && params.get('time')) || '10:00', minutes: clinic?.default_session_minutes || 45, notes: '', status: 'scheduled',
   });
+  const [x, setX] = useState(() => startExtras(existing || copy, params.get('room')));
+  const holidays = useTable('clinic_holidays');
   const [q, setQ] = useState('');
   const [errors, setErrors] = useState({});
   // دكاترة زيادة في نفس الجلسة (co-treatment)، ومرضى زيادة في نفس المعاد (جلسة جماعية).
@@ -405,6 +433,9 @@ export function BookVisit() {
     const groupId = group ? crypto.randomUUID() : (existing?.group_session_id || null);
     const row = { patient_id: f.patient_id, therapist_id: f.therapist_id || null, service_id: f.service_id || null, kind: f.kind,
       starts_at: starts, ends_at: ends, notes: f.notes.trim() || null, allow_overlap: !!overlap || group || !!groupId };
+    if (nextOn()) { row.resource_ids = x.resource_ids; row.case_id = x.case_id || null; }
+    const later = nextOn() && !existing ? laterDates(f, x, holidays).dates : [];
+    if (later.length) row.series_id = crypto.randomUUID();
     let ids;
     if (existing) {
       const patch = { ...row };
@@ -415,6 +446,13 @@ export function BookVisit() {
       ids = [f.patient_id, ...groupOthers].map((pid) => sync.insert('appointments', {
         ...row, patient_id: pid, status: 'scheduled', group_session_id: groupId,
       }).id);
+      for (const d of later) {
+        const s = toTimestamp(d, f.time); const e = new Date(new Date(s).getTime() + Number(f.minutes) * 60000);
+        const gid = group ? crypto.randomUUID() : null;
+        for (const pid of [f.patient_id, ...groupOthers]) ids.push(sync.insert('appointments', { ...row, patient_id: pid, status: 'scheduled', group_session_id: gid, starts_at: s, ends_at: e.toISOString(),
+          allow_overlap: group || !!clashOf({ appts, staffRows, member: f.therapist_id, s: new Date(s), e }) }).id);
+      }
+      if (nextOn() && params.get('wait')) sync.update('waitlist', params.get('wait'), { status: 'booked' });
     }
     // الدكاترة الزيادة على كل معاد في الجلسة
     for (const id of ids) {
@@ -423,7 +461,7 @@ export function BookVisit() {
       for (const mid of extraIds) if (!have.some((r) => r.membership_id === mid)) sync.insert('appointment_staff', { appointment_id: id, membership_id: mid, role: 'co' });
     }
     toast(group ? t('group_booked', { n: ids.length }) : t('visit_booked'));
-    nav(`/schedule?date=${f.date}`);
+    nav(`/schedule?date=${f.date}${nextOn() && !existing && !group ? `&booked=${ids[0]}` : ''}`);
   };
 
   const selected = patients.find((p) => p.id === f.patient_id);
@@ -518,6 +556,7 @@ export function BookVisit() {
         {/* The clinic's week and this therapist's shift. Warns, never refuses:
             a patient who can only come after closing is still a patient. */}
         <SlotWarnings warnings={slotWarnings} />
+        {nextOn() && <BookingExtras f={f} setF={setF} x={x} setX={setX} existing={existing} extraIds={extraIds} />}
         <TextArea label={t('notes')} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} rows={2} />
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-secondary btn-md" onClick={() => nav(-1)}>{t('cancel')}</button>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { UserPlus, Mail, KeyRound, ShieldCheck, Save, Download, Lock } from 'lucide-react';
 import { useApp, useTable, useRow, useSyncState } from '../lib/app.jsx';
@@ -16,6 +16,7 @@ import { round2, priorBalance } from '../lib/ledger.js';
 import { GiveAdvanceButton } from '../components/Advance.jsx';
 import { StaffHours } from '../components/Hours.jsx';
 import WorkDays from '../components/WorkDays.jsx';
+import { nextOn } from '../lib/flags.js';
 import { useOpenWeekdays } from '../lib/useWorkdays.js';
 
 const AREA_LABELS = {
@@ -32,6 +33,9 @@ function inviteError(msg) {
   if (/inactive/i.test(msg)) return t('invite_inactive');
   return serverMessage(msg);
 }
+
+const Attendance = lazy(() => import('../next/staff.jsx').then((m) => ({ default: m.AttendancePanel })));
+const ServiceRates = lazy(() => import('../next/staff.jsx').then((m) => ({ default: m.ServiceRates })));
 
 export function Staff() {
   const { can } = useApp();
@@ -66,6 +70,7 @@ export function Staff() {
         </table>
         {!rows.length && <Empty art="staff" />}
       </div>
+      {nextOn() && <Suspense fallback={null}><Attendance /></Suspense>}
     </div>
   );
 }
@@ -239,6 +244,7 @@ export function StaffForm() {
             </div>
           </Panel>
         )}
+        {nextOn() && existing && <Suspense fallback={null}><ServiceRates memberId={existing.id} kind={f.commission_kind} /></Suspense>}
         {manage && (
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-secondary btn-md" onClick={() => nav('/staff')}>{t('cancel')}</button>

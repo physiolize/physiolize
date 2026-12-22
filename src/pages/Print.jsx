@@ -9,6 +9,9 @@ import { conditionTypeLabel } from '../lib/labels.js';
 import { asset, clinicLogoUrl } from '../components/ui.jsx';
 import { nextOn } from '../lib/flags.js';
 
+const Statement = lazy(() => import('../next/Prints.jsx').then((m) => ({ default: m.Statement })));
+const DaySheet = lazy(() => import('../next/Prints.jsx').then((m) => ({ default: m.DaySheet })));
+const ClaimSheet = lazy(() => import('../next/Prints.jsx').then((m) => ({ default: m.ClaimSheet })));
 const HomeSheet = lazy(() => import('../next/HomeSheet.jsx'));
 
 function Sheet({ title, children }) {
@@ -332,5 +335,7 @@ export default function Print() {
   if (kind === 'receipt') return <Receipt id={id} />;
   if (kind === 'handoff') return <HandoffSheet id={id} />;
   if (kind === 'home' && nextOn()) return <Suspense fallback={null}><HomeSheet id={id} Sheet={Sheet} /></Suspense>;
+  const Next = nextOn() && { statement: Statement, day: DaySheet, claims: ClaimSheet }[kind];
+  if (Next) return <Suspense fallback={null}><Next id={id} Sheet={Sheet} /></Suspense>;
   return <Navigate to="/" replace />;
 }
