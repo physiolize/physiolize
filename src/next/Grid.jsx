@@ -9,6 +9,7 @@ import { fmtDate, fmtTime, hhmmOf, localDateOf, patientName, personName, today, 
 import { useToast } from '../components/ui.jsx';
 import { timingOf } from '../components/VisitFlow.jsx';
 import { ApptIcons } from './schedule.jsx';
+import { QuickStep } from './quick.jsx';
 import { clashOf, roomClash, OPEN } from './front.js';
 import { BlockModal } from './frontdesk.jsx';
 import { Dialog } from './shared.jsx';
@@ -115,6 +116,7 @@ export default function Grid({ day, week, mode, by, appts, staffIds, coBy, lanes
                           {h >= 44 && <div className="text-caption muted truncate"><bdi>{fmtTime(a.starts_at)}</bdi> · {timing ? <span className={row.tone === 'bad' ? 'text-bad-600' : 'title'}>{timing}</span> : mode === 'week' || by === 'room' ? personName(staffById[a.therapist_id]) : L(serviceById[a.service_id]) || t(`kind_${a.kind}`)}</div>}
                           {h >= 60 && (a.resource_ids || []).length > 0 && by !== 'room' && <div className="text-caption muted truncate">{a.resource_ids.map((id) => L(rooms.find((r) => r.id === id))).filter(Boolean).join('، ')}</div>}
                         </button>
+                        {a.status !== 'cancelled' && <QuickStep a={a} compact={mode === 'week' || ln.of > 1 || h < 44} className="absolute bottom-1 end-1 z-10" />}
                         {live && <span role="presentation" data-size={a.id} title={T('Drag to change the length', 'اسحب عشان تغيّر المدة')} onPointerDown={(e) => { e.stopPropagation(); down(e, a, c, 'size'); }} className="absolute inset-x-2 bottom-0 h-2 cursor-ns-resize rounded-full opacity-0 group-hover:opacity-100 bg-brand-600/40" />}
                       </div>
                     );

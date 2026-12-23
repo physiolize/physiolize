@@ -12,6 +12,8 @@ import { isBilled } from '../lib/billing.js';
 import { nextOn } from '../lib/flags.js';
 import { useSheet } from '../next/visit.jsx';
 import { T } from '../next/catalog.js';
+import { NewPatientFields, QuickStep, addPatient, newPatient, newPatientErrors } from '../next/quick.jsx';
+import { chipBtn } from '../next/parts.jsx';
 import { inBranch } from '../lib/branch.js';
 import { useScheduleView, ViewButton, ApptIcons } from '../next/schedule.jsx';
 import { ApptExtras, BookingRequests, EndVisit, ScheduleTools, Waitlist } from '../next/frontdesk.jsx';
@@ -336,6 +338,7 @@ export function Schedule() {
                   {timingOf(flow?.byId[a.id]) ? <StatusChip tone={flow.byId[a.id].tone}>{timingOf(flow.byId[a.id])}</StatusChip>
                     : <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>}
                 </button>
+                {nextOn() && <QuickStep a={a} wrap="px-4 pb-3 -mt-1" className="!h-10 w-full justify-center" />}
               </li>
             ))}
           </ul>
@@ -356,7 +359,7 @@ export function BookVisit() {
   const [params] = useSearchParams();
   // نسخة من ميعاد قديم: نفس المريض والأخصائي والساعة، بعدها بأسبوع
   const copy = useRow('appointments', nextOn() ? params.get('copy') : null);
-  const { clinic, me, clinicId } = useApp();
+  const { clinic, me, clinicId, can } = useApp();
   const appts = useTable('appointments');
   const { patients, therapists, services, staffById } = useLookups();
   const nav = useNavigate();
@@ -424,15 +427,27 @@ export function BookVisit() {
       && new Date(a.starts_at) < e && new Date(a.ends_at) > s));
   }, [slot, extraIds, appts, staffRows, apptId]);
 
-  const pickService = (id) => {
-    const sv = services.find((s) => s.id === id);
-    setF({ ...f, service_id: id, minutes: sv?.default_minutes || f.minutes, ...(nextOn() && sv ? { kind: kindOf(sv) } : {}) });
+  const serviceFields = (id) => { const sv = services.find((s) => s.id === id); return { service_id: id, minutes: sv?.default_minutes || f.minutes, ...(nextOn() && sv ? { kind: kindOf(sv) } : {}) }; };
+  const pickService = (id) => setF({ ...f, ...serviceFields(id) });
+
+  // مريض جديد من نفس الشاشة: الملف بيتفتح مع حفظ الحجز
+  const canAdd = nextOn() && !existing && can('patients.edit');
+  const [np, setNp] = useState(null);
+  const [before, setBefore] = useState(null); // الخدمة قبل ما نختار التقييم لوحدنا
+  const [more, setMore] = useState(() => !nextOn() || !!params.get('room') || !!(existing || copy)?.resource_ids?.length || !!existing?.case_id);
+  const asNew = () => {
+    const sv = !f.service_id && services.find((s) => s.active && kindOf(s) === 'assessment');
+    setBefore({ auto: sv?.id || '', was: { service_id: f.service_id, kind: f.kind, minutes: f.minutes } }); setErrors({});
+    setF({ ...f, patient_id: '', ...(sv ? serviceFields(sv.id) : f.service_id ? {} : { kind: 'assessment' }) }); setNp(newPatient(q)); setGroupOthers([]);
+  };
+  const asExisting = (p) => {
+    setF({ ...f, ...(before && !before.was.service_id && f.service_id === before.auto ? before.was : {}), ...(p ? { patient_id: p.id, therapist_id: f.therapist_id || p.primary_therapist_id || '' } : {}) }); setNp(null); setErrors({}); setQ('');
   };
 
   const save = (e) => {
     e.preventDefault();
     const er = {};
-    if (!f.patient_id) er.patient = t('required');
+    if (np) Object.assign(er, newPatientErrors(np)); else if (!f.patient_id) er.patient = t('required');
     if (!existing && patients.find((p) => p.id === f.patient_id)?.status === 'discharged') er.patient = t('patient_discharged_note');
     if (!f.minutes || f.minutes < 5 || f.minutes > 480) er.minutes = t('minutes_range');
     setErrors(er);
@@ -443,7 +458,8 @@ export function BookVisit() {
     // جلسة جماعية: نفس الدكتور مع كذا مريض في نفس الوقت، فالتداخل مقصود.
     const group = !existing && groupOthers.length > 0;
     const groupId = group ? crypto.randomUUID() : (existing?.group_session_id || null);
-    const row = { patient_id: f.patient_id, therapist_id: f.therapist_id || null, service_id: f.service_id || null, kind: f.kind,
+    const pid0 = np ? addPatient(np, f.therapist_id || (can('patients.view_all') ? null : me?.id)) : f.patient_id;
+    const row = { patient_id: pid0, therapist_id: f.therapist_id || null, service_id: f.service_id || null, kind: f.kind,
       starts_at: starts, ends_at: ends, notes: f.notes.trim() || null, allow_overlap: !!overlap || group || !!groupId };
     if (nextOn()) { row.resource_ids = x.resource_ids; row.case_id = x.case_id || null; }
     const later = nextOn() && !existing ? laterDates(f, x, holidays).dates : [];
@@ -455,13 +471,13 @@ export function BookVisit() {
       sync.update('appointments', existing.id, patch);
       ids = [existing.id];
     } else {
-      ids = [f.patient_id, ...groupOthers].map((pid) => sync.insert('appointments', {
+      ids = [pid0, ...groupOthers].map((pid) => sync.insert('appointments', {
         ...row, patient_id: pid, status: 'scheduled', group_session_id: groupId,
       }).id);
       for (const d of later) {
         const s = toTimestamp(d, f.time); const e = new Date(new Date(s).getTime() + Number(f.minutes) * 60000);
         const gid = group ? crypto.randomUUID() : null;
-        for (const pid of [f.patient_id, ...groupOthers]) ids.push(sync.insert('appointments', { ...row, patient_id: pid, status: 'scheduled', group_session_id: gid, starts_at: s, ends_at: e.toISOString(),
+        for (const pid of [pid0, ...groupOthers]) ids.push(sync.insert('appointments', { ...row, patient_id: pid, status: 'scheduled', group_session_id: gid, starts_at: s, ends_at: e.toISOString(),
           allow_overlap: group || !!clashOf({ appts, staffRows, member: f.therapist_id, s: new Date(s), e }) }).id);
       }
       if (nextOn() && params.get('wait')) sync.update('waitlist', params.get('wait'), { status: 'booked' });
@@ -483,6 +499,13 @@ export function BookVisit() {
       <form onSubmit={save} className="panel panel-pad space-y-4" noValidate>
         <div>
           <span className="label">{t('patient')} <span className="text-bad-600">*</span></span>
+          {canAdd && !selected && (
+            <div className="flex gap-1.5 mb-2" role="group" aria-label={t('patient')}>
+              <button type="button" className={chipBtn(!np)} aria-pressed={!np} onClick={() => np && asExisting()}>{T('Existing patient', 'مريض موجود')}</button>
+              <button type="button" className={chipBtn(!!np)} aria-pressed={!!np} onClick={() => !np && asNew()}>{T('New patient', 'مريض جديد')}</button>
+            </div>
+          )}
+          {np && <NewPatientFields np={np} setNp={setNp} errors={errors} onExisting={asExisting} />}
           {selected ? (
             <div className="flex items-center justify-between gap-2 field min-h-11 py-2">
               <span className="truncate">{patientName(selected)} <span className="muted ltr">{selected.file_number}</span></span>
@@ -491,7 +514,7 @@ export function BookVisit() {
           ) : null}
           {selected?.status === 'on_hold' && <p role="note" className="chip chip-bad mt-2 whitespace-normal">{t('clinical_hold_note')}</p>}
           {selected?.status === 'discharged' && !existing && <div role="alert" className="error-text mt-1">{t('patient_discharged_note')}</div>}
-          {selected ? null : (
+          {selected || np ? null : (
             <>
               <input className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('find_patient')} aria-invalid={errors.patient ? 'true' : undefined} />
               {matches.length > 0 && (
@@ -504,7 +527,8 @@ export function BookVisit() {
                 </ul>
               )}
               {errors.patient && <div className="error-text">{errors.patient}</div>}
-              <Link to={nextOn() ? '/patients/new?book=1' : '/patients/new'} className="text-label-s text-teal-strong hover:underline mt-1 inline-block">+ {t('new_patient')}</Link>
+              {canAdd ? q.trim() && !matches.length && <button type="button" className="btn-secondary btn-sm mt-2" onClick={asNew}>+ {T('Not on file: new patient', 'مش متسجل: مريض جديد')} «{q.trim()}»</button>
+                : <Link to="/patients/new" className="text-label-s text-teal-strong hover:underline mt-1 inline-block">+ {t('new_patient')}</Link>}
             </>
           )}
         </div>
@@ -516,10 +540,10 @@ export function BookVisit() {
           <Input label={t('date')} type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required />
           <Input label={t('start_time')} type="time" step="300" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} required />
           <Input label={t('duration_minutes')} type="number" min="5" max="480" step="5" value={f.minutes} onChange={(e) => setF({ ...f, minutes: Number(e.target.value) })} error={errors.minutes} />
-          <Select label={t('visit_kind')} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} options={VISIT_KINDS.map((k) => ({ value: k, label: t(`kind_${k}`) }))} />
+          {(more || !f.service_id) && <Select label={t('visit_kind')} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} options={VISIT_KINDS.map((k) => ({ value: k, label: t(`kind_${k}`) }))} />}
         </div>
         {/* أكتر من دكتور في نفس الجلسة: اختياري، لأي نوع عيادة. */}
-        {therapists.length > 1 && (
+        {therapists.length > 1 && (more || extraIds.length > 0) && (
           <div>
             <span className="label">{t('extra_therapists')}</span>
             <div className="flex flex-wrap gap-2" role="group" aria-label={t('extra_therapists')}>
@@ -535,7 +559,7 @@ export function BookVisit() {
           </div>
         )}
         {/* دكتور واحد مع كذا مريض في نفس الوقت: جلسة جماعية، بتتحجز مرة واحدة. */}
-        {!existing && f.patient_id && (
+        {!existing && f.patient_id && more && (
           <div>
             <span className="label">{t('group_patients')}</span>
             {groupOthers.length > 0 && (
@@ -568,8 +592,9 @@ export function BookVisit() {
         {/* The clinic's week and this therapist's shift. Warns, never refuses:
             a patient who can only come after closing is still a patient. */}
         <SlotWarnings warnings={slotWarnings} />
-        {nextOn() && <BookingExtras f={f} setF={setF} x={x} setX={setX} existing={existing} extraIds={extraIds} />}
+        {nextOn() && <BookingExtras f={f} setF={setF} x={x} setX={setX} existing={existing} extraIds={extraIds} more={more} />}
         <TextArea label={t('notes')} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} rows={2} />
+        {!more && <button type="button" className="btn-ghost btn-sm" aria-expanded="false" onClick={() => setMore(true)}>+ {T('More: room, repeat, group, second therapist', 'خيارات زيادة: غرفة، تكرار، جلسة جماعية، أخصائي تاني')}</button>}
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-secondary btn-md" onClick={() => nav(-1)}>{t('cancel')}</button>
           <button type="submit" className="btn-primary btn-md">{t('save')}</button>

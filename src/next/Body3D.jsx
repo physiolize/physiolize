@@ -9,7 +9,7 @@ import { Search, Layers, EyeOff, Undo2, Plus, Check } from 'lucide-react';
 import { WebGLRenderer, Scene, PerspectiveCamera, HemisphereLight, DirectionalLight, BufferGeometry, BufferAttribute, Mesh, MeshStandardMaterial, Raycaster, Vector2, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { searchKey } from '../lib/format.js';
-import { REGIONS, nm, sideName, T } from './catalog.js';
+import { REGIONS, nm, regionName, sideName, T } from './catalog.js';
 
 export const MODEL_VERSION = '2';
 const url = (f) => `${import.meta.env.BASE_URL}anatomy/${f}?v=${MODEL_VERSION}`;
@@ -105,7 +105,7 @@ const LEVELS = [['Surface', 'السطح'], ['Deeper', 'أعمق'], ['Deepest', '
 const scoreColor = (s) => (s >= 7 ? 0xd01f14 : s >= 4 ? 0xe07b00 : 0xff6a3d);
 const btn = (on) => `chip h-9 px-3 border shrink-0 ${on ? 'chip-brand border-brand-600' : 'bg-white dark:bg-night-elevated line title'}`;
 
-export default function Body3D({ sex = 'm', pains = [], onMark, region, side, disabled, onFail }) {
+export default function Body3D({ sex = 'm', pains = [], onMark, onRegion, region, side, disabled, onFail }) {
   const box = useRef(null); const stage = useRef(null); const shown = useRef(null);
   const [noBody, setNoBody] = useState(false);
   const [parts, setParts] = useState(null); const [sel, setSel] = useState(null); const [ghost, setGhost] = useState(false);
@@ -118,7 +118,7 @@ export default function Body3D({ sex = 'm', pains = [], onMark, region, side, di
       const body = await loadBody(sex, m).catch(() => { setNoBody(true); return loadBody('m', m); });
       if (!live || !box.current) return;
       try { stage.current = new Stage(box.current, m, body, pick); shown.current = sex; } catch { onFail?.('webgl'); return; }
-      if (region) stage.current.region(region, side);
+      if (region) stage.current.region(region, side === 'L' ? 'L' : 'R');
       if (import.meta.env.DEV) window.__stage = stage.current;
       setParts(m.meta.parts);
     }).catch(() => live && onFail?.('load'));
@@ -135,6 +135,11 @@ export default function Body3D({ sex = 'm', pains = [], onMark, region, side, di
     }).catch(() => live && setNoBody(true));
     return () => { live = false; };
   }, [sex, parts]); // eslint-disable-line react-hooks/exhaustive-deps
+  // المنطقة اتغيّرت من بره (الأساسيات أو نقل من تقييم قديم): الكاميرا تروح لها
+  useEffect(() => {
+    if (!parts || !region || region === focus) return;
+    setFocus(region); stage.current?.region(region, side === 'L' ? 'L' : 'R');
+  }, [region, parts]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const s = stage.current; if (!s) return;
     s.level = level; s.ghost = ghost && !!sel; s.hidden = new Set(hidden); s.marks = marked; s.sel = sel && `${sel.k}|${sel.s}`; s.paint();
@@ -145,6 +150,19 @@ export default function Body3D({ sex = 'm', pains = [], onMark, region, side, di
   const label = (p) => [T(p.en, p.ar), sideName(p.s)].filter(Boolean).join(' · ');
   return (
     <div className="space-y-3">
+      <div className="tabs-scroll flex gap-1.5 overflow-x-auto">
+        <button type="button" className={btn(!focus)} onClick={() => { setFocus(''); stage.current?.whole(); }}>{T('Whole body', 'الجسم كله')}</button>
+        {REGIONS.map((r) => <button key={r[0]} type="button" className={btn(focus === r[0])} aria-pressed={focus === r[0]} onClick={() => { setFocus(r[0]); stage.current?.region(r[0], side === 'L' ? 'L' : 'R'); if (!region && !disabled) onRegion?.(r[0]); }}>{nm(r)}</button>)}
+      </div>
+      {/* أول منطقة بتتسجل لوحدها. بعد كده التنقل فرجة بس، والتغيير بضغطة مقصودة */}
+      {onRegion && !disabled && region && focus && focus !== region && <p className="text-body-s muted">{T(`This assessment is for: ${regionName(region)}.`, `التقييم متسجل على: ${regionName(region)}.`)} <button type="button" className="btn-secondary btn-sm ms-1" onClick={() => onRegion(focus)}>{T(`Make it ${regionName(focus)}`, `خليه ${regionName(focus)}`)}</button></p>}
+      <div className="relative rounded-field border line overflow-hidden bg-white dark:bg-night-elevated ltr">
+        <div ref={box} className="w-full h-[52vh] min-h-[340px] max-h-[620px]" role="img" aria-label={T('3D body model. Use the search box to choose by name.', 'نموذج الجسم. تقدر تختار بالاسم من خانة البحث.')} />
+        {!parts && <div className="absolute inset-0 grid place-items-center muted text-body-s" role="status">{T('Loading the model…', 'النموذج بيتحمّل…')}</div>}
+        <div className="absolute top-2 left-2 flex flex-col gap-1.5">
+          {[['front', 'Front', 'قدام'], ['back', 'Back', 'ورا'], ['right', 'Right', 'يمين'], ['left', 'Left', 'شمال']].map((v) => <button key={v[0]} type="button" className="chip h-8 px-2.5 bg-white/90 dark:bg-night-bg/90 border line title" onClick={() => stage.current?.view(v[0])}>{T(v[1], v[2])}</button>)}
+        </div>
+      </div>
       <div className="relative">
         <Search size={16} className="absolute top-3.5 start-3 muted" aria-hidden="true" />
         <input className="field !ps-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder={T('Search a muscle, bone or ligament', 'ابحث عن عضلة أو عظمة أو رباط')} aria-label={T('Search a muscle, bone or ligament', 'ابحث عن عضلة أو عظمة أو رباط')} />
@@ -154,17 +172,6 @@ export default function Body3D({ sex = 'm', pains = [], onMark, region, side, di
               <span className="text-body-s title">{label(p)}</span> <span className="text-caption muted"><bdi>{T(p.ar, p.en)}</bdi></span></button></li>)}
           </ul>
         )}
-      </div>
-      <div className="tabs-scroll flex gap-1.5 overflow-x-auto">
-        <button type="button" className={btn(!focus)} onClick={() => { setFocus(''); stage.current?.whole(); }}>{T('Whole body', 'الجسم كله')}</button>
-        {REGIONS.map((r) => <button key={r[0]} type="button" className={btn(focus === r[0])} aria-pressed={focus === r[0]} onClick={() => { setFocus(r[0]); stage.current?.region(r[0], side === 'L' ? 'L' : 'R'); }}>{nm(r)}</button>)}
-      </div>
-      <div className="relative rounded-field border line overflow-hidden bg-white dark:bg-night-elevated ltr">
-        <div ref={box} className="w-full h-[58vh] min-h-[360px] max-h-[620px]" role="img" aria-label={T('3D body model. Use the search box to choose by name.', 'نموذج الجسم. تقدر تختار بالاسم من خانة البحث.')} />
-        {!parts && <div className="absolute inset-0 grid place-items-center muted text-body-s" role="status">{T('Loading the model…', 'النموذج بيتحمّل…')}</div>}
-        <div className="absolute top-2 left-2 flex flex-col gap-1.5">
-          {[['front', 'Front', 'قدام'], ['back', 'Back', 'ورا'], ['right', 'Right', 'يمين'], ['left', 'Left', 'شمال']].map((v) => <button key={v[0]} type="button" className="chip h-8 px-2.5 bg-white/90 dark:bg-night-bg/90 border line title" onClick={() => stage.current?.view(v[0])}>{T(v[1], v[2])}</button>)}
-        </div>
       </div>
       {noBody && <p className="chip chip-warn whitespace-normal">{T('The female model needs a connection the first time it is opened, so the male one is shown.', 'نموذج الأنثى محتاج نت أول مرة يتفتح، فاللي ظاهر دلوقتي نموذج الذكر.')}</p>}
       <p className="text-caption muted">{T('Drag to turn, scroll or pinch to zoom, tap to choose.', 'اسحب عشان تلف، وقرّب بالعجلة أو بصباعين، واضغط عشان تختار.')}</p>

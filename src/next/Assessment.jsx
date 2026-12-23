@@ -44,7 +44,7 @@ export const testText = (x) => {
   return `${def ? def[1] : x.name}: ${[x.R && `${def?.[4] ? '' : `${sideName('R')} `}${r(x.R)}`, x.L && `${sideName('L')} ${r(x.L)}`].filter(Boolean).join('، ')}${x.note ? ` (${x.note})` : ''}`;
 };
 
-function Pains({ pains, setPains, disabled, region, side, sex, setSex }) {
+function Pains({ pains, setPains, disabled, region, side, sex, setSex, onRegion }) {
   // آخر طريقة اختارها الأخصائي على الجهاز ده بتفضل زي ما هي
   const [mode, setModeState] = useState(() => { try { return localStorage.getItem('physiolize:bodymode') || '3d'; } catch { return '3d'; } });
   const [failed, setFailed] = useState(false);
@@ -56,6 +56,13 @@ function Pains({ pains, setPains, disabled, region, side, sex, setSex }) {
   };
   const set = (i, patch) => setPains(pains.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   const three = mode === '3d' && !failed;
+  const look = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Chips label={T('Body view', 'شكل الجسم')} options={[['3d', '3D anatomy', 'نموذج 3D'], ['2d', 'Quick map', 'خريطة سريعة']]} value={three ? '3d' : '2d'} onChange={(v) => v && setMode(v)} />
+      <Chips label={T('Figure', 'الجسم')} options={[['m', 'Male', 'ذكر'], ['f', 'Female', 'أنثى']]} value={sex} onChange={(v) => v && setSex(v)} />
+      <span className="text-caption muted">{three ? T('Pick the exact muscle, bone or ligament.', 'اختار العضلة أو العظمة أو الرباط بالاسم.') : T('Tap the area where the patient points.', 'اضغط على المكان اللي المريض بيشاور عليه.')}</span>
+    </div>
+  );
   const list = (
     <div className={three && pains.length > 1 ? 'grid gap-3 md:grid-cols-2 items-start' : 'space-y-3'}>
       {pains.length === 0 && <Empty title={T('Nothing marked yet', 'لسه مفيش حاجة متعلّمة')} />}
@@ -80,22 +87,19 @@ function Pains({ pains, setPains, disabled, region, side, sex, setSex }) {
   );
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Chips label={T('Body view', 'شكل الجسم')} options={[['3d', '3D anatomy', 'نموذج 3D'], ['2d', 'Quick map', 'خريطة سريعة']]} value={three ? '3d' : '2d'} onChange={(v) => v && setMode(v)} />
-        <Chips label={T('Figure', 'الجسم')} options={[['m', 'Male', 'ذكر'], ['f', 'Female', 'أنثى']]} value={sex} onChange={(v) => v && setSex(v)} />
-        <span className="text-caption muted">{three ? T('Pick the exact muscle, bone or ligament.', 'اختار العضلة أو العظمة أو الرباط بالاسم.') : T('Tap the area where the patient points.', 'اضغط على المكان اللي المريض بيشاور عليه.')}</span>
-      </div>
+      {!three && look}
       {failed && mode === '3d' && <p className="chip chip-warn whitespace-normal">{T('The 3D model could not open on this device, so here is the quick map.', 'النموذج ما اتفتحش على الجهاز ده، فدي الخريطة السريعة.')}</p>}
       <div className={`grid gap-5 items-start ${three ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]'}`}>
         {three ? (
           <Suspense fallback={<p className="muted text-body-s" role="status">{T('Loading the model…', 'النموذج بيتحمّل…')}</p>}>
-            <Body3D sex={sex} pains={pains} region={region} side={side} disabled={disabled} onFail={() => setFailed(true)} onMark={(p) => push({ struct: p.k, en: p.en, ar: p.ar, kind: p.t, side: p.s, role: 'source' })} />
+            <Body3D sex={sex} pains={pains} onRegion={onRegion} region={region} side={side} disabled={disabled} onFail={() => setFailed(true)} onMark={(p) => push({ struct: p.k, en: p.en, ar: p.ar, kind: p.t, side: p.s, role: 'source' })} />
           </Suspense>
         ) : (
           <Suspense fallback={<p className="muted text-body-s" role="status">{T('Loading…', 'بيتحمّل…')}</p>}>
             <BodyMap sex={sex} pains={pains} onPick={(zone, sd) => push({ zone, side: sd })} disabled={disabled} />
           </Suspense>
         )}
+        {three && look}
         {list}
       </div>
     </div>
@@ -288,6 +292,8 @@ export default function Assessment() {
     { id: 'problems', title: T('Problems and goals', 'المشاكل والأهداف'), done: (a.x_problems || []).some((p) => p.problem?.trim()) || !!f.goals, summary: (a.x_problems || []).length ? (a.x_problems || []).filter((p) => p.problem).map((p) => `${p.problem}${ARROW()}${(p.goals || []).filter((g) => g.text).map((g) => `${g.text} (${pick(GOAL_STATUS, g.status || 'open')})`).join('، ')}`) : [f.goals] },
     { id: 'plan', title: t('plan'), done: !!f.plan?.trim(), summary: [f.plan] },
   ].filter(Boolean);
+  // وانت شغّال: المجسم أول حاجة قدامك. وانت بتقرا: الترتيب العادي
+  if (!disabled) sections.unshift(...sections.splice(sections.findIndex((s) => s.id === 'pain'), 1));
   const sec = useSections(disabled ? [] : ['basics', 'history', 'pain', 'template']);
 
   const save = (status) => {
@@ -382,9 +388,9 @@ export default function Assessment() {
     history: () => <HistoryFields row={history} draft={f.hist} setDraft={(v) => setF({ ...f, hist: v })} disabled={disabled} />,
     pain: () => (
       <>
-        <PainScale label={`${t('pain_score')}${prev?.pain_score != null ? ` — ${T('last time', 'المرة اللي فاتت')} ${prev.pain_score}/10` : ''}`} value={f.pain_score} onChange={(v) => !disabled && setF({ ...f, pain_score: v })} />
-        <Pains pains={a.x_pains || []} setPains={(v) => setA({ x_pains: v })} disabled={disabled} region={a.x_region} side={a.x_side}
+        <Pains pains={a.x_pains || []} setPains={(v) => setA({ x_pains: v, ...(!a.x_side && v.length > (a.x_pains || []).length && ['R', 'L'].includes(v.at(-1)?.side) ? { x_side: v.at(-1).side } : {}) })} onRegion={(r) => setA({ x_region: r })} disabled={disabled} region={a.x_region} side={a.x_side}
           sex={sex} setSex={(v) => { setBody(v); if (!disabled) setA({ x_body: v }); }} />
+        <PainScale label={`${t('pain_score')}${prev?.pain_score != null ? ` — ${T('last time', 'المرة اللي فاتت')} ${prev.pain_score}/10` : ''}`} value={f.pain_score} onChange={(v) => !disabled && setF({ ...f, pain_score: v })} />
       </>
     ),
     template: () => <div className="next-template space-y-4"><TemplateFields schema={template?.schema} answers={a} setAnswers={(v) => setF({ ...f, answers: v })} disabled={disabled} /></div>,

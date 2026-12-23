@@ -7,7 +7,7 @@ import { t, L, getLang } from '../lib/i18n.js';
 import { fullName, patientName, patientOtherName, personName, age, fmtDate, localDateOf, today, downloadCsv, searchKey, dropNameCopies } from '../lib/format.js';
 import { nextOn } from '../lib/flags.js';
 import { inBranch } from '../lib/branch.js';
-import { SOURCES } from '../next/front.js';
+import { SOURCES, splitName } from '../next/front.js';
 import { opts } from '../next/shared.jsx';
 import { T } from '../next/catalog.js';
 import { PATIENT_STATUS, CONDITION_GROUPS, conditionGroupLabel, label, tone } from '../lib/labels.js';
@@ -143,10 +143,10 @@ export function PatientForm() {
   const [f, setF] = useState(() => {
     if (existing) return { ...fields(), ...Object.fromEntries(Object.entries(dropNameCopies(existing, ['first_name', 'last_name'])).map(([k, v]) => [k, v ?? ''])) };
     const from = request || lead;
-    const words = from ? from.name.trim().split(/\s+/) : [];
+    const { first, last } = splitName(from?.name);
     const latin = from && /^[\x20-\x7e]+$/.test(from.name);
     const src = from && SOURCES.some((s) => s[0] === from.source) ? from.source : request ? 'website' : '';
-    return { ...fields(), ...(from ? { [latin ? 'first_name_en' : 'first_name_ar']: words[0] || '', [latin ? 'last_name_en' : 'last_name_ar']: words.slice(1).join(' '), phone: from.phone || '', referral_source: src } : {}), primary_therapist_id: can('patients.view_all') ? '' : me?.id || '' };
+    return { ...fields(), ...(from ? { [latin ? 'first_name_en' : 'first_name_ar']: first, [latin ? 'last_name_en' : 'last_name_ar']: last, phone: from.phone || '', referral_source: src } : {}), primary_therapist_id: can('patients.view_all') ? '' : me?.id || '' };
   });
   const [h, setH] = useState(() => ({ chronic_conditions: '', past_surgeries: '', medications: '', allergies: '', precautions: '', personal_history: '', present_history: '', special_history: '', ...(history || {}), precaution_flags: history?.precaution_flags || [] }));
   const [consent, setConsent] = useState(!!existing?.consent_given_at);

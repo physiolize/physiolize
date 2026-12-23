@@ -78,7 +78,7 @@ function Row({ row, onOpen }) {
         <div className="flex flex-wrap gap-2 mt-2">
           {stage === 'expected' && <button type="button" className="btn-secondary btn-sm" onClick={step.arrive}><LogIn size={15} />{t('flow_arrived')}</button>}
           {stage === 'waiting' && <>
-            <button type="button" className={sheet ? 'btn-secondary btn-sm' : 'btn-primary btn-sm'} onClick={step.start}><Play size={15} />{t('flow_start')}</button>
+            {!sheet && <button type="button" className="btn-primary btn-sm" onClick={step.start}><Play size={15} />{t('flow_start')}</button>}
             <button type="button" className="btn-ghost btn-sm" onClick={step.undoArrive}><Undo2 size={15} />{t('flow_undo')}</button></>}
           {stage === 'treating' && <>
             <button type="button" className="btn-primary btn-sm" onClick={step.finish}><Check size={15} />{t('flow_finish')}</button>
