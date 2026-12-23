@@ -47,14 +47,15 @@ export function NewPatientFields({ np, setNp, errors, onExisting }) {
   );
 }
 
-/** الخطوة الجاية للميعاد، زرار واحد على الجدول: حضر، وبعدها ابدأ التقييم أو نوت الجلسة. النهارده بس. */
-export function QuickStep({ a, compact, wrap, className = '' }) {
-  const { can } = useApp(); const nav = useNavigate(); const sheets = useSheet(); const step = useFlowSteps(a);
+/** الخطوة الجاية للميعاد، زرار واحد على الجدول: حضر، وبعدها ابدأ التقييم أو نوت الجلسة. النهارده بس.
+ *  المريض الموقوف علاجيًا: onOpen بيفتح نافذة الميعاد عشان التحذير يتقري قبل الشيت. */
+export function QuickStep({ a, onOpen, compact, wrap, className = '' }) {
+  const { can } = useApp(); const { patientById } = useLookups(); const nav = useNavigate(); const sheets = useSheet(); const step = useFlowSteps(a);
   if (localDateOf(a.starts_at) !== today()) return null;
   const arrive = a.status === 'scheduled' && can('schedule.edit'); const sheet = a.status === 'checked_in' && can('clinical.edit') ? sheets(a).main : null;
   if (!arrive && !sheet) return null;
   const Icon = arrive ? LogIn : ClipboardList; const text = arrive ? T('Arrived', 'حضر') : sheet.label;
-  const go = (e) => { e.stopPropagation(); if (arrive) return step.arrive(); if (!a.started_at && can('schedule.edit')) step.start(); return nav(sheet.to); };
+  const go = (e) => { e.stopPropagation(); if (arrive) return step.arrive(); if (onOpen && patientById[a.patient_id]?.status === 'on_hold') return onOpen(a); if (!a.started_at && can('schedule.edit')) step.start(); return nav(sheet.to); };
   const button = (
     <button type="button" data-step={a.id} title={text} aria-label={compact ? text : undefined} onPointerDown={(e) => e.stopPropagation()} onClick={go}
       className={`inline-flex items-center gap-1 rounded-md px-2 h-7 text-label-s whitespace-nowrap shadow-card ${arrive ? 'bg-white text-brand-600 border border-brand-600 dark:bg-night-bg dark:text-white' : 'bg-brand-600 text-white'} ${className}`}>

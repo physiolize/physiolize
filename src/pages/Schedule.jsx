@@ -338,7 +338,7 @@ export function Schedule() {
                   {timingOf(flow?.byId[a.id]) ? <StatusChip tone={flow.byId[a.id].tone}>{timingOf(flow.byId[a.id])}</StatusChip>
                     : <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>}
                 </button>
-                {nextOn() && <QuickStep a={a} wrap="px-4 pb-3 -mt-1" className="!h-10 w-full justify-center" />}
+                {nextOn() && <QuickStep a={a} onOpen={setOpen} wrap="px-4 pb-3 -mt-1" className="!h-10 w-full justify-center" />}
               </li>
             ))}
           </ul>

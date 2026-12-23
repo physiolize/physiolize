@@ -20,6 +20,7 @@ const Body3D = lazy(() => import('./Body3D.jsx').catch(() => ({ default: NoModel
 const BodyMap = lazy(() => import('./BodyMap.jsx'));
 function NoModel({ onFail }) { useEffect(() => { onFail('load'); }, []); return null; } // eslint-disable-line react-hooks/exhaustive-deps
 const GROUP_REGION = { Spine: 'back', Shoulder: 'shoulder', Knee: 'knee', Hip: 'hip', 'Foot and ankle': 'ankle', 'Elbow and hand': 'elbow' };
+const groupOf = (r) => ({ neck: 'Spine', wrist: 'Elbow and hand' })[r] || Object.keys(GROUP_REGION).find((k) => GROUP_REGION[k] === r);
 const guessType = (p) => {
   const g = (p?.condition_group || '').toLowerCase();
   if (g.includes('neuro')) return 'neurological';
@@ -44,7 +45,7 @@ export const testText = (x) => {
   return `${def ? def[1] : x.name}: ${[x.R && `${def?.[4] ? '' : `${sideName('R')} `}${r(x.R)}`, x.L && `${sideName('L')} ${r(x.L)}`].filter(Boolean).join('، ')}${x.note ? ` (${x.note})` : ''}`;
 };
 
-function Pains({ pains, setPains, disabled, region, side, sex, setSex, onRegion }) {
+function Pains({ pains, setPains, disabled, region, side, sex, setSex, onRegion, regionGuess }) {
   // آخر طريقة اختارها الأخصائي على الجهاز ده بتفضل زي ما هي
   const [mode, setModeState] = useState(() => { try { return localStorage.getItem('physiolize:bodymode') || '3d'; } catch { return '3d'; } });
   const [failed, setFailed] = useState(false);
@@ -92,7 +93,7 @@ function Pains({ pains, setPains, disabled, region, side, sex, setSex, onRegion 
       <div className={`grid gap-5 items-start ${three ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]'}`}>
         {three ? (
           <Suspense fallback={<p className="muted text-body-s" role="status">{T('Loading the model…', 'النموذج بيتحمّل…')}</p>}>
-            <Body3D sex={sex} pains={pains} onRegion={onRegion} region={region} side={side} disabled={disabled} onFail={() => setFailed(true)} onMark={(p) => push({ struct: p.k, en: p.en, ar: p.ar, kind: p.t, side: p.s, role: 'source' })} />
+            <Body3D sex={sex} pains={pains} onRegion={onRegion} regionGuess={regionGuess} region={region} side={side} disabled={disabled} onFail={() => setFailed(true)} onMark={(p) => push({ struct: p.k, en: p.en, ar: p.ar, kind: p.t, side: p.s, role: 'source' })} />
           </Suspense>
         ) : (
           <Suspense fallback={<p className="muted text-body-s" role="status">{T('Loading…', 'بيتحمّل…')}</p>}>
@@ -240,12 +241,14 @@ export default function Assessment() {
   const { me, can } = useApp();
   const nav = useNavigate();
   const toast = useToast();
-  const draftKey = `${me?.id}:assessment:${noteId || patient?.id}`;
   // الميعاد اللي الشيت ده بتاعه: من الرابط، أو ميعاد نفس اليوم
   const appt = appts.find((x) => x.id === params.get('appt'));
+  // حالة تانية = مشكلة تانية: مسودتها لوحدها، ومنطقة وتشخيص الملف مش بتوعها
+  const other = params.get('case') || appt?.case_id; const fresh = other ? null : patient;
+  const draftKey = `${me?.id}:assessment:${noteId || `${patient?.id}${other ? `:${other}` : ''}`}`;
   const [f, setF] = useState(() => readAutosave(draftKey, existing?.updated_at) || (existing ? { ...existing } : {
     condition_type: guessType(patient), assessed_on: appt ? localDateOf(appt.starts_at) : today(), pain_score: null, rom: [], strength: [], functional_scores: [], goals: '', plan: '',
-    answers: { x_region: GROUP_REGION[patient?.condition_group] || null, x_medical_dx: patient?.diagnosis || '' },
+    answers: { x_region: GROUP_REGION[fresh?.condition_group] || null, x_medical_dx: fresh?.diagnosis || '' },
   }));
   const editable = !existing || (existing.status === 'draft' && existing.author_id === me?.id);
   const disabled = !editable || !can('clinical.edit');
@@ -258,6 +261,9 @@ export default function Assessment() {
   const [bodyPick, setBody] = useState(null);
   const caseId = (existing ? existing.case_id : params.get('case') || appt?.case_id) || '';
   const sex = bodyPick || a.x_body || (patient?.gender === 'female' ? 'f' : 'm');
+  // المنطقة اللي جاية من ملف المريض اقتراح بس، لحد ما الأخصائي يختار بنفسه
+  const [regionPicked, setRegionPicked] = useState(!!existing || (!!a.x_region && a.x_region !== GROUP_REGION[patient?.condition_group]));
+  const pickRegion = (r) => { setRegionPicked(true); setA({ x_region: r }); };
   const setA = (patch) => setF((s) => ({ ...s, answers: { ...(s.answers || {}), ...patch } }));
 
   // النوت القديمة بتفضل بالشيت اللي اتكتبت بيه، حتى لو المركز عدّل الشيت بعدها.
@@ -309,8 +315,11 @@ export default function Assessment() {
     if (existing) sync.update('assessments', existing.id, row); else sync.insert('assessments', { ...row, author_id: me?.id, ...(caseId ? { case_id: caseId } : {}) });
     saveHistory(patient.id, history, f.hist);
     // التشخيص بييجي من هنا لملف المريض، مش من الاستقبال
-    const dx = (a.x_medical_dx || a.x_treating_dx || '').trim(); const group = Object.keys(GROUP_REGION).find((k) => GROUP_REGION[k] === a.x_region);
-    const file = { ...(dx && dx !== patient.diagnosis ? { diagnosis: dx } : {}), ...(!patient.condition_group && group ? { condition_group: group } : {}) };
+    const dx = (a.x_medical_dx || a.x_treating_dx || '').trim(); const group = groupOf(a.x_region);
+    // الفاضي بيتملي على طول. اللي مكتوب قبل كده ما بيتغيّرش غير بتوقيع، وعلى الحالة الأساسية بس. وتصنيف زي «أعصاب» أو «أطفال» مش منطقة، فما بيتلمسش
+    const over = status === 'signed' && !caseId;
+    const file = { ...(dx && dx !== patient.diagnosis && (!patient.diagnosis || over) ? { diagnosis: dx } : {}),
+      ...(group && group !== patient.condition_group && (!patient.condition_group || (over && GROUP_REGION[patient.condition_group])) ? { condition_group: group } : {}) };
     if (can('patients.edit') && Object.keys(file).length) sync.update('patients', patient.id, file);
     const visit = appt || appts.find((x) => x.patient_id === patient.id && x.kind === 'assessment' && x.status === 'checked_in' && localDateOf(x.starts_at) === f.assessed_on);
     if (status === 'signed' && visit && ['scheduled', 'checked_in'].includes(visit.status) && can('schedule.edit')) sync.update('appointments', visit.id, { status: 'completed' });
@@ -353,6 +362,7 @@ export default function Assessment() {
   const doCarry = () => {
     const tpl = Object.fromEntries((template?.schema?.sections || []).flatMap((s) => s.fields).filter((x) => !['red_flags', 'red_flag_action'].includes(x.key) && pa[x.key] != null).map((x) => [x.key, pa[x.key]]));
     const c = (k) => carry.includes(k);
+    setRegionPicked(true);
     setF((s) => ({ ...s, condition_type: prev.condition_type || s.condition_type, plan: c('plan') ? prev.plan || '' : s.plan, answers: { ...s.answers, x_reassess_of: prev.id, x_region: pa.x_region || s.answers?.x_region, x_side: pa.x_side || null,
       ...(c('history') ? { ...tpl, x_medical_dx: pa.x_medical_dx || s.answers?.x_medical_dx, x_treating_dx: pa.x_treating_dx || '', x_patient_goal: pa.x_patient_goal || '' } : {}),
       ...(c('pain') ? { x_pains: (pa.x_pains || []).map((p) => ({ ...p, score: null })) } : {}), ...(c('tests') ? { x_tests: pa.x_tests || [] } : {}), ...(c('problems') ? { x_problems: pa.x_problems || [] } : {}),
@@ -376,7 +386,7 @@ export default function Assessment() {
           <Select label={t('template')} value={f.condition_type} disabled={disabled} onChange={(e) => setF({ ...f, condition_type: e.target.value })} options={CONDITION_TYPES.map((c) => ({ value: c[0], label: conditionTypeLabel(c[0]) }))} />
           <Input label={t('date')} type="date" value={f.assessed_on} disabled={disabled} onChange={(e) => setF({ ...f, assessed_on: e.target.value })} />
         </div>
-        <div><span className="label">{T('Body region', 'منطقة الجسم')}</span><Chips label={T('Body region', 'منطقة الجسم')} options={REGIONS} value={a.x_region} disabled={disabled} onChange={(v) => setA({ x_region: v })} /></div>
+        <div><span className="label">{T('Body region', 'منطقة الجسم')}</span><Chips label={T('Body region', 'منطقة الجسم')} options={REGIONS} value={a.x_region} disabled={disabled} onChange={pickRegion} /></div>
         <div><span className="label">{T('Side', 'الجهة')}</span><Chips label={T('Side', 'الجهة')} options={[['R', 'Right', 'يمين'], ['L', 'Left', 'شمال'], ['B', 'Both', 'الجهتين']]} value={a.x_side} disabled={disabled} onChange={(v) => setA({ x_side: v })} /></div>
         <div className="grid sm:grid-cols-2 gap-4">
           <Input label={T('Medical diagnosis (from the doctor)', 'التشخيص الطبي (من الدكتور)')} dir="auto" value={a.x_medical_dx || ''} disabled={disabled} onChange={(e) => setA({ x_medical_dx: e.target.value })} />
@@ -388,7 +398,7 @@ export default function Assessment() {
     history: () => <HistoryFields row={history} draft={f.hist} setDraft={(v) => setF({ ...f, hist: v })} disabled={disabled} />,
     pain: () => (
       <>
-        <Pains pains={a.x_pains || []} setPains={(v) => setA({ x_pains: v, ...(!a.x_side && v.length > (a.x_pains || []).length && ['R', 'L'].includes(v.at(-1)?.side) ? { x_side: v.at(-1).side } : {}) })} onRegion={(r) => setA({ x_region: r })} disabled={disabled} region={a.x_region} side={a.x_side}
+        <Pains pains={a.x_pains || []} setPains={(v) => setA({ x_pains: v, ...(!a.x_side && v.length > (a.x_pains || []).length && ['R', 'L'].includes(v.at(-1)?.side) ? { x_side: v.at(-1).side } : {}) })} onRegion={pickRegion} regionGuess={!regionPicked} disabled={disabled} region={a.x_region} side={a.x_side}
           sex={sex} setSex={(v) => { setBody(v); if (!disabled) setA({ x_body: v }); }} />
         <PainScale label={`${t('pain_score')}${prev?.pain_score != null ? ` — ${T('last time', 'المرة اللي فاتت')} ${prev.pain_score}/10` : ''}`} value={f.pain_score} onChange={(v) => !disabled && setF({ ...f, pain_score: v })} />
       </>

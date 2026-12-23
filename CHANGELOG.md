@@ -15,6 +15,7 @@ Needs migration 20261223000032. With the switch off, nothing changes on screen o
 
 ## Unreleased: front desk and accounts (off by default, ?next=on)
 
+- The region from the patient file is only a suggestion: the first region the therapist picks on the 3D body wins. A draft, or a second case, no longer replaces the diagnosis already on the file; signing the main case does. A patient on clinical hold opens the visit window with the warning before the sheet.
 - Fewer steps: a new patient is added inside the booking form (name, phone, consent) and saved with the visit; the visit on the schedule carries one button, Arrived and then Start the assessment; the assessment opens on the 3D body, and picking a region there fills the region of the sheet. Rooms, repeats, groups and a second therapist moved under More.
 - From the visit to the right sheet: after check-in the visit window, today's queue, My day and the dashboard open the assessment for an assessment visit (or a first visit), and the session note for the rest. The visit kind follows the service.
 - Registering a patient asks for personal details only. Diagnosis, medical history and precautions are written in the assessment and saved to the patient file; the front desk no longer sees the diagnosis.

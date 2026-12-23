@@ -105,7 +105,7 @@ const LEVELS = [['Surface', 'السطح'], ['Deeper', 'أعمق'], ['Deepest', '
 const scoreColor = (s) => (s >= 7 ? 0xd01f14 : s >= 4 ? 0xe07b00 : 0xff6a3d);
 const btn = (on) => `chip h-9 px-3 border shrink-0 ${on ? 'chip-brand border-brand-600' : 'bg-white dark:bg-night-elevated line title'}`;
 
-export default function Body3D({ sex = 'm', pains = [], onMark, onRegion, region, side, disabled, onFail }) {
+export default function Body3D({ sex = 'm', pains = [], onMark, onRegion, regionGuess, region, side, disabled, onFail }) {
   const box = useRef(null); const stage = useRef(null); const shown = useRef(null);
   const [noBody, setNoBody] = useState(false);
   const [parts, setParts] = useState(null); const [sel, setSel] = useState(null); const [ghost, setGhost] = useState(false);
@@ -152,10 +152,10 @@ export default function Body3D({ sex = 'm', pains = [], onMark, onRegion, region
     <div className="space-y-3">
       <div className="tabs-scroll flex gap-1.5 overflow-x-auto">
         <button type="button" className={btn(!focus)} onClick={() => { setFocus(''); stage.current?.whole(); }}>{T('Whole body', 'الجسم كله')}</button>
-        {REGIONS.map((r) => <button key={r[0]} type="button" className={btn(focus === r[0])} aria-pressed={focus === r[0]} onClick={() => { setFocus(r[0]); stage.current?.region(r[0], side === 'L' ? 'L' : 'R'); if (!region && !disabled) onRegion?.(r[0]); }}>{nm(r)}</button>)}
+        {REGIONS.map((r) => <button key={r[0]} type="button" className={btn(focus === r[0])} aria-pressed={focus === r[0]} onClick={() => { setFocus(r[0]); stage.current?.region(r[0], side === 'L' ? 'L' : 'R'); if ((!region || regionGuess) && !disabled) onRegion?.(r[0]); }}>{nm(r)}</button>)}
       </div>
-      {/* أول منطقة بتتسجل لوحدها. بعد كده التنقل فرجة بس، والتغيير بضغطة مقصودة */}
-      {onRegion && !disabled && region && focus && focus !== region && <p className="text-body-s muted">{T(`This assessment is for: ${regionName(region)}.`, `التقييم متسجل على: ${regionName(region)}.`)} <button type="button" className="btn-secondary btn-sm ms-1" onClick={() => onRegion(focus)}>{T(`Make it ${regionName(focus)}`, `خليه ${regionName(focus)}`)}</button></p>}
+      {/* أول منطقة الأخصائي يختارها بتتسجل لوحدها، حتى لو الملف كان مقترح غيرها. بعد كده التنقل فرجة بس، والتغيير بضغطة مقصودة */}
+      {onRegion && !disabled && region && focus && focus !== region && <p role="note" className="rounded-field bg-warn-50 text-warn-700 dark:bg-[#3a2e12] dark:text-warn-100 px-3 py-2 text-body-s">{T(`This assessment is for: ${regionName(region)}.`, `التقييم متسجل على: ${regionName(region)}.`)} <button type="button" className="btn-secondary btn-sm ms-1" onClick={() => onRegion(focus)}>{T(`Make it ${regionName(focus)}`, `خليه ${regionName(focus)}`)}</button></p>}
       <div className="relative rounded-field border line overflow-hidden bg-white dark:bg-night-elevated ltr">
         <div ref={box} className="w-full h-[52vh] min-h-[340px] max-h-[620px]" role="img" aria-label={T('3D body model. Use the search box to choose by name.', 'نموذج الجسم. تقدر تختار بالاسم من خانة البحث.')} />
         {!parts && <div className="absolute inset-0 grid place-items-center muted text-body-s" role="status">{T('Loading the model…', 'النموذج بيتحمّل…')}</div>}
