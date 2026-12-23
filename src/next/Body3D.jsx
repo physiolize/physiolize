@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Layers, EyeOff, Undo2, Plus, Check } from 'lucide-react';
 import { WebGLRenderer, Scene, PerspectiveCamera, HemisphereLight, DirectionalLight, BufferGeometry, BufferAttribute, Mesh, MeshStandardMaterial, Raycaster, Vector2, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { getLang } from '../lib/i18n.js';
 import { searchKey } from '../lib/format.js';
 import { REGIONS, nm, regionName, sideName, T } from './catalog.js';
 
@@ -162,6 +163,19 @@ export default function Body3D({ sex = 'm', pains = [], onMark, onRegion, region
         <div className="absolute top-2 left-2 flex flex-col gap-1.5">
           {[['front', 'Front', 'قدام'], ['back', 'Back', 'ورا'], ['right', 'Right', 'يمين'], ['left', 'Left', 'شمال']].map((v) => <button key={v[0]} type="button" className="chip h-8 px-2.5 bg-white/90 dark:bg-night-bg/90 border line title" onClick={() => stage.current?.view(v[0])}>{T(v[1], v[2])}</button>)}
         </div>
+        {/* الاسم و«علّمها» فوق المجسم، عشان ما حدش ينزل يدوّر عليهم */}
+        <div className="absolute top-2 right-2 left-[5.5rem] flex justify-end pointer-events-none" aria-live="polite">
+          {sel ? (
+            <div dir={getLang() === 'ar' ? 'rtl' : 'ltr'} data-picked className="pointer-events-auto rounded-field border line bg-white/95 dark:bg-night-bg/95 shadow-card p-2 flex flex-wrap items-center gap-2 max-w-full">
+              <div className="min-w-0"><div className="text-label title">{label(sel)}</div><div className="text-caption muted">{T(...KIND[sel.t])} · <bdi>{T(sel.ar, sel.en)}</bdi></div></div>
+              <span className="flex items-center gap-1">
+                {!disabled && <button type="button" className="btn-primary btn-sm" disabled={has} onClick={() => onMark(sel)}>{has ? <Check size={15} /> : <Plus size={15} />}{has ? T('Marked', 'متعلّمة') : T('Mark it', 'علّمها')}</button>}
+                <button type="button" className="btn-ghost btn-icon" aria-pressed={ghost} title={ghost ? T('Solid', 'رجّع الباقي') : T('See through', 'شفّاف')} aria-label={ghost ? T('Solid', 'رجّع الباقي') : T('See through', 'شفّاف')} onClick={() => setGhost(!ghost)}><Layers size={16} /></button>
+                <button type="button" className="btn-ghost btn-icon" title={T('Hide, show what is under', 'اخفيها وشوف اللي تحتها')} aria-label={T('Hide, show what is under', 'اخفيها وشوف اللي تحتها')} onClick={() => { setHidden([...hidden, `${sel.k}|${sel.s}`]); setSel(null); }}><EyeOff size={16} /></button>
+              </span>
+            </div>
+          ) : parts && <span className="chip bg-white/90 dark:bg-night-bg/90 border line muted" dir="auto">{T('Tap any part to see its name.', 'اضغط على أي جزء عشان يظهر اسمه.')}</span>}
+        </div>
       </div>
       <div className="relative">
         <Search size={16} className="absolute top-3.5 start-3 muted" aria-hidden="true" />
@@ -179,14 +193,6 @@ export default function Body3D({ sex = 'm', pains = [], onMark, onRegion, region
         <span className="text-label-s muted me-1">{T('Depth', 'العمق')}</span>
         {LEVELS.map((l, i) => <button key={l[0]} type="button" aria-pressed={level === i} className={btn(level === i)} onClick={() => setLevel(i)}>{T(l[0], l[1])}</button>)}
         {hidden.length > 0 && <button type="button" className="btn-ghost btn-sm" onClick={() => setHidden(hidden.slice(0, -1))}><Undo2 size={14} />{T('Bring back the last', 'رجّع آخر واحدة')}</button>}
-      </div>
-      <div className="rounded-field border line p-3 min-h-[76px] flex flex-wrap items-center gap-3" aria-live="polite">
-        {sel ? (
-          <><div className="flex-1 min-w-[180px]"><div className="text-label title">{label(sel)}</div><div className="text-caption muted">{T(...KIND[sel.t])} · <bdi>{T(sel.ar, sel.en)}</bdi></div></div>
-            <button type="button" className="btn-ghost btn-sm" aria-pressed={ghost} onClick={() => setGhost(!ghost)}><Layers size={15} />{ghost ? T('Solid', 'رجّع الباقي') : T('See through', 'شفّاف')}</button>
-            <button type="button" className="btn-ghost btn-sm" onClick={() => { setHidden([...hidden, `${sel.k}|${sel.s}`]); setSel(null); }}><EyeOff size={15} />{T('Hide, show what is under', 'اخفيها وشوف اللي تحتها')}</button>
-            {!disabled && <button type="button" className="btn-primary btn-sm" disabled={has} onClick={() => onMark(sel)}>{has ? <Check size={15} /> : <Plus size={15} />}{has ? T('Marked', 'متعلّمة') : T('Mark it', 'علّمها')}</button>}</>
-        ) : <p className="text-body-s muted">{T('Tap any part to see its name.', 'اضغط على أي جزء عشان يظهر اسمه.')}</p>}
       </div>
       <p className="text-caption muted">{T('Joint ligaments and menisci are schematic. Model: ', 'أربطة المفاصل والغضاريف الهلالية رسم تخطيطي. النموذج: ')}<a className="underline" href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html" target="_blank" rel="noopener noreferrer"><bdi>BodyParts3D, © The Database Center for Life Science, CC BY 4.0</bdi></a>
         {sex === 'f' && <>{T('. Shaped on a female skeleton from ', '. ومضبوط على هيكل أنثى من ')}<a className="underline" href="https://humanatlas.io/3d-reference-library" target="_blank" rel="noopener noreferrer"><bdi>Human Reference Atlas, HuBMAP, CC BY 4.0</bdi></a>{T('; muscle size is estimated.', '، وحجم العضلات تقديري.')}</>}</p>
