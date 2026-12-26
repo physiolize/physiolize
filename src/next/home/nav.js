@@ -22,7 +22,7 @@ export function usePages() {
     return Object.fromEntries(Object.entries(P).filter(([, x]) => x[3]).map(([k, [to, label, icon, , badge]]) => [k, { key: k, to, label, icon, badge: badge || 0 }]));
   }, [can, me, pending.length, approve]);
 }
-const MENU = { reception: ['patients', 'follow', 'billing'], therapist: ['patients', 'schedule'], senior: ['patients', 'schedule', 'cosign'], accountant: ['billing', 'insurance', 'expenses', 'payroll'], manager: ['schedule', 'patients', 'team'], owner: ['money', 'team'] };
+const MENU = { reception: ['patients', 'follow', 'billing'], therapist: ['patients', 'schedule'], senior: ['patients', 'schedule', 'cosign'], accountant: ['billing', 'expenses', 'payroll', 'reports'], manager: ['schedule', 'patients', 'team'], owner: ['money', 'reports', 'team'] };
 export function useHat() {
   const { me, can, prefs, setPrefs, clinicId } = useApp();
   return useMemo(() => ({ hat: currentHat(me, can, prefs, clinicId), hats: hatsOf(me, can), own: ownHats(me), wear: (h) => setPrefs({ hat: { ...prefs.hat, [clinicId]: h } }) }), [me, can, prefs, setPrefs, clinicId]);

@@ -16,6 +16,7 @@ import { PayReview, SalaryExpenses } from '../components/PayReview.jsx';
 import { round2, priorBalance, entryNet } from '../lib/ledger.js';
 import { monthName } from '../components/DateField.jsx';
 import { GiveAdvanceButton } from '../components/Advance.jsx';
+import { PaidFrom, outOfDrawer } from '../components/PaidFrom.jsx';
 import { StaffHours } from '../components/Hours.jsx';
 import WorkDays from '../components/WorkDays.jsx';
 import { nextOn } from '../lib/flags.js';
@@ -431,6 +432,8 @@ function Debtors({ clinicId, cur, onClose }) {
 export function PayDialog({ rows, month, cur, entries, onClose, onPay }) {
   const ar = getLang() === 'ar';
   const [on, setOn] = useState(() => new Set(rows.filter((x) => x.net > 0).map((x) => x.r.membership_id)));
+  // آخر مرة اتدفعت منين بتتختار لوحدها
+  const [from, setFrom] = useState(() => [...entries].filter((e) => e.paid_from).sort((a, b) => String(b.paid_on).localeCompare(String(a.paid_on)))[0]?.paid_from || 'cash_outside');
   const picked = rows.filter((x) => on.has(x.r.membership_id));
   const total = round2(picked.reduce((s, x) => s + x.net, 0));
   const last = (id) => { const e = entries.find((x) => x.membership_id === id && x.period_month === addMonths(month, -1) && x.paid_on); return e ? entryNet(e) : null; };
@@ -438,7 +441,7 @@ export function PayDialog({ rows, month, cur, entries, onClose, onPay }) {
   return (
     <Modal wide title={t('pay_review_title', { month: `${monthName(Number(month.slice(5, 7)) - 1)} ${month.slice(0, 4)}` })} onClose={onClose}
       footer={<><button type="button" className="btn-secondary btn-md" onClick={onClose}>{t('back')}</button>
-        <button type="button" className="btn-primary btn-md" disabled={!picked.length} onClick={() => firstClick('pay', 3000) && onPay(on)}>{t('pay_confirm', { amount: money(total, cur), n: picked.length })}</button></>}>
+        <button type="button" className="btn-primary btn-md" disabled={!picked.length} onClick={() => firstClick('pay', 3000) && onPay(on, nextOn() ? from : null)}>{t('pay_confirm', { amount: money(total, cur), n: picked.length })}</button></>}>
       <p className="text-body-s muted mb-3">{t('pay_review_hint')}</p>
       <ul className="divide-y line">{rows.map((x) => { const before = last(x.r.membership_id); const diff = before == null ? 0 : round2(x.net - before); return (
         <li key={x.r.membership_id}><label className="flex items-center gap-3 py-2.5 cursor-pointer">
@@ -449,6 +452,7 @@ export function PayDialog({ rows, month, cur, entries, onClose, onPay }) {
             {Math.abs(diff) > 0 && before > 0 && Math.abs(diff) / before >= 0.1 && <span className="block text-caption text-warn-700">{t(diff > 0 ? 'pay_more_than' : 'pay_less_than', { amount: money(Math.abs(diff), cur) })}</span>}</span>
         </label></li>); })}</ul>
       <p className="flex justify-between text-title-3 title border-t line pt-3 mt-1"><span>{t('total')}</span><span className="tabular">{money(total, cur)}</span></p>
+      {nextOn() && <div className="mt-4"><PaidFrom value={from} onChange={setFrom} /></div>}
     </Modal>
   );
 }
@@ -508,12 +512,13 @@ export function usePayroll(month) {
 
   const setEdit = (id, k, v) => setEdits({ ...edits, [id]: { ...(edits[id] || {}), [k]: v } });
   // only = اللي اتعلّم عليهم بس، والباقي بيتحفظ من غير صرف.
-  const saveAll = (only) => {
+  const saveAll = (only, from) => {
     for (const x of rows.filter((y) => !y.paid)) {
-      const row = { base_salary: x.base, commission: x.commission, bonus: x.bonus, deductions: x.deductions, advance_deduction: x.advance, correction: x.correction, ...(only?.has(x.r.membership_id) ? { paid_on: today() } : {}) };
+      const row = { base_salary: x.base, commission: x.commission, bonus: x.bonus, deductions: x.deductions, advance_deduction: x.advance, correction: x.correction, ...(only?.has(x.r.membership_id) ? { paid_on: today(), ...(from ? { paid_from: from } : {}) } : {}) };
       if (x.e) sync.update('payroll_entries', x.e.id, row);
       else sync.insert('payroll_entries', { membership_id: x.r.membership_id, period_month: month, ...row });
     }
+    if (from === 'cash') outOfDrawer('salary', round2(rows.filter((x) => !x.paid && only.has(x.r.membership_id)).reduce((s, x) => s + x.net, 0)), `${monthName(Number(month.slice(5, 7)) - 1)} ${month.slice(0, 4)}`);
     setEdits({});
     toast(only ? t('pay_done', { n: only.size }) : t('saved'));
   };
@@ -610,7 +615,7 @@ export function Payroll() {
           <button type="button" className="btn-primary btn-md" onClick={() => setPaying(true)}>{t('pay_check')}</button>
         </div>
       )}
-      {paying && <PayDialog rows={rows.filter((x) => !x.paid)} month={month} cur={cur} entries={entries} onClose={() => setPaying(false)} onPay={(only) => { saveAll(only); setPaying(false); }} />}
+      {paying && <PayDialog rows={rows.filter((x) => !x.paid)} month={month} cur={cur} entries={entries} onClose={() => setPaying(false)} onPay={(only, from) => { saveAll(only, from); setPaying(false); }} />}
     </div>
   );
 }

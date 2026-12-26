@@ -12,7 +12,8 @@ import { PageHead, Panel, Stat, BarChart, Donut, CHART_COLORS, Empty } from '../
 
 const FrontReports = lazy(() => import('../next/FrontReports.jsx'));
 
-export default function Reports() {
+// inside: جوه تاب «أرقام التشغيل» في الشكل الجديد. العنوان فوقه، والفلوس ليها تقاريرها.
+export default function Reports({ inside }) {
   const saveFile = useExport();
   const { can, clinic, me } = useApp();
   const appts = useTable('appointments');
@@ -35,7 +36,7 @@ export default function Reports() {
   const scope = everyone ? picked : 'mine';
   const cur = clinic?.currency || 'EGP';
   const from = period === 'year' ? `${today().slice(0, 4)}-01-01` : addDays(today(), -Number(period));
-  const financial = can('reports.financial');
+  const financial = can('reports.financial') && !inside;
   // من غير صلاحية المرتبات ما نقدرش نخصمها، فالشاشة بتقول «قبل المرتبات» بدل صافي ناقص.
   const seesPay = can('payroll.view');
 
@@ -135,7 +136,7 @@ export default function Reports() {
 
   return (
     <div className="rise">
-      <PageHead title={t('reports')} subtitle={everyone ? undefined : t('reports_mine')}
+      <PageHead title={inside ? null : t('reports')} subtitle={everyone ? undefined : t('reports_mine')}
         actions={<>
           <select className="field w-auto" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label={t('date')}>
             <option value="30">{t('last_30')}</option><option value="90">{t('last_90')}</option><option value="year">{t('this_year')}</option>

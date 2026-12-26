@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased: financial reports (off by default, ?next=on)
+
+Needs migration 20261226000038, after 34, 35, 36 and 37.
+
+- Every invoice, payment, package session, expense, salary, advance, drawer move and stock move becomes a double entry on its own. Nobody writes books by hand, and every report is added up from the same entries, so two reports cannot disagree.
+- Statements: profit and loss (against the period before, or month by month), balance sheet, cash flow (with why profit and cash differ), trial balance, and the journal (one by one or by day, with a search and a filter by kind).
+- Accounts and what the centre owns: a statement for any account, the owner's equity, equipment with its depreciation and how much of its price its service has brought in, stock at the average price paid.
+- Owed: patients by age, insurers by age with what was not claimed yet, and packages that were paid and not finished.
+- Income and costs: by service, by source (the doctor who referred, insurance or cash, how they heard of the centre), by therapist, by branch, break-even in visits, key figures, money received by method day by day, expenses against the usual month, salaries, discounts and refunds and cancellations with who made them, VAT month by month.
+- Pressing a number opens what is behind it: the account, then the invoice or the patient.
+- Every report prints on the centre's paper and downloads as a real Excel file. "Excel for the accountant" puts all of them, with the general ledger, in one file. Each download is written in the activity log.
+- What the system cannot know is written in plain words: opening balances once, money the owner put in or took out, transfers, equipment, loans, bills not paid yet, and a manual entry for the accountant. Patients, insurers, packages, stock and the drawer cannot be written by hand, so totals always match their details.
+- Paying salaries and giving an advance ask where the money came from. "From the drawer" writes the drawer move too.
+- Same rules as the partners' share on the server: a session counts on the day of its invoice, a package with each session, VAT is not income. Stock counts when it is used, and equipment is spread over its working life.
+- A centre that never closes the drawer has one cash account, and a centre that writes its salaries as expenses is not charged for them twice.
+- Only people with the financial reports permission read any of this, and writing needs expenses too. A closed month stays closed.
+
 ## Unreleased: problems and tests for the place you choose (off by default, ?next=on)
 
 Needs migration 20261225000037, after 34, 35 and 36.

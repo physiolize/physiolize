@@ -73,7 +73,7 @@ export const TABLES = [
 readScreenFlagsFromUrl();
 if (nextOn()) TABLES.push({ name: 'note_addenda' }, { name: 'text_snippets' }, { name: 'care_templates' },
   ...['patient_cases', 'resources', 'staff_blocks', 'waitlist', 'patient_links', 'patient_credits', 'package_changes', 'insurance_approvals', 'leads', 'message_log',
-    'service_rates', 'staff_attendance', 'booking_settings', 'booking_requests', 'patient_merges'].map((name) => ({ name })),
+    'service_rates', 'staff_attendance', 'booking_settings', 'booking_requests', 'patient_merges', 'ledger_entries'].map((name) => ({ name })),
   // بصمة الرابط السيرفر ما بيطلعهاش، فالأعمدة مكتوبة بالاسم
   { name: 'intake_links', columns: 'id,clinic_id,patient_id,expires_at,submitted_at,data,reviewed_at,reviewed_by,created_by,created_at,updated_at,deleted_at' });
 const KEY = Object.fromEntries(TABLES.map((t) => [t.name, t.key || 'id']));

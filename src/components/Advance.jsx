@@ -5,7 +5,9 @@ import { sync } from '../lib/sync.js';
 import { supabase } from '../lib/supabase.js';
 import { t } from '../lib/i18n.js';
 import { personName, money, fmtDate, fmtDateTime } from '../lib/format.js';
+import { nextOn } from '../lib/flags.js';
 import { Empty, Modal, Select, Input, useToast } from './ui.jsx';
+import { PaidFrom, outOfDrawer } from './PaidFrom.jsx';
 
 /** Who may hand one out: whoever runs the staff, or whoever runs the money. */
 export function canGiveAdvance(can) {
@@ -22,6 +24,7 @@ function GiveAdvanceModal({ onClose }) {
   const [instalment, setInstalment] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  const [from, setFrom] = useState('cash_outside');
 
   const save = () => {
     const amt = Number(amount);
@@ -33,8 +36,9 @@ function GiveAdvanceModal({ onClose }) {
       id: crypto.randomUUID(), clinic_id: clinicId, membership_id: memberId,
       amount: amt, repay_kind: repayKind,
       instalment_amount: repayKind === 'instalments' ? inst : 0,
-      note: note.trim() || null, author_id: me?.id || null,
+      note: note.trim() || null, author_id: me?.id || null, ...(nextOn() ? { paid_from: from } : {}),
     });
+    if (nextOn() && from === 'cash') outOfDrawer('advance', amt);
     toast(t('advance_given'));
     onClose();
   };
@@ -59,6 +63,7 @@ function GiveAdvanceModal({ onClose }) {
           <Input label={t('advance_instalment')} type="number" min="1" value={instalment}
             hint={t('advance_instalment_hint')} onChange={(e) => setInstalment(e.target.value)} />
         )}
+        {nextOn() && <PaidFrom value={from} onChange={setFrom} />}
         <Input label={t('notes')} value={note} onChange={(e) => setNote(e.target.value)} />
         <p className="text-caption muted flex items-start gap-1.5">
           <ShieldCheck size={14} className="shrink-0 mt-0.5" />

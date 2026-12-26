@@ -38,7 +38,7 @@ export function PayCard({ className = '' }) {
         <p className="text-title-1 title tabular leading-tight">{money(total, cur)}</p>
         <p className="text-body-s muted mt-1">{early ? T(`for ${open.length} people so far. Due ${fmtDate(addDays(addMonths(month, 1), -1), 'short')}.`, `لـ ${arCount(open.length, 'موظف', 'موظفين', 'موظفين', 'موظف')} لحد دلوقتي. ميعادها ${fmtDate(addDays(addMonths(month, 1), -1), 'short')}.`) : T(`for ${open.length} people, not paid yet`, `لـ ${arCount(open.length, 'موظف', 'موظفين', 'موظفين', 'موظف')}، لسه ما اتصرفتش`)}</p>
         {canPay && !locked && <button type="button" className={`${early ? 'btn-secondary' : 'btn-primary'} btn-md mt-4`} onClick={() => setReview(true)}>{T('Review and pay', 'راجع واصرف')}</button>}</>}
-      {review && <PayDialog rows={rows.filter((x) => !x.paid)} month={month} cur={cur} entries={entries} onClose={() => setReview(false)} onPay={(only) => { saveAll(only); setReview(false); }} />}
+      {review && <PayDialog rows={rows.filter((x) => !x.paid)} month={month} cur={cur} entries={entries} onClose={() => setReview(false)} onPay={(only, from) => { saveAll(only, from); setReview(false); }} />}
     </Card>
   );
 }

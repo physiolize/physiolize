@@ -30,7 +30,7 @@ export function PageHead({ title, subtitle, actions, back }) {
             <BackIcon size={16} aria-hidden="true" />{t('back')}
           </Link>
         )}
-        <h1 className="text-title-1 title break-words">{title}</h1>
+        {title && <h1 className="text-title-1 title break-words">{title}</h1>}
         {subtitle && <div className="text-body muted mt-0.5">{subtitle}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2 no-print">{actions}</div>}

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp, useLookups, useTable } from '../../lib/app.jsx';
 import { L, t } from '../../lib/i18n.js';
-import { fmtDate, money, monthStart, patientName, today } from '../../lib/format.js';
+import { addDays, addMonths, fmtDate, money, monthStart, patientName, today } from '../../lib/format.js';
 import { round2 } from '../../lib/ledger.js';
 import { DateField, PageHead } from '../../components/ui.jsx';
 import { T } from '../catalog.js';
@@ -23,7 +23,7 @@ export default function MoneyPage() {
       <PageHead title={T('Money', 'الفلوس')} actions={<DateField type="month" required className="field w-auto" max={today().slice(0, 7)} value={month.slice(0, 7)} onChange={(e) => setMonth(`${e.target.value}-01`)} aria-label={t('month')} />} />
       <nav className="flex flex-wrap gap-2 mb-5" aria-label={T('Money', 'الفلوس')}>{links.map(([to, name]) => <Link key={to} className="btn-secondary btn-md" to={to}>{name}</Link>)}</nav>
       <div className="grid lg:grid-cols-3 gap-5 items-start">
-        <div className="space-y-5"><Card title={T('The month', 'الشهر')}><MonthLines m={mm} cur={cur} /></Card>{can('payroll.view') && <PayCard />}</div>
+        <div className="space-y-5"><Card title={T('The month', 'الشهر')} action={<Link className="btn-ghost btn-sm" to={`/reports/pnl?from=${month}&to=${addDays(addMonths(month, 1), -1)}`}>{T('Profit and loss', 'الأرباح والخسائر')}</Link>}><MonthLines m={mm} cur={cur} /></Card>{can('payroll.view') && <PayCard />}</div>
         <div className="space-y-5"><Card title={T('How it came in', 'دخل إزاي')}>{Object.keys(mm.byMethod).length ? <Bars cur={cur} rows={by(mm.byMethod, (k) => t(`pm_${k}`))} /> : <p className="muted">{T('Nothing yet.', 'مفيش لسه.')}</p>}</Card>
           {mm.out !== null && <Card title={T('What it went on', 'اتصرف في إيه')}>{mm.out > 0 ? <Bars cur={cur} rows={by(mm.byCat, (k) => L(cat[k]) || T('Other', 'أخرى'))} /> : <p className="muted">{T('Nothing yet.', 'مفيش لسه.')}</p>}</Card>}</div>
         <div className="space-y-5"><Card title={T('Who owes', 'مين عليه فلوس')} action={<span className="tabular text-label title">{money(round2(debts.reduce((s, x) => s + x.due, 0)), cur)}</span>}>

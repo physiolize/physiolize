@@ -213,6 +213,25 @@ html[lang="ar"] body { line-height: 26px; }
   .table tr.row-link:hover td { background: rgb(var(--brand-50)); }
   .dark .table tr.row-link:hover td { background: rgb(var(--surface-soft)); }
 
+  /* القوايم المالية: خطوط رفيعة بدل الكروت، والأرقام تحت بعضها من اليمين في اللغتين، والإجمالي بخطين. */
+  :root { --fin-in: #1a6fa8; --fin-out: #c26a2e; } .dark { --fin-in: #4a96d0; --fin-out: #d0793a; }
+  .fin { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 22px; font-variant-numeric: tabular-nums; }
+  .fin th, .fin td { padding: 8px 10px; text-align: start; vertical-align: baseline; font-weight: 400; }
+  .fin thead th { color: var(--ink-muted); font-size: 13px; vertical-align: bottom; border-bottom: 1px solid var(--line-strong); }
+  .fin thead .over th { border-bottom: 0; padding-bottom: 0; } .fin .over .grp { text-align: center; }
+  .fin .num { text-align: right; direction: ltr; white-space: nowrap; } .fin .day { white-space: nowrap; }
+  .fin thead .num { direction: inherit; white-space: normal; }
+  .fin tbody td { border-bottom: 1px solid var(--line); }
+  .fin .main { color: var(--ink); font-weight: 600; }
+  .fin .in { padding-inline-start: 28px; }
+  .fin tr.head > * { font-weight: 700; padding-top: 18px; border-bottom: 1px solid var(--line-strong); }
+  .fin tbody tr.head:first-child > * { padding-top: 10px; }
+  .fin tr.sub > td { font-weight: 700; border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); }
+  .fin tr.total > td { font-weight: 700; border-top: 1px solid var(--ink); border-bottom: 3px double var(--ink); }
+  .fin tr.go { cursor: pointer; } .fin tr.go:hover > td { background: rgb(var(--brand-50)); } .dark .fin tr.go:hover > td { background: rgb(var(--surface-soft)); }
+  .fin td a:hover { text-decoration: underline; }
+  @media (max-width: 639px) { .fin .wide-only { display: none; } .fin th, .fin td { padding: 8px 6px; } }
+
   .tab { @apply px-3 py-2 text-label-s rounded-field transition-colors whitespace-nowrap; color: var(--ink-muted); }
   .tab:hover { background: rgb(var(--ink-100)); }
   .tab-on, .tab-on:hover { background: rgb(var(--surface)); color: var(--primary-text); box-shadow: var(--lift-s); }
@@ -243,6 +262,8 @@ html[lang="ar"] body { line-height: 26px; }
   body { background: #fff !important; color: #000; }
   .no-print, .print\:hidden { display: none !important; }
   .print-sheet { box-shadow: none !important; border: none !important; padding: 0 !important; max-width: none !important; }
+  .fin { font-size: 11.5px; line-height: 17px; } .fin th, .fin td { padding: 3px 6px; } .fin thead th { font-size: 11px; } .fin tr.head > *, .fin tbody tr.head:first-child > * { padding-top: 9px; }
+  .fin thead { display: table-header-group; } .fin tr { break-inside: avoid; } .fin tr.head { break-after: avoid; }
   .dark { --ink: #0f2433; }
 }
 

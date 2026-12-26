@@ -1609,5 +1609,66 @@ select t.expect_error('select * from public.claim_paper(''88888888-0000-0000-000
 reset role; select t.as_user('f2'); set role authenticated;
 select t.expect_error('select * from public.claim_paper(''88888888-0000-0000-0000-000000000001'')', 'a therapist opens the insurance paper');
 reset role;
+-- ================================================================ الدفاتر: مين يكتب ومين يقرا، وإيه اللي ما يتكتبش
+select t.as_user('f3'); set role authenticated;
+insert into public.ledger_entries (id, clinic_id, entry_on, kind, lines, created_by) values ('99999999-0000-0000-0000-000000000001', t.id('nc'), t.mon(-2), 'opening', '[{"account":"bank","debit":1000.50},{"account":"drawer","debit":200},{"account":"capital","credit":1200.50}]', '00000000-0000-0000-0000-0000000000f1');
+insert into public.ledger_entries (id, clinic_id, entry_on, kind, note, lines, meta) values
+  ('99999999-0000-0000-0000-000000000002', t.id('nc'), t.mon(-1) + 3, 'asset', 'Laser', '[{"account":"assets","debit":6000},{"account":"bank","credit":6000}]', '{"life":60}'),
+  ('99999999-0000-0000-0000-000000000003', t.id('nc'), current_date, 'take_out', 'the owner', '[{"account":"owner","debit":500},{"account":"safe","credit":500}]', '{}'),
+  ('99999999-0000-0000-0000-000000000004', t.id('nc'), t.mon(-1) + 4, 'bill', 'water', jsonb_build_array(jsonb_build_object('account', 'x:' || (select id from public.expense_categories where clinic_id = t.id('nc') limit 1), 'debit', 90), '{"account":"bills","credit":90}'::jsonb), '{}');
+select t.expect((select count(*) from public.ledger_entries) = 4 and (select bool_and(created_by = '00000000-0000-0000-0000-0000000000f3') from public.ledger_entries), 'the accountant writes in the books and is signed as the writer');
+create function pg_temp.led(kind text, lines text, meta text default '{}', d date default current_date) returns text language sql as $$ select format('insert into public.ledger_entries (clinic_id, entry_on, kind, lines, meta) values (%L, %L, %L, %L, %L)', t.id('nc'), d, kind, lines, meta) $$;
+select t.expect_error(pg_temp.led('manual', '[{"account":"bank","debit":100},{"account":"capital","credit":90}]'), 'an entry whose sides differ');
+select t.expect_error(pg_temp.led('manual', '[{"account":"bank","debit":100}]'), 'an entry with one side');
+select t.expect_error(pg_temp.led('manual', '[{"account":"bank","debit":100,"credit":100},{"account":"capital","credit":0}]'), 'a line that is both a debit and a credit');
+select t.expect_error(pg_temp.led('manual', '[{"account":"bank","debit":-5},{"account":"capital","credit":-5}]'), 'a negative amount');
+select t.expect_error(pg_temp.led('manual', '[{"account":"bank","debit":0.001},{"account":"capital","credit":0.001}]'), 'less than a piaster');
+select t.expect_error(pg_temp.led('manual', '"nothing"'), 'an entry with no lines');
+select t.expect_error(pg_temp.led('manual', '[{"account":"patients","debit":100},{"account":"bank","credit":100}]'), 'writing a patient debt by hand');
+select t.expect_error(pg_temp.led('manual', '[{"account":"drawer","debit":100},{"account":"bank","credit":100}]'), 'writing on the drawer by hand');
+select t.expect_error(pg_temp.led('manual', format('[{"account":"x:%s","debit":100},{"account":"bank","credit":100}]', gen_random_uuid())), 'an expense item of no centre');
+select t.expect_error(pg_temp.led('opening', '[{"account":"bank","debit":5},{"account":"capital","credit":5}]'), 'a second opening');
+select t.expect_error(pg_temp.led('asset', '[{"account":"assets","debit":100},{"account":"bank","credit":100}]'), 'a device with no working life');
+select t.expect_error(pg_temp.led('asset', '[{"account":"assets","debit":100},{"account":"bank","credit":100}]', '{"life":12,"salvage":200}'), 'a device worth more at the end than its price');
+select t.expect_error(pg_temp.led('take_out', '[{"account":"owner","debit":5},{"account":"safe","credit":5}]', '{}', current_date + 2), 'a date that has not come');
+select t.expect_error('delete from public.ledger_entries', 'deleting from the books for good');
+select t.expect((select jsonb_array_length(public.books_extra(t.id('nc'), t.mon(-1)) -> 'staff') > 0 and public.books_extra(t.id('nc'), t.mon(-1)) ? 'visits'), 'the accountant gets the salaries that are due');
+select t.expect_error(format('select public.books_extra(%L, current_date)', t.id('clinicA')), 'the figures of another centre');
+select t.expect_error(format('insert into public.ledger_entries (clinic_id, kind, lines) values (%L, ''put_in'', ''[{"account":"bank","debit":5},{"account":"capital","credit":5}]'')', t.id('clinicA')), 'writing in the books of another centre');
+-- مرتب اتصرف: «اتدفع منين» بس اللي يتصلّح
+insert into public.payroll_entries (id, clinic_id, membership_id, period_month, base_salary, paid_on) values ('99999999-0000-0000-0000-0000000000a1', t.id('nc'), t.id('n_reception'), t.mon(-1), 5000, current_date);
+update public.payroll_entries set paid_from = 'instapay' where id = '99999999-0000-0000-0000-0000000000a1';
+select t.expect((select paid_from = 'instapay' from public.payroll_entries where id = '99999999-0000-0000-0000-0000000000a1'), 'where a paid salary came from can be corrected');
+select t.expect_error('update public.payroll_entries set base_salary = 1 where id = ''99999999-0000-0000-0000-0000000000a1''', 'changing a salary that was paid');
+select t.expect_error('update public.payroll_entries set paid_from = ''pocket'' where id = ''99999999-0000-0000-0000-0000000000a1''', 'a source that does not exist');
+-- الريسبشن والأخصائي والمدير من غير صلاحية التقارير المالية: لا قراية ولا كتابة، ولا من سجل النشاط
+reset role; select t.as_user('0d'); set role authenticated;
+select t.expect((select count(*) from public.ledger_entries) = 0, 'reception does not see the books');
+select t.expect_error(format('select public.books_extra(%L, current_date)', t.id('nc')), 'reception asks for the salaries through the reports');
+select t.expect_error(format('insert into public.ledger_entries (clinic_id, kind, lines) values (%L, ''take_out'', ''[{"account":"owner","debit":5},{"account":"safe","credit":5}]'')', t.id('nc')), 'reception writes in the books');
+reset role; select t.as_user('f2'); set role authenticated;
+select t.expect((select count(*) from public.ledger_entries) = 0, 'a therapist does not see the books');
+select t.expect_error(format('select public.books_extra(%L, current_date)', t.id('nc')), 'a therapist asks for the salaries through the reports');
+reset role; select t.as_user('f1'); set role authenticated;
+select t.expect((select count(*) from public.ledger_entries) = 0 and (select count(*) from public.audit_log where table_name = 'ledger_entries') = 0 and (select count(*) from public.audit_log) > 0, 'a manager without the financial reports does not see the books, nor their trail');
+-- بصلاحية التقارير المالية من غير المرتبات: الأرقام من غير مرتبات الناس
+reset role; select t.as_user(''); update public.memberships set permissions = permissions || array['reports.financial'] where id = t.id('n_manager'); select t.as_user('f1'); set role authenticated;
+select t.expect((select count(*) from public.ledger_entries) = 4 and public.books_extra(t.id('nc'), t.mon(-1)) -> 'staff' = '[]' and public.books_extra(t.id('nc'), t.mon(-1)) -> 'partners' = '[]', 'financial reports without the pay sheet give no salaries');
+-- شهر اتقفل: ما بيتكتبش فيه ولا بيتغيّر، والجهاز اللي اتشرى فيه ينفع يتباع بعده
+reset role; insert into public.month_closings (clinic_id, month) values (t.id('nc'), t.mon(-1)); select t.as_user('f3'); set role authenticated;
+select t.expect_error(pg_temp.led('take_out', '[{"account":"owner","debit":5},{"account":"safe","credit":5}]', '{}', t.mon(-1) + 2), 'writing in a closed month');
+select t.expect_error('update public.ledger_entries set note = ''x'' where id = ''99999999-0000-0000-0000-000000000004''', 'changing an entry of a closed month');
+select t.expect_error('update public.ledger_entries set deleted_at = now() where id = ''99999999-0000-0000-0000-000000000004''', 'removing an entry of a closed month');
+select t.expect_error('update public.ledger_entries set meta = ''{"life":12}'' where id = ''99999999-0000-0000-0000-000000000002''', 'changing the life of a device bought in a closed month');
+select t.expect_error('update public.ledger_entries set deleted_at = now() where id = ''99999999-0000-0000-0000-000000000002''', 'removing a device bought in a closed month');
+select t.expect_error(format('update public.ledger_entries set meta = ''{"life":60,"out_on":"%s","out_for":1}'' where id = ''99999999-0000-0000-0000-000000000002''', t.mon(-1) + 9), 'selling a device inside a closed month');
+update public.ledger_entries set meta = jsonb_build_object('life', 60, 'out_on', current_date, 'out_for', 4000, 'out_to', 'bank') where id = '99999999-0000-0000-0000-000000000002';
+select t.expect((select meta ->> 'out_for' = '4000' from public.ledger_entries where id = '99999999-0000-0000-0000-000000000002'), 'a device bought in a closed month can be sold later');
+update public.ledger_entries set deleted_at = now() where id = '99999999-0000-0000-0000-000000000003';
+reset role; select t.as_user('0b'); set role authenticated;
+select t.expect((select count(*) from public.ledger_entries where deleted_at is null) = 3 and (select count(*) from public.audit_log where table_name = 'ledger_entries') >= 6, 'the owner sees the books and who changed them');
+reset role; select t.as_user('0a'); set role authenticated;
+select t.expect((select count(*) from public.ledger_entries where clinic_id = t.id('nc')) = 0, 'the owner of another centre sees nothing of these books');
+reset role;
 select t.expect((select bool_and(relrowsecurity) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public') and c.relkind = 'r'), 'row security is on for every table');
 select t.as_user('');

@@ -46,6 +46,8 @@ const Billing = lazy(() => import('./pages/Billing.jsx').then((m) => ({ default:
 const InvoiceForm = lazy(() => import('./pages/Billing.jsx').then((m) => ({ default: m.InvoiceForm })));
 const InvoiceView = lazy(() => import('./pages/Billing.jsx').then((m) => ({ default: m.InvoiceView })));
 const Reports = lazy(() => import('./pages/Reports.jsx'));
+const ReportsHome = lazy(() => import('./next/fin/Index.jsx'));
+const ReportPage = lazy(() => import('./next/fin/View.jsx'));
 const Inventory = lazy(() => import('./pages/Inventory.jsx'));
 const Expenses = lazy(() => import('./pages/Expenses.jsx'));
 const Staff = lazy(() => import('./pages/Staff.jsx').then((m) => ({ default: m.Staff })));
@@ -195,7 +197,8 @@ function App() {
           <Route path="/billing" element={<Guard perm="billing.view"><Billing /></Guard>} />
           <Route path="/billing/invoice/new" element={<Guard perm="billing.edit"><InvoiceForm /></Guard>} />
           <Route path="/invoices/:invId" element={<Guard perm="billing.view"><InvoiceView /></Guard>} />
-          <Route path="/reports" element={<Guard perm={['reports.view', 'reports.financial']}><Reports /></Guard>} />
+          <Route path="/reports" element={<Guard perm={['reports.view', 'reports.financial']}>{nextOn() ? <ReportsHome /> : <Reports />}</Guard>} />
+          {nextOn() && <Route path="/reports/:key" element={<Guard perm="reports.financial"><ReportPage /></Guard>} />}
           <Route path="/inventory" element={<Guard perm="inventory.view"><Inventory /></Guard>} />
           <Route path="/expenses" element={<Guard perm="expenses.view"><Expenses /></Guard>} />
           <Route path="/staff" element={<Guard perm={['staff.view', 'staff.manage']}><Staff /></Guard>} />
