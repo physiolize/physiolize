@@ -2,6 +2,7 @@
 -- اللي هنا هو اللي السيستم ما يقدرش يعرفه لوحده:
 --   • أرصدة البداية، وفلوس صاحب المركز اللي حطها أو سحبها، والأجهزة، والقروض، وأي قيد المحاسب عايز يكتبه
 --   • المرتب أو السلفة اتدفعت منين
+--   • بيانات المركز الرسمية اللي بتطلع أعلى التقارير (السجل التجاري والترخيص ومين بيوقّع)
 -- مفيش أي صف موجود بيتعدّل، ومفيش أي حساب قديم بيتغيّر.
 
 -- زي تحديث 33: بيحجز كل الجداول اللي هيلمسها مرة واحدة، ولو حد بيحفظ في اللحظة دي بيستناه ويجرّب تاني، فمحدش بيترفض حفظه.
@@ -25,6 +26,10 @@ set local lock_timeout = '3s';
 -- نفس كلام المصروفات: cash من الدرج، cash_outside كاش من بره الدرج. فاضي = مش مكتوب، وبيتحسب كاش من بره الدرج.
 alter table public.payroll_entries add column paid_from text check (paid_from in ('cash', 'cash_outside', 'bank_transfer', 'instapay', 'vodafone_cash'));
 alter table public.staff_advances add column paid_from text check (paid_from in ('cash', 'cash_outside', 'bank_transfer', 'instapay', 'vodafone_cash'));
+
+-- البيانات الرسمية على التقارير المطبوعة: name_ar وname_en الاسم القانوني، form الشكل القانوني، register_no وregister_office السجل التجاري، tax_office المأمورية،
+-- licence_no ترخيص وزارة الصحة، owner وmanager وaccountant وauditor وauditor_no اللي بيوقّعوا. اللي بيعدّل إعدادات المركز هو اللي بيكتبها.
+alter table public.clinics add column legal jsonb not null default '{}' check (jsonb_typeof(legal) = 'object' and length(legal::text) <= 4000);
 
 -- مرتب اتصرف ما بيتغيّرش. «اتدفع منين» بس ينفع يتصلّح بعدها.
 create or replace function app.guard_paid_payroll()
@@ -58,8 +63,8 @@ create table public.ledger_entries (
   note text check (length(note) <= 300),
   -- [{"account": "bank", "debit": 500}, {"account": "capital", "credit": 500}]
   lines jsonb not null,
-  -- الجهاز: life عدد شهور العمر، salvage قيمته في الآخر، out_on وout_for لو اتباع أو خرج
-  meta jsonb not null default '{}',
+  -- الجهاز: life عدد شهور العمر، salvage قيمته في الآخر، out_on وout_for لو اتباع أو خرج. القرض: months عدد أقساطه الشهرية
+  meta jsonb not null default '{}' check (jsonb_typeof(meta) = 'object' and length(meta::text) <= 2000),
   created_by uuid references auth.users(id) default auth.uid(),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -94,6 +99,7 @@ begin
      or coalesce(new.meta ->> 'out_to', 'safe') not in ('safe', 'bank', 'wallet')) then
     raise exception 'The device needs a price and a working life';
   end if;
+  if new.meta ? 'months' and (new.kind not in ('opening', 'loan_in') or (new.meta ->> 'months')::int not between 1 and 600) then raise exception 'The number of instalments is not right'; end if;
   if current_user = 'authenticated' then
     if tg_op = 'INSERT' then new.created_by := (select auth.uid()); else new.created_by := old.created_by; end if;
     if new.entry_on > (now() at time zone app.clinic_tz(new.clinic_id))::date then raise exception 'The date has not come yet'; end if;
@@ -222,6 +228,10 @@ declare tod date := (now() at time zone 'Africa/Cairo')::date; s date := (date_t
   r record; inv uuid; d date; j int; had int; desk uuid; item uuid;
 begin
   select id into desk from public.memberships where clinic_id = c and role_key = 'reception' limit 1;
+  -- أرقام رسمية كلها أصفار: مركز مش حقيقي، والورق المطبوع منه مكتوب عليه كده
+  update public.clinics set tax_registration_number = '000-000-000', legal = jsonb_strip_nulls(jsonb_build_object('form', 'sole', 'register_no', '000000', 'licence_no', '00000',
+    'owner', (select full_name_ar from public.memberships where clinic_id = c and is_owner limit 1), 'accountant', (select full_name_ar from public.memberships where clinic_id = c and role_key = 'accountant' limit 1),
+    'owner_en', (select full_name_en from public.memberships where clinic_id = c and is_owner limit 1), 'accountant_en', (select full_name_en from public.memberships where clinic_id = c and role_key = 'accountant' limit 1), 'address_en', '14 Abbas El Akkad St, Nasr City, Cairo')) where id = c;
   -- فريق المركز التجريبي شغال من قبل البداية، فمرتباته بتتحسب من أول شهر
   update public.memberships set created_at = s - 20 where clinic_id = c;
   update public.inventory_items set created_at = s - 20 where clinic_id = c;
@@ -230,11 +240,11 @@ begin
   update public.expenses e set method = v.m from public.expense_categories k, (values ('Rent', 'bank_transfer'), ('Supplies', 'bank_transfer'), ('Marketing', 'card'), ('Utilities', 'cash_outside'), ('Equipment maintenance', 'cash_outside')) v(cat, m)
    where e.clinic_id = c and e.category_id = k.id and k.name_en = v.cat and e.method is null;
   insert into public.ledger_entries (clinic_id, entry_on, kind, note, lines, meta) values
-    (c, s, 'opening', null, '[{"account":"safe","debit":18000},{"account":"bank","debit":140000},{"account":"wallet","debit":4000},{"account":"loans","credit":90000},{"account":"capital","credit":72000}]', '{}'),
-    (c, s - 640, 'asset', 'سراير علاج وتجهيزات', '[{"account":"assets","debit":96000},{"account":"capital","credit":96000}]', '{"life":84}'),
+    (c, s, 'opening', null, '[{"account":"safe","debit":18000},{"account":"bank","debit":140000},{"account":"wallet","debit":4000},{"account":"loans","credit":90000},{"account":"capital","credit":72000}]', '{"months":18}'),
+    (c, s - 640, 'asset', 'أسرّة علاج وتجهيزات', '[{"account":"assets","debit":96000},{"account":"capital","credit":96000}]', '{"life":84}'),
     (c, s - 410, 'asset', 'جهاز موجات تصادمية', '[{"account":"assets","debit":210000},{"account":"capital","credit":210000}]', '{"life":60,"salvage":30000}'),
     (c, s - 220, 'asset', 'جهاز ليزر علاجي', '[{"account":"assets","debit":145000},{"account":"capital","credit":145000}]', '{"life":60,"salvage":15000}'),
-    (c, m1 + 11, 'asset', 'جهاز تنبيه كهربي', '[{"account":"assets","debit":18500},{"account":"bank","credit":18500}]', '{"life":48}'),
+    (c, m1 + 11, 'asset', 'جهاز تنبيه كهربائي', '[{"account":"assets","debit":18500},{"account":"bank","credit":18500}]', '{"life":48}'),
     (c, m1 + 4, 'loan_out', 'قسط قرض الأجهزة', '[{"account":"loans","debit":5000},{"account":"interest","debit":1350},{"account":"bank","credit":6350}]', '{}'),
     (c, least(tod, m1 + 29), 'take_out', 'سحب أرباح', '[{"account":"owner","debit":10000},{"account":"bank","credit":10000}]', '{}');
 
@@ -276,12 +286,12 @@ begin
     update public.payments set amount = amount - 50 where invoice_id = r.id;
   end loop;
   select i.id, i.patient_id into r from public.invoices i where i.clinic_id = c and i.insurer_id is null and i.status = 'paid' and i.discount_amount = 0 and i.subtotal < 1000 and i.issued_on <= tod - 9 order by i.issued_on desc, i.id limit 1;
-  insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, paid_at, received_by, kind, reason) values (c, r.id, r.patient_id, 200, 'instapay', ((tod - 8) + time '13:00') at time zone 'Africa/Cairo', desk, 'refund', 'الجلسة اتقطعت قبل ما تخلص');
+  insert into public.payments (clinic_id, invoice_id, patient_id, amount, method, paid_at, received_by, kind, reason) values (c, r.id, r.patient_id, 200, 'instapay', ((tod - 8) + time '13:00') at time zone 'Africa/Cairo', desk, 'refund', 'لم تُستكمل الجلسة');
   select i.id into r from public.invoices i where i.clinic_id = c and i.insurer_id is null and i.status = 'issued' and i.issued_on < tod - 25 order by i.issued_on, i.id limit 1;
-  update public.invoices set written_off = patient_share, written_off_at = now() - interval '6 days', write_off_reason = 'سافر ومش هيكمل', status = 'paid' where id = r.id;
+  update public.invoices set written_off = patient_share, written_off_at = now() - interval '6 days', write_off_reason = 'تعذر التحصيل لسفر المريض', status = 'paid' where id = r.id;
   select i.patient_id into r from public.invoices i where i.clinic_id = c order by i.issued_on desc, i.id limit 1;
   insert into public.invoices (clinic_id, patient_id, issued_on, currency, items, subtotal, total, patient_share, status, void_reason, voided_by, voided_at)
-  values (c, r.patient_id, tod - 11, 'EGP', '[{"type":"service","name_en":"Treatment session","name_ar":"جلسة علاج","qty":1,"price":400}]', 400, 400, 400, 'void', 'اتكتبت على مريض غلط', desk, now() - interval '11 days');
+  values (c, r.patient_id, tod - 11, 'EGP', '[{"type":"service","name_en":"Treatment session","name_ar":"جلسة علاج","qty":1,"price":400}]', 400, 400, 400, 'void', 'صدرت باسم مريض آخر بالخطأ', desk, now() - interval '11 days');
   -- المخزن: شراء بسعره، وصرف، وبيع منتج
   select id into item from public.inventory_items where clinic_id = c and name_en = 'Dry needles 0.25 x 40 mm';
   insert into public.inventory_movements (clinic_id, item_id, change, reason, unit_cost, created_at) values (c, item, 10, 'received', 330, ((m1 + 8) + time '12:00') at time zone 'Africa/Cairo');

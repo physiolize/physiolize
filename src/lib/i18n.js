@@ -1273,6 +1273,8 @@ const S = {
 let lang = 'ar';
 export function setLang(l) { lang = l === 'en' ? 'en' : 'ar'; }
 export function getLang() { return lang; }
+/** بينفّذ f والكلام بلغة l، ويرجّع اللغة زي ما كانت. للتقرير اللي بيطلع بلغة غير لغة الشاشة. */
+export function inLang(l, f) { const old = lang; setLang(l); try { return f(); } finally { lang = old; } }
 
 export function t(key, vars) {
   const pair = S[key];
@@ -1297,10 +1299,11 @@ export function L(row, base = 'name') {
 
 // Server refusals arrive in English; these are the ones people meet in daily work.
 const SERVER_AR = {
-  'The entry does not balance': 'المدين والدائن مش متساويين.',
-  'Every line needs one amount': 'كل سطر محتاج مبلغ واحد: مدين أو دائن.',
-  'Unknown account': 'الحساب ده ما ينفعش يتكتب عليه بالإيد.',
-  'The device needs a price and a working life': 'الجهاز محتاج تمن وعدد سنين.',
+  'The entry does not balance': 'المدين لا يساوي الدائن.',
+  'Every line needs one amount': 'يلزم لكل سطر مبلغ واحد: مدين أو دائن.',
+  'Unknown account': 'لا يمكن القيد يدويًا على هذا الحساب.',
+  'The device needs a price and a working life': 'يلزم إدخال تكلفة الأصل وعمره الإنتاجي.',
+  'The number of instalments is not right': 'عدد الأقساط غير صحيح.',
   'The price must be the one on the price list': 'السعر لازم يكون زي قايمة الأسعار. لو في خصم اطلبه من المدير.',
   'Quantity must be a whole number': 'العدد لازم يكون رقم صحيح.',
   'You do not have permission to give discounts': 'الخصم محتاج موافقة المدير.',

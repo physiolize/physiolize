@@ -16,17 +16,17 @@ const ClaimSheet = lazy(() => import('../next/Prints.jsx').then((m) => ({ defaul
 const HomeSheet = lazy(() => import('../next/HomeSheet.jsx'));
 const ReportSheet = lazy(() => import('../next/fin/Paper.jsx').then((m) => ({ default: m.ReportSheet })));
 
-function Sheet({ title, children, wide, tight }) {
+function Sheet({ title, children }) {
   const { clinic } = useApp();
   // The sheet a patient takes home carries the clinic's name and mark, not ours. Ours is a small
   // mark in the footer, the way a printer's imprint sits at the foot of a page.
   const logo = clinicLogoUrl(clinic?.logo_path);
   return (
     <div className="min-h-screen bg-ink-100 dark:bg-night-bg py-6 print:py-0 print:bg-white">
-      <div className={`${wide ? 'max-w-6xl' : 'max-w-3xl'} mx-auto flex justify-end gap-2 mb-3 px-4 no-print`}>
+      <div className="max-w-3xl mx-auto flex justify-end gap-2 mb-3 px-4 no-print">
         <button type="button" className="btn-primary btn-md" onClick={() => window.print()}><Printer size={16} />{tp('print')}</button>
       </div>
-      <article className={`print-sheet ${wide ? 'max-w-6xl' : 'max-w-3xl'} mx-auto bg-white text-ink-900 rounded-panel shadow-card p-8 sm:p-12`}>
+      <article className="print-sheet max-w-3xl mx-auto bg-white text-ink-900 rounded-panel shadow-card p-8 sm:p-12">
         <header className="flex items-start justify-between gap-6 border-b-2 border-brand-600 pb-4 mb-6">
           <div className="flex items-center gap-4">
             {logo && <img src={logo} alt="" className="object-contain" style={{ maxHeight: 56, maxWidth: 190 }} />}
@@ -42,7 +42,7 @@ function Sheet({ title, children, wide, tight }) {
         </header>
         <h1 className="text-title-2 mb-5">{title}</h1>
         {children}
-        <footer className={`${tight ? 'mt-5 pt-3' : 'mt-10 pt-4'} border-t border-ink-200 text-caption text-ink-500 flex items-center justify-between gap-4`}>
+        <footer className="mt-10 pt-4 border-t border-ink-200 text-caption text-ink-500 flex items-center justify-between gap-4">
           <span>{tp('printed_on', { date: fmtDate(today()) })}</span>
           <span className="flex items-center gap-1.5">
             <img src={asset('brand/physiolize-icon-crimson.svg')} alt="" style={{ height: 13 }} />

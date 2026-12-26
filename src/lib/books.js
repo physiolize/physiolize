@@ -19,55 +19,56 @@ export const monthEnd = (d) => addDays(addMonths(monthOf(d), 1), -1);
 // ---------------------------------------------------------------- دليل الحسابات
 // [الاسم في البيانات، الرقم، النوع، إنجليزي، عربي]
 const LIST = [
-  ['drawer', 1101, 'cash', 'Cash drawer', 'درج الكاش'],
-  ['safe', 1102, 'cash', 'Cash outside the drawer', 'كاش بره الدرج'],
-  ['bank', 1103, 'cash', 'Bank', 'البنك'],
-  ['wallet', 1104, 'cash', 'Mobile wallet', 'المحفظة (فودافون كاش)'],
-  ['patients', 1201, 'asset', 'Owed by patients', 'مديونية المرضى'],
-  ['insurers', 1202, 'asset', 'Owed by insurers', 'مديونية شركات التأمين'],
-  ['advances', 1203, 'asset', 'Staff advances', 'سلف الموظفين'],
-  ['stock', 1301, 'asset', 'Stock', 'المخزون'],
-  ['assets', 1401, 'fixed', 'Equipment and furniture', 'أجهزة وتجهيزات'],
+  ['drawer', 1101, 'cash', 'Reception cash drawer', 'خزينة الاستقبال'],
+  ['safe', 1102, 'cash', 'Cash held by management', 'نقدية لدى الإدارة'],
+  ['bank', 1103, 'cash', 'Bank accounts', 'الحسابات البنكية'],
+  ['wallet', 1104, 'cash', 'Mobile wallet', 'المحفظة الإلكترونية'],
+  ['patients', 1201, 'asset', 'Receivable from patients', 'مديونية المرضى'],
+  ['insurers', 1202, 'asset', 'Receivable from insurance companies', 'مديونية شركات التأمين'],
+  ['advances', 1203, 'asset', 'Advances to staff', 'سلف العاملين'],
+  ['stock', 1301, 'asset', 'Inventory', 'المخزون'],
+  ['assets', 1401, 'fixed', 'Equipment and furniture at cost', 'أجهزة وتجهيزات (بالتكلفة)'],
   ['dep', 1402, 'fixed', 'Accumulated depreciation', 'مجمع الإهلاك'],
-  ['deferred', 2101, 'liab', 'Paid package sessions still to give', 'إيراد مؤجل (جلسات باقات لسه ما اتعملتش)'],
-  ['credit', 2102, 'liab', 'Patients paid in advance', 'أرصدة مقدمة للمرضى'],
-  ['salaries', 2103, 'liab', 'Salaries due', 'مرتبات مستحقة'],
-  ['bills', 2104, 'liab', 'Bills due', 'موردين وفواتير مستحقة'],
-  ['vat', 2105, 'liab', 'VAT due', 'ضريبة القيمة المضافة المستحقة'],
+  ['deferred', 2101, 'liab', 'Deferred revenue: session packages', 'إيرادات مؤجلة (باقات جلسات مدفوعة مقدمًا)'],
+  ['credit', 2102, 'liab', 'Advance payments from patients', 'دفعات مقدمة من المرضى'],
+  ['salaries', 2103, 'liab', 'Accrued salaries', 'أجور ومرتبات مستحقة'],
+  ['bills', 2104, 'liab', 'Suppliers and accrued expenses', 'موردون ومصروفات مستحقة'],
+  ['vat', 2105, 'liab', 'Tax Authority: value added tax', 'مصلحة الضرائب: ضريبة القيمة المضافة'],
   ['loans', 2201, 'liab', 'Loans', 'قروض'],
   ['capital', 3101, 'equity', 'Capital', 'رأس المال'],
-  ['owner', 3102, 'equity', 'Owner drawings', 'سحوبات صاحب المركز'],
-  ['retained', 3103, 'equity', 'Profit of earlier years', 'أرباح السنين السابقة'],
-  ['sales', 4101, 'income', 'Sessions and services', 'إيراد الجلسات والخدمات'],
-  ['packages', 4102, 'income', 'Package sessions given', 'إيراد جلسات الباقات'],
-  ['products', 4103, 'income', 'Products sold', 'مبيعات المنتجات'],
-  ['fees', 4104, 'income', 'No-show and cancellation fees', 'رسوم الغياب والإلغاء'],
-  ['other_income', 4105, 'income', 'Other income', 'إيرادات أخرى'],
-  ['discounts', 4201, 'less', 'Discounts', 'خصومات'],
-  ['refunds', 4202, 'less', 'Refunds', 'مرتجعات'],
-  ['bad_debt', 4203, 'less', 'Debts written off', 'ديون اتعدمت'],
-  ['commissions', 5101, 'direct', 'Commissions', 'عمولات الأخصائيين'],
-  ['supplies', 5102, 'direct', 'Supplies used', 'مستلزمات اتصرفت من المخزن'],
-  ['cogs', 5103, 'direct', 'Cost of products sold', 'تكلفة المنتجات المباعة'],
-  ['wages', 6101, 'expense', 'Salaries', 'المرتبات الأساسية'],
-  ['extras', 6102, 'expense', 'Bonuses less deductions', 'مكافآت بعد الجزاءات'],
-  ['depreciation', 6901, 'expense', 'Depreciation', 'إهلاك الأجهزة'],
-  ['diff', 6902, 'expense', 'Drawer and stock differences', 'فروق الدرج والمخزن'],
-  ['interest', 6903, 'expense', 'Loan interest', 'فوايد القروض'],
-  ['tax', 6904, 'expense', 'Taxes', 'ضرايب'],
-  ['gain', 6905, 'expense', 'Loss (gain) on equipment sold', 'خسارة (ربح) بيع أجهزة'],
-  ['partners', 7101, 'partners', "Partners' share of profit", 'نصيب الشركاء من الربح'],
+  ['owner', 3102, 'equity', 'Owner drawings', 'المسحوبات الشخصية'],
+  ['retained', 3103, 'equity', 'Retained earnings', 'أرباح مرحّلة'],
+  ['sales', 4101, 'income', 'Treatment sessions and services', 'إيرادات الجلسات والخدمات العلاجية'],
+  ['packages', 4102, 'income', 'Session packages', 'إيرادات باقات الجلسات'],
+  ['products', 4103, 'income', 'Product sales', 'مبيعات المنتجات'],
+  ['fees', 4104, 'income', 'No-show and cancellation fees', 'رسوم عدم الحضور والإلغاء'],
+  ['discounts', 4201, 'less', 'Discounts allowed', 'خصومات ممنوحة'],
+  ['refunds', 4202, 'less', 'Refunds', 'مردودات الإيرادات'],
+  ['other_income', 4301, 'other', 'Other income', 'إيرادات أخرى'],
+  ['commissions', 5101, 'direct', 'Therapist commissions', 'عمولات الأخصائيين'],
+  ['supplies', 5102, 'direct', 'Medical supplies used', 'مستلزمات مستهلكة'],
+  ['cogs', 5103, 'direct', 'Cost of products sold', 'تكلفة المنتجات المبيعة'],
+  ['wages', 6101, 'expense', 'Basic salaries', 'الأجور والمرتبات الأساسية'],
+  ['extras', 6102, 'expense', 'Bonuses net of deductions', 'مكافآت بعد خصم الجزاءات'],
+  ['depreciation', 6901, 'expense', 'Depreciation of fixed assets', 'إهلاك الأصول الثابتة'],
+  ['diff', 6902, 'expense', 'Cash and inventory count differences', 'فروق الجرد والخزينة'],
+  ['bad_debt', 6903, 'expense', 'Bad debts written off', 'ديون معدومة'],
+  ['gain', 6904, 'expense', 'Loss (gain) on disposal of fixed assets', 'خسائر (أرباح) استبعاد أصول ثابتة'],
+  ['interest', 7101, 'finance', 'Interest on loans', 'فوائد القروض'],
+  ['tax', 7201, 'taxes', 'Income tax', 'ضريبة الدخل'],
+  ['partners', 7301, 'partners', "Partners' shares of profit", 'حصص الشركاء في الأرباح'],
 ];
 export const ACCOUNTS = Object.fromEntries(LIST.map(([id, code, type, en, ar]) => [id, { id, code, type, en, ar }]));
 export const CASH = ['drawer', 'safe', 'bank', 'wallet'];
 /** حساب بيبدأ من الصفر كل سنة: إيراد أو مصروف. */
-const YEARLY = new Set(['income', 'less', 'direct', 'expense', 'partners']);
+const YEARLY = new Set(['income', 'less', 'other', 'direct', 'expense', 'finance', 'taxes', 'partners']);
 
 /** الحساب باسمه. بنود المصروفات بتاعة المركز: x:<رقم البند>. */
 export function accountOf(books, id) {
   if (ACCOUNTS[id]) return ACCOUNTS[id];
   const k = books.cats[id.slice(2)];
-  return { id, code: 6200 + (k?.n || 99), type: 'expense', en: k?.name_en || 'Expenses without a category', ar: k?.name_ar || k?.name_en || 'مصروفات من غير بند' };
+  const en = k?.name_en || k?.name_ar || 'Unclassified expenses'; const ar = k?.name_ar || k?.name_en || 'مصروفات غير مبوبة';
+  return { id, code: 6200 + (k?.n || 99), type: 'expense', en: en === 'Other' ? 'Other expenses' : en, ar: ar === 'أخرى' ? 'مصروفات أخرى' : ar };
 }
 export const isYearly = (books, id) => YEARLY.has(accountOf(books, id).type);
 
@@ -201,9 +202,9 @@ export function buildBooks(d) {
   const bag = postStock(D, post);
 
   // الحركات اللي اتكتبت بالإيد، والأجهزة
-  let start = null; let typed = null; const assets = []; const worn = {};
+  let start = null; let typed = null; const assets = []; const worn = {}; const loans = [];
   for (const e of D.entries) {
-    const lines = {}; for (const l of e.lines || []) add(lines, l.account, cents(l.debit) - cents(l.credit)); const info = { note: e.note, id: e.id, src: ['entry', e.id], hand: true };
+    const lines = {}; for (const l of e.lines || []) add(lines, l.account, cents(l.debit) - cents(l.credit)); const info = { note: e.note, id: e.id, src: ['entry', e.id], hand: true }; if (lines.loans < 0) loans.push({ on: e.entry_on, v: -lines.loans, months: Number(e.meta?.months) || 0 });
     if (e.kind === 'opening') { start = e.entry_on; typed = { lines, ...info }; continue; }
     post(e.entry_on, 48, e.kind, lines, info); if (e.kind !== 'asset') continue;
     const cost = lines.assets || 0; const life = Math.max(1, Number(e.meta?.life) || 60); const left = cents(e.meta?.salvage); const out = e.meta?.out_on || null; let done = 0; const upto = (k) => Math.round(((cost - left) * Math.min(life, k)) / life);
@@ -239,7 +240,7 @@ export function buildBooks(d) {
   for (const e of end) { while (e.day.slice(0, 4) > year) { year = String(Number(year) + 1); shut(year); } if (e.stop) continue; out.push(e); for (const [k, v] of Object.entries(e.lines)) if (isYearly(books, k)) add(run, k, v); }
 
   let y = ''; let n = 0; for (const e of out) { if (e.day.slice(0, 4) !== y) { y = e.day.slice(0, 4); n = 0; } e.no = ++n; const off = Object.values(e.lines).reduce((s, v) => s + v, 0); if (off) wrong.push({ off, e }); }
-  return { entries: out, start: start || out[0]?.day || today, set: !!start, cats, track, assets, dep: worn, stock: bag, counts, byHand, stockAtStart: shelf, wrong, pay: !!d.extra, today };
+  return { entries: out, start: start || out[0]?.day || today, set: !!start, cats, track, assets, loans, dep: worn, stock: bag, counts, byHand, stockAtStart: shelf, wrong, pay: !!d.extra, today };
 }
 
 // ---------------------------------------------------------------- التجميع
@@ -252,12 +253,15 @@ export function balances(books, day) { const m = {}; for (const e of books.entri
 const accounts = (books, m) => Object.keys(m).filter((k) => m[k]).map((k) => ({ ...accountOf(books, k), v: m[k] })).sort((a, b) => a.code - b.code);
 const sumOf = (rows) => rows.reduce((s, r) => s + r.v, 0);
 
-/** الأرباح والخسائر. الإيراد موجب والمصروف موجب، والربح = الإيراد − المصروف. */
+/**
+ * الأرباح والخسائر بترتيب معيار المحاسبة المصري رقم 1: إيراد النشاط، وتكلفته، ومجمل الربح، وبعده الإيرادات الأخرى والمصروفات والتمويل والضريبة.
+ * كل بند موجب في مكانه. profit هو اللي فاضل بعد كل حاجة، وبيساوي التغيّر في حقوق الملكية من الشغل.
+ */
 export function profitLoss(books, from, to) {
-  const all = accounts(books, moved(books, from, to)); const pick = (...t) => all.filter((a) => t.includes(a.type));
-  const income = pick('income').map((a) => ({ ...a, v: -a.v })); const less = pick('less'); const direct = pick('direct'); const expense = pick('expense'); const partners = pick('partners');
-  const net = sumOf(income) - sumOf(less); const gross = net - sumOf(direct); const before = gross - sumOf(expense); const share = sumOf(partners);
-  return { income, less, direct, expense, partners, net, gross, before, share, profit: before - share, spent: sumOf(direct) + sumOf(expense) };
+  const all = accounts(books, moved(books, from, to)); const pick = (t, sign = 1) => all.filter((a) => a.type === t).map((a) => ({ ...a, v: sign * a.v }));
+  const income = pick('income', -1); const less = pick('less'); const direct = pick('direct'); const other = pick('other', -1); const expense = pick('expense'); const finance = pick('finance'); const taxes = pick('taxes'); const partners = pick('partners');
+  const net = sumOf(income) - sumOf(less); const gross = net - sumOf(direct); const run = gross + sumOf(other) - sumOf(expense); const pre = run - sumOf(finance); const before = pre - sumOf(taxes); const share = sumOf(partners);
+  return { income, less, direct, other, expense, finance, taxes, partners, net, gross, run, pre, before, share, profit: before - share, revenue: net + sumOf(other), spent: sumOf(direct) + sumOf(expense) + sumOf(finance) + sumOf(taxes) };
 }
 /** الميزانية العمومية في يوم معيّن. الأصول موجبة، والالتزامات وحقوق الملكية موجبة. */
 export function balanceSheet(books, day) {
@@ -295,7 +299,7 @@ export function cashFlow(books, from, to) {
     for (const k of CASH) { const v = e.lines[k] || 0; if (!v) continue; c += v; if (first) per[k].open += v; else if (v > 0) per[k].in += v; else per[k].out -= v; }
     if (first || !c) continue;
     if (WHOLE[e.kind]) { const f = e.lines.insurers ? 'insurers' : WHOLE[e.kind]; add(g, f, c); if (f === 'patients') add(g, c < 0 ? 'patients_back' : 'patients_in', c); continue; }
-    for (const k in e.lines) if (!isCash(k)) { const v = -e.lines[k]; const f = FLOW[k] || 'expense'; add(g, f, v); if (f === 'expense') add(cat, k, v); if (f === 'patients') add(g, v < 0 ? 'patients_back' : 'patients_in', v); }
+    for (const k in e.lines) if (!isCash(k)) { const v = -e.lines[k]; const f = FLOW[k] || 'expense'; add(g, f, v); if (f === 'expense') add(cat, k, v); if (f === 'patients') add(g, v < 0 ? 'patients_back' : 'patients_in', v); const s = f === 'assets' ? (c > 0 ? 'assets_sold' : 'assets_bought') : k === 'interest' ? 'interest' : f === 'loans' ? (v < 0 ? 'loans_out' : 'loans_in') : f === 'owner' ? (v < 0 ? 'owner_out' : 'owner_in') : null; if (s) add(g, s, v); }
   }
   for (const k of CASH) per[k].close = per[k].open + per[k].in - per[k].out;
   const v = (k) => g[k] || 0; const work = v('patients') + v('insurers') + v('other') + v('staff') + v('stock') + v('tax') + v('expense'); const invest = v('assets'); const finance = v('loans') + v('owner');
@@ -307,10 +311,17 @@ export function profitToCash(books, from, to) {
   const rows = [['patients', v('patients')], ['insurers', v('insurers')], ['deferred', v('deferred')], ['credit', v('credit')], ['salaries', v('salaries')], ['advances', v('advances')], ['stock', v('stock')], ['bills', v('bills')], ['vat', v('vat')], ['dep', v('dep') + v('assets')], ['loans', v('loans')], ['owner', v('owner') + v('capital') + v('retained')]].filter((r) => r[1]);
   return { profit: p.profit, rows, change: p.profit + rows.reduce((s, r) => s + r[1], 0) };
 }
-/** حقوق صاحب المركز: كان كام، حط، سحب، والربح، وبقى كام. */
+/** التغيّر في حقوق الملكية لكل مكوّن: رأس المال، والمسحوبات، والأرباح المرحلة ومعاها ربح السنة. */
 export function ownerEquity(books, from, to) {
-  let open = 0; let put = 0; let took = 0;
+  const open = { capital: 0, owner: 0, kept: 0 }; let put = 0; let took = 0; let kept = 0;
   for (const e of books.entries) { if (e.day > to) break; const before = opens(e, from); if (!before && e.kind === 'year') continue;
-    for (const k in e.lines) { const eq = accountOf(books, k).type === 'equity'; if (before) { if (eq || isYearly(books, k)) open -= e.lines[k]; } else if (eq && k === 'owner') took += e.lines[k]; else if (eq) put -= e.lines[k]; } }
-  const { profit } = profitLoss(books, from, to); return { open, put, took, profit, close: open + put - took + profit };
+    for (const k in e.lines) { const eq = accountOf(books, k).type === 'equity'; const v = -e.lines[k]; if (before) { if (eq || isYearly(books, k)) open[k === 'capital' ? 'capital' : k === 'owner' ? 'owner' : 'kept'] += v; } else if (k === 'owner') took -= v; else if (k === 'retained') kept += v; else if (eq) put += v; } }
+  const { profit } = profitLoss(books, from, to); const close = { capital: open.capital + put, owner: open.owner - took, kept: open.kept + kept + profit }; const all = (o) => o.capital + o.owner + o.kept;
+  return { parts: { open, close }, open: all(open), put, took, kept, profit, close: all(close) };
+}
+/** القروض: المستحق خلال سنة من عدد أقساطها، والباقي طويل الأجل. قرض من غير عدد أقساط بيتحسب طويل الأجل، وunknown بتقول كده. */
+export function loanSplit(books, day) {
+  const left = -(balances(books, day).loans || 0); if (left <= 0) return { left: 0, soon: 0, later: 0, unknown: false }; const until = addMonths(day, 12); let soon = 0; let unknown = false;
+  for (const l of books.loans || []) if (l.on <= day) { if (!(l.months > 0)) { unknown = true; continue; } const end = addMonths(l.on, l.months); if (end <= day) continue; let n = 0; for (let k = 1; k <= l.months; k++) { const due = addMonths(l.on, k); if (due > day && due <= until) n++; } soon += Math.round((l.v * n) / l.months); }
+  soon = Math.min(left, soon); return { left, soon, later: left - soon, unknown };
 }

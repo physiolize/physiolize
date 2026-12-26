@@ -1631,6 +1631,12 @@ select t.expect_error(pg_temp.led('opening', '[{"account":"bank","debit":5},{"ac
 select t.expect_error(pg_temp.led('asset', '[{"account":"assets","debit":100},{"account":"bank","credit":100}]'), 'a device with no working life');
 select t.expect_error(pg_temp.led('asset', '[{"account":"assets","debit":100},{"account":"bank","credit":100}]', '{"life":12,"salvage":200}'), 'a device worth more at the end than its price');
 select t.expect_error(pg_temp.led('take_out', '[{"account":"owner","debit":5},{"account":"safe","credit":5}]', '{}', current_date + 2), 'a date that has not come');
+select t.expect_error(pg_temp.led('loan_in', '[{"account":"bank","debit":900},{"account":"loans","credit":900}]', '{"months":0}'), 'a loan repaid over no months');
+select t.expect_error(pg_temp.led('take_out', '[{"account":"owner","debit":5},{"account":"safe","credit":5}]', '{"months":12}'), 'instalments on something that is not a loan');
+select t.expect_error(pg_temp.led('manual', '[{"account":"bank","debit":5},{"account":"capital","credit":5}]', '[]'), 'details that are not details');
+do $$ begin execute pg_temp.led('loan_in', '[{"account":"bank","debit":900},{"account":"loans","credit":900}]', '{"months":18}'); end $$;
+select t.expect((select meta ->> 'months' = '18' from public.ledger_entries where kind = 'loan_in'), 'a loan keeps its number of instalments');
+update public.ledger_entries set deleted_at = now() where kind = 'loan_in';
 select t.expect_error('delete from public.ledger_entries', 'deleting from the books for good');
 select t.expect((select jsonb_array_length(public.books_extra(t.id('nc'), t.mon(-1)) -> 'staff') > 0 and public.books_extra(t.id('nc'), t.mon(-1)) ? 'visits'), 'the accountant gets the salaries that are due');
 select t.expect_error(format('select public.books_extra(%L, current_date)', t.id('clinicA')), 'the figures of another centre');
@@ -1653,7 +1659,7 @@ reset role; select t.as_user('f1'); set role authenticated;
 select t.expect((select count(*) from public.ledger_entries) = 0 and (select count(*) from public.audit_log where table_name = 'ledger_entries') = 0 and (select count(*) from public.audit_log) > 0, 'a manager without the financial reports does not see the books, nor their trail');
 -- بصلاحية التقارير المالية من غير المرتبات: الأرقام من غير مرتبات الناس
 reset role; select t.as_user(''); update public.memberships set permissions = permissions || array['reports.financial'] where id = t.id('n_manager'); select t.as_user('f1'); set role authenticated;
-select t.expect((select count(*) from public.ledger_entries) = 4 and public.books_extra(t.id('nc'), t.mon(-1)) -> 'staff' = '[]' and public.books_extra(t.id('nc'), t.mon(-1)) -> 'partners' = '[]', 'financial reports without the pay sheet give no salaries');
+select t.expect((select count(*) from public.ledger_entries where deleted_at is null) = 4 and public.books_extra(t.id('nc'), t.mon(-1)) -> 'staff' = '[]' and public.books_extra(t.id('nc'), t.mon(-1)) -> 'partners' = '[]', 'financial reports without the pay sheet give no salaries');
 -- شهر اتقفل: ما بيتكتبش فيه ولا بيتغيّر، والجهاز اللي اتشرى فيه ينفع يتباع بعده
 reset role; insert into public.month_closings (clinic_id, month) values (t.id('nc'), t.mon(-1)); select t.as_user('f3'); set role authenticated;
 select t.expect_error(pg_temp.led('take_out', '[{"account":"owner","debit":5},{"account":"safe","credit":5}]', '{}', t.mon(-1) + 2), 'writing in a closed month');
@@ -1667,6 +1673,14 @@ select t.expect((select meta ->> 'out_for' = '4000' from public.ledger_entries w
 update public.ledger_entries set deleted_at = now() where id = '99999999-0000-0000-0000-000000000003';
 reset role; select t.as_user('0b'); set role authenticated;
 select t.expect((select count(*) from public.ledger_entries where deleted_at is null) = 3 and (select count(*) from public.audit_log where table_name = 'ledger_entries') >= 6, 'the owner sees the books and who changed them');
+-- البيانات الرسمية: صاحب المركز بيكتبها، والريسبشن وصاحب مركز تاني لأ
+update public.clinics set legal = '{"form":"sole","register_no":"12345"}' where id = t.id('nc');
+select t.expect((select legal ->> 'register_no' = '12345' from public.clinics where id = t.id('nc')), 'the owner writes the official details');
+select t.expect_error(format('update public.clinics set legal = ''[]'' where id = %L', t.id('nc')), 'official details that are not details');
+select t.expect_error(format('update public.clinics set legal = jsonb_build_object(''form'', repeat(''x'', 5000)) where id = %L', t.id('nc')), 'official details without end');
+reset role; select t.as_user('0d'); set role authenticated;
+update public.clinics set legal = '{"register_no":"9"}' where id = t.id('nc');
+select t.expect((select legal ->> 'register_no' = '12345' from public.clinics where id = t.id('nc')), 'reception does not change the official details');
 reset role; select t.as_user('0a'); set role authenticated;
 select t.expect((select count(*) from public.ledger_entries where clinic_id = t.id('nc')) = 0, 'the owner of another centre sees nothing of these books');
 reset role;

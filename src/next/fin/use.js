@@ -2,11 +2,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useApp, useLookups, useTable } from '../../lib/app.jsx';
+import { getLang } from '../../lib/i18n.js';
 import { supabase } from '../../lib/supabase.js';
 import { buildBooks, monthEnd } from '../../lib/books.js';
 import { addDays, addMonths, monthStart, today } from '../../lib/format.js';
 import { isSalaryCategory } from '../../lib/ledger.js';
-import { T } from '../catalog.js';
 
 // التقارير بتحسب المركز كله، فبتقرا الجداول زي ما هي مهما كان الفرع المختار
 const TABLES = { invoices: 'invoices', payments: 'payments', packs: 'patient_packages', uses: 'package_usages', credits: 'patient_credits', revenue: 'revenue_entries', expenses: 'expenses', cats: 'expense_categories', payroll: 'payroll_entries', advances: 'staff_advances', moves: 'drawer_moves', closings: 'cash_closings', items: 'inventory_items', stock: 'inventory_movements', entries: 'ledger_entries' };
@@ -31,16 +31,15 @@ export function useBooks() {
 
 const ON = () => { const d = today(); return { today: d, last: addDays(monthStart(), -1), before: `${Number(d.slice(0, 4)) - 1}-12-31` }; };
 const PRESETS = () => { const d = today(); const m = monthStart(); return { this: [m, d], last: [addMonths(m, -1), addDays(m, -1)], q: [addMonths(m, -2), d], year: [`${d.slice(0, 4)}-01-01`, d], before: [`${Number(d.slice(0, 4)) - 1}-01-01`, `${Number(d.slice(0, 4)) - 1}-12-31`] }; };
-export const PERIODS = [['this', 'This month', 'الشهر ده'], ['last', 'Last month', 'الشهر اللي فات'], ['q', 'Last 3 months', 'آخر 3 شهور'], ['year', 'This year', 'السنة دي'], ['before', 'Last year', 'السنة اللي فاتت'], ['pick', 'Another period', 'فترة تانية']];
-export const DAYS = [['today', 'Today', 'النهارده'], ['last', 'End of last month', 'آخر الشهر اللي فات'], ['before', 'End of last year', 'آخر السنة اللي فاتت'], ['pick', 'Another day', 'يوم تاني']];
+export const PERIODS = [['this', 'Current month', 'الشهر الحالي'], ['last', 'Previous month', 'الشهر السابق'], ['q', 'Last 3 months', 'آخر 3 أشهر'], ['year', 'Current year', 'السنة الحالية'], ['before', 'Previous year', 'السنة السابقة'], ['pick', 'Another period', 'فترة أخرى']];
+export const DAYS = [['today', 'Today', 'اليوم'], ['last', 'End of previous month', 'نهاية الشهر السابق'], ['before', 'End of previous year', 'نهاية السنة السابقة'], ['pick', 'Another day', 'يوم آخر']];
 /** أول أسبوع في الشهر التقارير بتفتح على الشهر اللي فات، عشان ما تفتحش فاضية. */
 export const usualPeriod = () => PRESETS()[Number(today().slice(8)) < 7 ? 'last' : 'this'];
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export function usePeriod(kind) {
   const [params, setParams] = useSearchParams(); const p = PRESETS(); const usual = usualPeriod(); const d = today(); const ok = (v) => (ISO.test(v || '') ? v : null);
   let from = ok(params.get('from')) || usual[0]; let to = ok(params.get('to')) || (kind === 'on' ? d : usual[1]); if (to > d) to = d; if (from > to) from = `${to.slice(0, 7)}-01`; if (kind === 'm') { from = `${from.slice(0, 7)}-01`; const e = monthEnd(to); to = e < d ? e : d; }
-  const on = ON(); const picked = params.get('pick') ? 'pick' : (kind === 'on' ? Object.keys(on).find((k) => on[k] === to) : Object.keys(p).find((k) => p[k][0] === from && p[k][1] === to)) || 'pick'; const q = Object.fromEntries(params);
+  const on = ON(); const picked = params.get('pick') ? 'pick' : (kind === 'on' ? Object.keys(on).find((k) => on[k] === to) : Object.keys(p).find((k) => p[k][0] === from && p[k][1] === to)) || 'pick'; const q = Object.fromEntries(params); const asked = ['ar', 'en'].includes(params.get('lang')) ? params.get('lang') : null; const lang = asked || getLang();
   const set = (patch) => setParams((old) => { const n = new URLSearchParams(old); for (const [k, v] of Object.entries(patch)) if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
-  return { from, to, day: to, picked, q, set, choose: (k) => (k === 'pick' ? set({ from, to, pick: '1' }) : kind === 'on' ? set({ to: on[k], from: null, pick: null }) : set({ from: p[k][0], to: p[k][1], pick: null })), search: `?from=${from}&to=${to}` };
+  return { from, to, day: to, picked, q, set, lang, choose: (k) => (k === 'pick' ? set({ from, to, pick: '1' }) : kind === 'on' ? set({ to: on[k], from: null, pick: null }) : set({ from: p[k][0], to: p[k][1], pick: null })), search: `?from=${from}&to=${to}${asked ? `&lang=${asked}` : ''}` };
 }
-export const currencyName = (c) => ({ EGP: T('Egyptian pounds', 'بالجنيه المصري'), SAR: T('Saudi riyals', 'بالريال السعودي'), AED: T('UAE dirhams', 'بالدرهم الإماراتي'), KWD: T('Kuwaiti dinars', 'بالدينار الكويتي'), QAR: T('Qatari riyals', 'بالريال القطري') }[c] || c);

@@ -7,13 +7,15 @@ import { useExport } from '../lib/exporting.js';
 import { conditionGroupLabel } from '../lib/labels.js';
 import { incomeRows } from '../lib/income.js';
 import { nextOn } from '../lib/flags.js';
+import { NO_DATA, w as formal } from '../next/workwords.js';
 import { entryNet, isSalaryCategory } from '../lib/ledger.js';
 import { PageHead, Panel, Stat, BarChart, Donut, CHART_COLORS, Empty } from '../components/ui.jsx';
 
 const FrontReports = lazy(() => import('../next/FrontReports.jsx'));
 
-// inside: جوه تاب «أرقام التشغيل» في الشكل الجديد. العنوان فوقه، والفلوس ليها تقاريرها.
-export default function Reports({ inside }) {
+// inside: جوه تاب «التقارير التشغيلية» في الشكل الجديد. العنوان فوقه، والفلوس ليها تقاريرها.
+export default function Reports({ inside, actions }) {
+  const w = nextOn() ? formal : t; const none = nextOn() ? NO_DATA() : undefined;
   const saveFile = useExport();
   const { can, clinic, me } = useApp();
   const appts = useTable('appointments');
@@ -136,43 +138,44 @@ export default function Reports({ inside }) {
 
   return (
     <div className="rise">
-      <PageHead title={inside ? null : t('reports')} subtitle={everyone ? undefined : t('reports_mine')}
+      <PageHead title={inside ? null : t('reports')} subtitle={everyone ? undefined : w('reports_mine')}
         actions={<>
-          <select className="field w-auto" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label={t('date')}>
-            <option value="30">{t('last_30')}</option><option value="90">{t('last_90')}</option><option value="year">{t('this_year')}</option>
+          <select className="field w-auto" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label={w('date')}>
+            <option value="30">{w('last_30')}</option><option value="90">{w('last_90')}</option><option value="year">{w('this_year')}</option>
           </select>
-          {can('clinical.edit') && everyone && <select className="field w-auto" value={scope} onChange={(e) => setScope(e.target.value)} aria-label={t('filter')}>
-            <option value="clinic">{L(clinic)}</option><option value="mine">{t('my_patients')}</option>
+          {can('clinical.edit') && everyone && <select className="field w-auto" value={scope} onChange={(e) => setScope(e.target.value)} aria-label={w('filter')}>
+            <option value="clinic">{L(clinic)}</option><option value="mine">{w('my_patients')}</option>
           </select>}
+          {actions}
         </>} />
 
       {can('reports.view') && (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5">
-            <Stat icon={Users} label={t('patients_in_care')} value={r.activePatients} />
-            <Stat icon={CalendarCheck} label={t('attendance')} value={pct(r.attendance)} hint={`${r.attended} · ${t('appt_no_show')} ${r.missed}`} />
-            {seesNotes && <Stat icon={TrendingDown} label={t('avg_pain_drop')} value={t('pts', { n: num(r.avgDrop, 1) })} hint={t('first_vs_latest')} />}
-            <Stat icon={UserX} label={t('no_show_rate')} value={pct(100 - r.attendance)} tone={100 - r.attendance > 15 ? 'text-bad-600' : ''} />
+            <Stat icon={Users} label={w('patients_in_care')} value={r.activePatients} />
+            <Stat icon={CalendarCheck} label={w('attendance')} value={pct(r.attendance)} hint={`${r.attended} · ${w('appt_no_show')} ${r.missed}`} />
+            {seesNotes && <Stat icon={TrendingDown} label={w('avg_pain_drop')} value={w('pts', { n: num(r.avgDrop, 1) })} hint={w('first_vs_latest')} />}
+            <Stat icon={UserX} label={w('no_show_rate')} value={pct(100 - r.attendance)} tone={100 - r.attendance > 15 ? 'text-bad-600' : ''} />
           </div>
           <div className="grid lg:grid-cols-3 gap-4 mb-4">
-            <Panel title={t(seesNotes ? 'sessions_by_week' : 'visits_by_week')} className={seesNotes ? 'lg:col-span-2' : 'lg:col-span-3'}><BarChart data={r.perWeek} /></Panel>
-            {seesNotes && <Panel title={t('by_condition')}>{r.conditionParts.length ? <Donut parts={r.conditionParts} /> : <Empty art="reports" />}</Panel>}
+            <Panel title={w(seesNotes ? 'sessions_by_week' : 'visits_by_week')} className={seesNotes ? 'lg:col-span-2' : 'lg:col-span-3'}><BarChart data={r.perWeek} /></Panel>
+            {seesNotes && <Panel title={w('by_condition')}>{r.conditionParts.length ? <Donut parts={r.conditionParts} /> : <Empty art="reports" title={none} />}</Panel>}
           </div>
-          <Panel title={t(scope === 'mine' ? 'my_numbers' : 'therapist_performance')} className="mb-4" pad={false}
-            actions={<button type="button" className="btn-ghost btn-sm" onClick={exportPerf}><Download size={16} />{t('export_csv')}</button>}>
+          <Panel title={w(scope === 'mine' ? 'my_numbers' : 'therapist_performance')} className="mb-4" pad={false}
+            actions={<button type="button" className="btn-ghost btn-sm" onClick={exportPerf}><Download size={16} />{w('export_csv')}</button>}>
             <div className="overflow-x-auto">
               {r.perf.length ? (
                 <table className="table">
-                  <thead><tr><th>{t('therapist')}</th><th>{t(seesNotes ? 'sessions' : 'visits_done')}</th><th>{t('patients_count')}</th><th>{t('no_show_rate')}</th>{seesNotes && <th>{t('avg_pain_drop')}</th>}{financial && <th>{t('billed')}</th>}</tr></thead>
+                  <thead><tr><th>{w('therapist')}</th><th>{w(seesNotes ? 'sessions' : 'visits_done')}</th><th>{w('patients_count')}</th><th>{w('no_show_rate')}</th>{seesNotes && <th>{w('avg_pain_drop')}</th>}{financial && <th>{w('billed')}</th>}</tr></thead>
                   <tbody>{r.perf.map((x) => (
                     <tr key={x.th.id}>
                       <td>{personName(x.th)}</td><td className="tabular">{x.sessions}</td><td className="tabular">{x.patients}</td>
-                      <td className="tabular">{pct(x.noShow)}</td>{seesNotes && <td className="tabular">{x.drop == null ? '—' : t('pts', { n: num(x.drop, 1) })}</td>}
+                      <td className="tabular">{pct(x.noShow)}</td>{seesNotes && <td className="tabular">{x.drop == null ? '—' : w('pts', { n: num(x.drop, 1) })}</td>}
                       {financial && <td className="tabular">{money(x.billed, cur)}</td>}
                     </tr>))}
                   </tbody>
                 </table>
-              ) : <Empty />}
+              ) : <Empty title={none} />}
             </div>
           </Panel>
         </>

@@ -198,7 +198,7 @@ function App() {
           <Route path="/billing/invoice/new" element={<Guard perm="billing.edit"><InvoiceForm /></Guard>} />
           <Route path="/invoices/:invId" element={<Guard perm="billing.view"><InvoiceView /></Guard>} />
           <Route path="/reports" element={<Guard perm={['reports.view', 'reports.financial']}>{nextOn() ? <ReportsHome /> : <Reports />}</Guard>} />
-          {nextOn() && <Route path="/reports/:key" element={<Guard perm="reports.financial"><ReportPage /></Guard>} />}
+          {nextOn() && <Route path="/reports/:key" element={<Guard perm={['reports.view', 'reports.financial']}><ReportPage /></Guard>} />}
           <Route path="/inventory" element={<Guard perm="inventory.view"><Inventory /></Guard>} />
           <Route path="/expenses" element={<Guard perm="expenses.view"><Expenses /></Guard>} />
           <Route path="/staff" element={<Guard perm={['staff.view', 'staff.manage']}><Staff /></Guard>} />

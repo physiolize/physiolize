@@ -503,7 +503,7 @@ begin
     counted := drawer.opening + drawer.income - drawer.spent - case when d = tod - (1 + (extract(dow from tod - 1) = 5)::int) then 120 else 0 end;
     continue when counted < 0;
     insert into public.cash_closings (clinic_id, closed_on, opening_cash, counted_cash, left_in_drawer, note, expected)
-    values (c, d, drawer.opening, counted, least(counted, 300), case when d = tod - (1 + (extract(dow from tod - 1) = 5)::int) then 'اتدفعت لمندوب المية ونسيت أسجّلها' end, jsonb_build_object('cash', drawer.income));
+    values (c, d, drawer.opening, counted, least(counted, 300), case when d = tod - (1 + (extract(dow from tod - 1) = 5)::int) then 'سُددت لمندوب شركة المياه ولم تُسجل في حينها' end, jsonb_build_object('cash', drawer.income));
   end loop;
   update public.cash_closings set closed_by = desk where clinic_id = c;
 
@@ -528,12 +528,12 @@ begin
   select c, ec.id, v.d, v.amount, v.descr, v.paid_to
   from (values
     ('Rent', date_trunc('month', tod)::date, 26000, 'إيجار الشهر', 'مالك العقار'),
-    ('Utilities', least(tod, date_trunc('month', tod)::date + 4), 3200, 'كهربا ومية', 'شركة الكهربا'),
+    ('Utilities', least(tod, date_trunc('month', tod)::date + 4), 3200, 'كهرباء ومياه', 'شركة الكهرباء'),
     ('Supplies', least(tod, date_trunc('month', tod)::date + 7), 4800, 'شريط وجل وأقطاب', 'دلتا ميد'),
     ('Marketing', least(tod, date_trunc('month', tod)::date + 9), 4500, 'إعلانات فيسبوك', 'ميتا'),
     ('Rent', (date_trunc('month', tod) - interval '1 month')::date, 26000, 'إيجار الشهر', 'مالك العقار'),
     ('Equipment maintenance', (date_trunc('month', tod) - interval '1 month')::date + 12, 2500, 'صيانة جهاز الموجات التصادمية', 'مركز الصيانة'),
-    ('Utilities', (date_trunc('month', tod) - interval '1 month')::date + 4, 3050, 'كهربا ومية', 'شركة الكهربا')
+    ('Utilities', (date_trunc('month', tod) - interval '1 month')::date + 4, 3050, 'كهرباء ومياه', 'شركة الكهرباء')
   ) as v(cat, d, amount, descr, paid_to)
   join public.expense_categories ec on ec.clinic_id = c and ec.name_en = v.cat;
 
