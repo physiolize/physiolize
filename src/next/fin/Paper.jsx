@@ -1,6 +1,6 @@
 // التقرير على ورق رسمي: ترويسة المنشأة وأرقامها، واسم القايمة ومدتها وعملتها، والإيضاحات، والتوقيعات والختم، ورقم كل صفحة.
 // نفس الأرقام اللي على الشاشة. بيطلع بالعربي الفصيح أو بالإنجليزي، والجدول العريض بيتطبع بالعرض.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Printer } from 'lucide-react';
 import { useApp, useTable } from '../../lib/app.jsx';
@@ -8,7 +8,7 @@ import { today } from '../../lib/format.js';
 import { NotAllowed, asset, clinicLogoUrl } from '../../components/ui.jsx';
 import { T } from '../catalog.js';
 import { Legal } from './Legal.jsx';
-import { amountsIn, issued, legalOf, missingIn, numbersOf, refOf, signers, spanOf, standing } from './official.js';
+import { BRACKETS, SAMPLE, amountsIn, issued, legalOf, missingIn, numbersOf, refOf, signers, spanOf, standing } from './official.js';
 import { NAMES_IN, REPORTS } from './reports.js';
 import { fullSet } from './set.js';
 import { FinTable, hasMinus, hasPiasters } from './table.jsx';
@@ -18,7 +18,6 @@ import { inLang } from './words.js';
 
 const quote = (s) => `"${String(s).replace(/["\\\n]/g, ' ')}"`; const ALL = ['billing.view', 'expenses.view', 'payroll.view', 'inventory.view'];
 const titleOf = (r, out) => (out.sub ? `${r.title().replace(/:.*$/, '')}: ${out.sub}` : r.title());
-const BRACKETS = () => T('Figures in brackets are deductions or negative amounts.', 'الأرقام بين قوسين مخصومة أو سالبة.');
 
 // الأجزاء دي دوال عادية مش مكوّنات، عشان كلامها كله يطلع بلغة التقرير مش بلغة الشاشة
 function letterhead(g, logo) {
@@ -27,7 +26,7 @@ function letterhead(g, logo) {
   const ids = <div className="ids">{numbersOf(g).map(([l, v, more]) => <p key={l}>{l}: <bdi dir="ltr">{v}</bdi>{more ? ` ${more}` : ''}</p>)}</div>;
   return <header className={long ? 'letter long' : 'letter'}><div className="who">{logo && <img src={logo} alt="" />}<div><h2><bdi>{g.name}</bdi></h2>{g.form && <p>{g.form}</p>}{!long && place}</div></div>{long ? <div className="facts"><div>{place}</div>{ids}</div> : ids}</header>;
 }
-const heading = ({ title, line, cur, to, demo }) => <div className="heading"><h1>{title}</h1><p>{line}</p>{cur && <p className="small">({amountsIn(cur)})</p>}{to && <p>{T('Submitted to', 'مقدم إلى')}: <bdi>{to}</bdi></p>}{demo && <p className="demo">{T('Sample data of an example centre. Not real figures.', 'بيانات تجريبية لمركز غير حقيقي')}</p>}</div>;
+const heading = ({ title, line, cur, to, demo }) => <div className="heading"><h1>{title}</h1><p>{line}</p>{cur && <p className="small">({amountsIn(cur)})</p>}{to && <p>{T('Submitted to', 'مقدم إلى')}: <bdi>{to}</bdi></p>}{demo && <p className="demo">{SAMPLE()}</p>}</div>;
 const table = (t, parts, lang, key) => (t.rows.length ? <FinTable key={key} table={t} piasters={parts} lang={lang} paper /> : <p key={key}>{t.empty}</p>);
 /** سطر توقيعات تحت القايمة، أو خانات كاملة بالختم في آخر الورق. */
 const signs = (g, full, plain) => (
@@ -54,7 +53,7 @@ function complete(p) {
   const { out, g, logo, lang, to, cur, demo } = p;
   const parts = hasPiasters([...out.statements.map((s) => s.table), ...out.notes.flatMap((n) => n.tables || [])]); const last = out.notes.length; const attached = T(`The accompanying notes from (1) to (${last}) are an integral part of these financial statements.`, `الإيضاحات المرفقة من (1) إلى (${last}) جزء لا يتجزأ من هذه القوائم المالية وتُقرأ معها.`);
   return <>
-    <section className="cover">{logo && <img src={logo} alt="" />}<h2><bdi>{g.name}</bdi></h2>{g.form && <p>{g.form}</p>}<h1>{out.title}</h1><p className="line">{out.line}</p><p className="small">({amountsIn(cur)})</p>{to && <p>{T('Submitted to', 'مقدم إلى')}: <bdi>{to}</bdi></p>}{demo && <p className="demo">{T('Sample data of an example centre. Not real figures.', 'بيانات تجريبية لمركز غير حقيقي')}</p>}
+    <section className="cover">{logo && <img src={logo} alt="" />}<h2><bdi>{g.name}</bdi></h2>{g.form && <p>{g.form}</p>}<h1>{out.title}</h1><p className="line">{out.line}</p><p className="small">({amountsIn(cur)})</p>{to && <p>{T('Submitted to', 'مقدم إلى')}: <bdi>{to}</bdi></p>}{demo && <p className="demo">{SAMPLE()}</p>}
       <div className="toc"><h3>{T('Contents', 'المحتويات')}</h3><ol>{out.statements.map((s) => <li key={s.key}>{s.title}</li>)}<li>{T(`Notes to the financial statements (1 to ${last})`, `الإيضاحات المتممة للقوائم المالية (من 1 إلى ${last})`)}</li></ol></div>
       <div className="ids">{numbersOf(g).map(([l, v, more]) => <p key={l}>{l}: <bdi dir="ltr">{v}</bdi>{more ? ` ${more}` : ''}</p>)}</div><p className="standing">{standing(true)}</p></section>
     {out.statements.map((s) => <section key={s.key} className="page">{letterhead(g, logo)}{heading({ title: s.title, line: s.line, cur })}{table(s.table, parts, lang)}{hasMinus([s.table]) && <p className="standing">{BRACKETS()}</p>}<p className="standing">{attached}</p>{signs(g)}</section>)}
@@ -66,6 +65,8 @@ function complete(p) {
 export function ReportSheet({ id }) {
   const whole = id === 'set'; const r = whole ? { key: 'set', period: 'm', needs: ALL, title: () => T('Financial Statements', 'القوائم المالية') } : REPORTS[id]; const { can, clinic, me } = useApp(); const p = usePeriod(r?.period); const { lang } = p; const { book, missing } = useBooks(); const visits = useTable('appointments'); const appts = r?.plain ? visits : null; const [legal, setLegal] = useState(false); const [to, setTo] = useState('');
   const qs = JSON.stringify(p.q); const x = useMemo(() => book && { ...book, appts, from: p.from, to: p.to, day: p.day, q: JSON.parse(qs) }, [book, appts, p.from, p.to, p.day, qs]); const need = (r?.needs || []).filter((k) => missing.includes(k)); const out = useMemo(() => (x && r && !need.length ? inLang(lang, () => (whole ? fullSet(x) : r.make(x))) : null), [x, id, lang, need.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // اسم الملف لما يتحفظ PDF: التقرير والمنشأة والمدة
+  const file = out ? inLang(lang, () => [whole ? out.title : titleOf(r, out), legalOf(clinic).name, r.period === 'on' ? p.day : T(`${p.from} to ${p.to}`, `من ${p.from} إلى ${p.to}`)].join(' - ')) : ''; useEffect(() => { if (!file) return undefined; const old = document.title; document.title = file; return () => { document.title = old; }; }, [file]);
   const [at] = useState(() => new Date()); if (!r || !(r.open || ['reports.financial']).every(can)) return <NotAllowed />; if (need.length) return <div className="p-8"><NeedPerms list={need} /></div>; if (!out) return <Loading />;
   const say = (f) => inLang(lang, f); const g = say(() => legalOf(clinic)); const logo = clinicLogoUrl(clinic?.logo_path); const wide = !whole && out.tables.some((t) => t.wide && t.cols.length > 5); const lost = missingIn(legalOf(clinic)); const props = { id, r, out, x, g, logo, lang, me, at, to: to.trim(), cur: clinic?.currency, demo: clinic?.is_demo };
   const running = say(() => `${g.name} – ${whole ? out.title : titleOf(r, out)} – ${whole ? out.line : spanOf(r, x, out)}`); const [a, b, c] = say(() => [T('Page ', 'صفحة '), T(' of ', ' من '), `${T('Reference', 'المرجع')}: ${refOf(id, at)}`]); const [start, end] = lang === 'ar' ? ['right', 'left'] : ['left', 'right'];

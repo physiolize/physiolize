@@ -11,7 +11,7 @@ import { useExportFile } from '../../lib/exporting.js';
 import { T } from '../catalog.js';
 import { EntryDialog } from './Entry.jsx';
 import { sheetOf } from './file.js';
-import { amountsIn, spanOf } from './official.js';
+import { BRACKETS, amountsIn, spanOf } from './official.js';
 import { HAND, KINDS, REPORTS, compareDay, entriesTotal, journalEntries, journalLines, journalText, sideOf } from './reports.js';
 import { FinTable, amount, cash, hasMinus, hasPiasters } from './table.jsx';
 import { DAYS, PERIODS, useBooks, usePeriod } from './use.js';
@@ -102,7 +102,7 @@ function Report({ r }) {
     <section key={y.title || i} className={`panel p-3 sm:p-5 ${!side.length && y.cols.length < 4 && !y.wide ? 'max-w-3xl' : ''}`}>{y.title && <h2 className="text-title-3 title mb-2 px-1.5 sm:px-2.5">{y.title}</h2>}
       {y.rows.length ? <div className="overflow-x-auto"><FinTable table={y} piasters={parts} lang={lang} limit={all ? 0 : 200} onEdit={edit ? (e) => setWrite({ entry: e }) : null} /></div> : <p className="muted px-1.5 sm:px-2.5 py-3">{y.empty || say(() => T('No items in this period.', 'لا توجد بنود خلال هذه الفترة.'))}</p>}
       {!all && y.rows.length > 201 && <button type="button" className="btn-secondary btn-md mt-4" onClick={() => setAll(true)}>{T(`Show all ${num(y.rows.length)} lines`, `عرض الكل (${num(y.rows.length)} سطرًا)`)}</button>}</section>);
-  const notes = [...(hasMinus(out.tables) ? [say(() => T('Figures in brackets are deductions or negative amounts.', 'الأرقام بين قوسين مخصومة أو سالبة.'))] : []), ...(out.notes || []), ...(out.tips || [])];
+  const notes = [...(hasMinus(out.tables) ? [say(BRACKETS)] : []), ...(out.notes || []), ...(out.tips || [])];
   return (
     <div className="rise">
       <PageHead back={back} title={out.sub ? `${name}: ${out.sub}` : name} subtitle={<span className="flex flex-wrap items-center gap-x-3 gap-y-1"><span>{say(() => [spanOf(r, x, out), !r.plain && amountsIn(cur)].filter(Boolean).join(' · '))}</span>{out.ok && <span className="chip chip-ok">{out.ok}</span>}</span>}

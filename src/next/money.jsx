@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Download, FileText, HandCoins, Printer, Snowflake, Wallet } from 'lucide-react';
 import { useApp, useTable, useLookups } from '../lib/app.jsx';
 import { sync, newId } from '../lib/sync.js';
-import { t, L } from '../lib/i18n.js';
+import { t, tp, L } from '../lib/i18n.js';
 import { addMonths, fmtDate, fmtDateTime, localDateOf, money, monthStart, patientName, today } from '../lib/format.js';
 import { useExport } from '../lib/exporting.js';
 import { creditOn, paidOn, patientDueOn, round2 } from '../lib/ledger.js';
@@ -25,17 +25,18 @@ export const invoiceText = (i, p, clinic, payments) => { const due = Math.max(0,
   return [T(`${L(clinic)} — invoice ${i.number || ''}`, `${L(clinic)} — فاتورة ${i.number || ''}`), fmtDate(i.issued_on), '', ...lines, Number(i.discount_amount) > 0 && `${t('discount')}: − ${money(i.discount_amount, i.currency)}`, `${t('total')}: ${money(i.total, i.currency)}`, Number(i.insurer_share) > 0 && `${t('insurer_share')}: ${money(i.insurer_share, i.currency)}`, `${t('paid_so_far')}: ${money(paidOn(i.id, payments), i.currency)}`, `${t('balance_due')}: ${money(due, i.currency)}`].filter((x) => x !== false).join('\n'); };
 
 /** حركة حساب المريض بالترتيب: فواتير، دفعات، ورصيد مقدم. دفعة «من الرصيد» اتدفعت قبل كده، فما بتتعدّش مرتين. */
-export function statementRows({ pid, invoices, payments, credits, from, to }) {
-  const rows = [];
+/** سطور كشف الحساب. paper: للورق المطبوع، فالكلام فصيح. من غيرها لرسالة الواتساب. */
+export function statementRows({ pid, invoices, payments, credits, from, to, paper }) {
+  const rows = []; const say = (en, ar, formal) => T(en, paper ? formal : ar); const pm = (m) => (paper ? tp : t)(`pm_${m}`);
   for (const i of invoices) if (i.patient_id === pid && !['void', 'draft'].includes(i.status)) { rows.push({ day: i.issued_on, at: `${i.issued_on}T00:00`, text: `${T('Invoice', 'فاتورة')} ${i.number || ''}`, plus: Number(i.patient_share), minus: 0 });
     // مرتجع «اتشال من الفاتورة»: الفلوس رجعت والدين نفسه اتلغى. نفس رقم الفاتورة بالظبط، حتى لو المريض دفع تاني بعد المرتجع
     const off = round2(creditOn(i, payments) - Number(i.written_off || 0)); const at = payments.filter((x) => x.invoice_id === i.id && x.kind === 'refund').map((x) => x.paid_at).sort().at(-1);
-    if (off > 0) rows.push({ day: localDateOf(at), at: `${at}~`, text: `${T('Taken off invoice', 'اتشال من فاتورة')} ${i.number || ''}`, plus: 0, minus: off });
-    if (Number(i.written_off) > 0) rows.push({ day: localDateOf(i.written_off_at), at: i.written_off_at, text: `${t('inv_written_off')} ${i.number || ''}`, plus: 0, minus: Number(i.written_off) }); }
+    if (off > 0) rows.push({ day: localDateOf(at), at: `${at}~`, text: `${say('Taken off invoice', 'اتشال من فاتورة', 'تخفيض على فاتورة')} ${i.number || ''}`, plus: 0, minus: off });
+    if (Number(i.written_off) > 0) rows.push({ day: localDateOf(i.written_off_at), at: i.written_off_at, text: `${paper ? T('Written off, invoice', 'دين معدوم، فاتورة') : t('inv_written_off')} ${i.number || ''}`, plus: 0, minus: Number(i.written_off) }); }
   const live = new Set(invoices.filter((i) => i.patient_id === pid && !['void', 'draft'].includes(i.status)).map((i) => i.id));
   for (const x of payments) if (x.patient_id === pid && live.has(x.invoice_id) && x.method !== 'insurance' && !x.claim_id && !(x.method === 'credit' && x.kind !== 'refund')) { const back = x.kind === 'refund';
-    rows.push({ day: localDateOf(x.paid_at), at: x.paid_at, text: `${back ? t('refund') : t('receipt')} ${x.receipt_number || ''} · ${t(`pm_${x.method}`)}`, plus: back ? Number(x.amount) : 0, minus: back ? 0 : Number(x.amount) }); }
-  for (const c of credits) if (c.patient_id === pid && !c.deleted_at && c.kind !== 'use') rows.push({ day: localDateOf(c.moved_at), at: c.moved_at, text: `${c.kind === 'deposit' ? T('Paid in advance', 'دفع تحت الحساب') : T('Credit returned', 'رد من الرصيد')} · ${t(`pm_${c.method}`)}`, plus: c.kind === 'refund' ? Number(c.amount) : 0, minus: c.kind === 'deposit' ? Number(c.amount) : 0 });
+    rows.push({ day: localDateOf(x.paid_at), at: x.paid_at, text: `${back ? (paper ? T('Refund, receipt', 'مبلغ مردود بإيصال') : t('refund')) : t('receipt')} ${x.receipt_number || ''} · ${pm(x.method)}`, plus: back ? Number(x.amount) : 0, minus: back ? 0 : Number(x.amount) }); }
+  for (const c of credits) if (c.patient_id === pid && !c.deleted_at && c.kind !== 'use') rows.push({ day: localDateOf(c.moved_at), at: c.moved_at, text: `${c.kind === 'deposit' ? say('Paid in advance', 'دفع تحت الحساب', 'دفعة مقدمة') : say('Credit returned', 'رد من الرصيد', 'رد دفعة مقدمة')} · ${pm(c.method)}`, plus: c.kind === 'refund' ? Number(c.amount) : 0, minus: c.kind === 'deposit' ? Number(c.amount) : 0 });
   rows.sort((a, b) => a.day.localeCompare(b.day) || a.at.localeCompare(b.at)); let bal = 0; for (const r of rows) { bal = round2(bal + r.plus - r.minus); r.balance = bal; }
   const before = rows.filter((r) => r.day < from).at(-1)?.balance || 0; return { opening: before, rows: rows.filter((r) => r.day >= from && r.day <= to), closing: rows.filter((r) => r.day <= to).at(-1)?.balance || 0 };
 }

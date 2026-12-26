@@ -4,9 +4,9 @@ import { today } from '../../lib/format.js';
 import { trialBalance } from '../../lib/books.js';
 import { dayNumber, makeXlsx } from '../../lib/xlsx.js';
 import { T } from '../catalog.js';
-import { amountsIn, issued, legalOf, numbersOf, refOf, signers, spanOf, standing } from './official.js';
+import { BRACKETS, SAMPLE, amountsIn, issued, legalOf, numbersOf, refOf, signers, spanOf, standing } from './official.js';
 import { REPORTS } from './reports.js';
-import { cellText, kindOf } from './table.jsx';
+import { cellText, hasMinus, kindOf } from './table.jsx';
 
 const END = { total: { n: 'moneyt', p: 'pctt', i: 'intt', f: 'intt', text: 'textt' }, sub: { n: 'moneyb', p: 'pctb', i: 'intb', f: 'intb', text: 'textb' }, head: { n: 'moneyb', p: 'pctb', i: 'intb', f: 'intb', d: 'dateb', text: 'bold' } };
 const PLAIN = { n: 'money', p: 'pct', i: 'int', f: 'one', d: 'date', text: 'text' };
@@ -25,8 +25,8 @@ export function sheetOf(r, out, x, to) {
   });
   // الورقة الضيقة عناوينها بتاخد عرض أكبر من جدولها
   if (total() < 70) wide[0] = (wide[0] || 10) + 70 - total(); const row = (v, s, h) => Object.assign([{ v, s, span: n }], h ? { h } : {}); const long = (v) => row(v, 'note', 14 * Math.max(1, Math.ceil(String(v).length / (total() * 1.05))) + 3);
-  const top = [row(g.name, 'title', 24), ...(g.form ? [row(g.form, 'mutedc')] : []), ...(numbersOf(g).length ? [row(numbersOf(g).map((p) => p.filter(Boolean).join(' ')).join('  ·  '), 'mutedc')] : []), row([r.title(), out.sub].filter(Boolean).join(': '), 'middleb', 22), row(spanOf(r, x, out), 'middle'), ...(r.plain ? [] : [row(amountsIn(x.d.clinic?.currency), 'mutedc')]), ...(to ? [row(T(`Submitted to: ${to}`, `مقدم إلى: ${to}`), 'middle')] : []), []];
-  const notes = [...(x.inside ? (out.warn || []).map((w) => w[0]) : []), ...(out.notes || [])]; const sign = SIGNED.has(r.key) ? [[], ...signers(g, r.plain).map(([a, b, c]) => row(`${a} - ${b}: ${c || '........................................'}    ${T('Signature', 'التوقيع')}: ........................................`, 'text', 24)), row(`${T('Stamp of the entity', 'ختم المنشأة')}:`, 'text', 24)] : [];
+  const top = [row(g.name, 'title', 24), ...(g.form ? [row(g.form, 'mutedc')] : []), ...(numbersOf(g).length ? [row(numbersOf(g).map((p) => p.filter(Boolean).join(' ')).join('  ·  '), 'mutedc')] : []), row([r.title(), out.sub].filter(Boolean).join(': '), 'middleb', 22), row(spanOf(r, x, out), 'middle'), ...(r.plain ? [] : [row(amountsIn(x.d.clinic?.currency), 'mutedc')]), ...(to ? [row(T(`Submitted to: ${to}`, `مقدم إلى: ${to}`), 'middle')] : []), ...(x.d.clinic?.is_demo ? [row(SAMPLE(), 'middleb')] : []), []];
+  const notes = [...(hasMinus(out.tables) ? [BRACKETS()] : []), ...(x.inside ? (out.warn || []).map((w) => w[0]) : []), ...(out.notes || [])]; const sign = SIGNED.has(r.key) ? [[], ...signers(g, r.plain).map(([a, b, c]) => row(`${a} - ${b}: ${c || '........................................'}    ${T('Signature', 'التوقيع')}: ........................................`, 'text', 24)), row(`${T('Stamp of the entity', 'ختم المنشأة')}:`, 'text', 24)] : [];
   const end = [...(notes.length ? [[], row(T('Notes', 'إيضاحات'), 'bold'), ...notes.map((v, i) => long(`${i + 1}. ${v}`))] : []), [], long(standing(false, r.plain)), ...sign, [], row(`${T('Issued', 'تاريخ الإصدار')}: ${issued(today())}  ·  ${T('Reference', 'المرجع')}: ${refOf(r.key)}`, 'muted')];
   return { name: r.sheet?.() || r.name(), rtl: getLang() === 'ar', widths: Array.from({ length: n }, (_, i) => wide[i] || 10), freeze: out.tables.length === 1 ? top.length + first[1] : 0, repeat: [top.length + first[0] + 1, top.length + first[1]], foot: T('Page &P of &N', 'صفحة &P من &N'), wide: out.tables.some((t) => t.wide && t.cols.length > 5), rows: [...top, ...body, ...end] };
 }

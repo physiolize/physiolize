@@ -18,6 +18,8 @@ export const missingIn = (g) => [!g.form && T('legal form', 'الشكل القا
 /** «في 26 ديسمبر 2026» لقايمة في يوم، و«عن الفترة من … إلى …» لقايمة عن فترة. */
 export const spanOf = (r, x, out) => (out?.span ? periodLine(out.span.from, out.span.to) : r.period === 'on' ? dayLine(x.day) : periodLine(x.from, x.to));
 export const amountsIn = (c) => T(`All amounts are in ${currencyName(c)}`, `جميع المبالغ ب${currencyName(c)}`);
+export const BRACKETS = () => T('Figures in brackets are deductions or negative amounts.', 'الأرقام بين قوسين مخصومة أو سالبة.');
+export const SAMPLE = () => T('Sample data of an example centre. Not real figures.', 'بيانات تجريبية لمركز غير حقيقي');
 /** مين مسؤول عن القايمة، من غير ما نقول إنها اتراجعت. */
 export const standing = (set, plain) => (plain ? T('This statement is extracted from the records of the entity and is the responsibility of its management.', 'هذا البيان مستخرج من سجلات المنشأة وعلى مسؤولية إدارتها.') : T(`${set ? 'These statements are' : 'This report is'} extracted from the accounting records of the entity and ${set ? 'are' : 'is'} the responsibility of its management. ${set ? 'They are' : 'It is'} not audited unless signed and stamped by an auditor.`, set ? 'هذه القوائم مستخرجة من السجلات المحاسبية للمنشأة وعلى مسؤولية إدارتها، ولا تُعد مُراجَعة إلا بتوقيع مراقب الحسابات وختمه.' : 'هذا التقرير مستخرج من السجلات المحاسبية للمنشأة وعلى مسؤولية إدارتها، ولا يُعد مُراجَعًا إلا بتوقيع مراقب الحسابات وختمه.'));
 const CODE = { activity: 'ST', pnl: 'PL', sheet: 'FP', cash: 'CF', trial: 'TB', journal: 'GJ', ledger: 'GL', equity: 'EQ', set: 'FS' };
