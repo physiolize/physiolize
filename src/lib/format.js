@@ -60,8 +60,14 @@ export function fmtDate(s, style = 'medium') {
 
 export function fmtTime(s) {
   if (!s) return '';
-  return new Intl.DateTimeFormat(loc(), { hour: '2-digit', minute: '2-digit', hour12: getLang() === 'ar', numberingSystem: 'latn' }).format(new Date(s));
+  // «10:00:00» من مواعيد الشغل وقت من غير يوم، وأي حاجة مش وقت ما توقّعش الصفحة
+  const d = new Date(typeof s === 'string' && /^\d\d:\d\d/.test(s) ? `2026-01-01T${s.slice(0, 5)}:00` : s);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat(loc(), { hour: '2-digit', minute: '2-digit', hour12: getLang() === 'ar', numberingSystem: 'latn' }).format(d);
 }
+
+/** «14:30» → «02:30 م». */
+export const fmtClock = (hhmm) => (hhmm ? fmtTime(`2026-01-01T${hhmm.slice(0, 5)}:00`) : '');
 
 export function fmtDateTime(s) {
   if (!s) return '—';
@@ -69,7 +75,7 @@ export function fmtDateTime(s) {
 }
 
 export function relDay(iso) {
-  if (iso === today()) return t('today');
+  if (iso === today()) return t('rel_today');
   if (iso === addDays(today(), -1)) return t('yesterday');
   if (iso === addDays(today(), 1)) return t('tomorrow');
   return fmtDate(iso, 'long');
@@ -185,3 +191,6 @@ export const matchesSearch = (q, values) => {
   if (!k) return true;
   return values.some((v) => v != null && searchKey(v).includes(k));
 };
+
+/** العدد بالعربي: زيارة، زيارتين، 3 زيارات، 12 زيارة. */
+export const arCount = (n, one, two, few, many = one) => (n === 1 ? one : n === 2 ? two : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`);

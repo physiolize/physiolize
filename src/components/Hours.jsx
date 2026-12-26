@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase.js';
 import { t, getLang } from '../lib/i18n.js';
 import { fmtDate } from '../lib/format.js';
 import { Panel, Empty, Input, Checkbox, useToast } from './ui.jsx';
+import { TimeField } from './DateField.jsx';
 
 // 0 is Sunday, as the database stores it and as the browser's getDay() reports it.
 export const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
@@ -47,12 +48,12 @@ export function ClinicHours() {
                   onChange={(c) => set(d, { closed: c })} />
                 {!closed && (
                   <>
-                    <input type="time" step="300" className="field w-auto min-h-9 h-9" disabled={disabled}
+                    <TimeField className="field w-auto min-h-9 h-9" disabled={disabled}
                       aria-label={`${weekdayName(d)} ${t('opens_at')}`}
                       value={row?.opens_at?.slice(0, 5) || '09:00'}
                       onChange={(e) => set(d, { opens_at: e.target.value })} />
                     <span className="muted">—</span>
-                    <input type="time" step="300" className="field w-auto min-h-9 h-9" disabled={disabled}
+                    <TimeField className="field w-auto min-h-9 h-9" disabled={disabled}
                       aria-label={`${weekdayName(d)} ${t('closes_at')}`}
                       value={row?.closes_at?.slice(0, 5) || '17:00'}
                       onChange={(e) => set(d, { closes_at: e.target.value })} />
@@ -163,12 +164,12 @@ export function StaffHours({ membershipId }) {
                   onChange={(c) => set(d, { off_day: c })} />
                 {!off && (
                   <>
-                    <input type="time" step="300" className="field w-auto min-h-9 h-9" disabled={disabled}
+                    <TimeField className="field w-auto min-h-9 h-9" disabled={disabled}
                       aria-label={`${weekdayName(d)} ${t('starts_at')}`}
                       value={row?.starts_at?.slice(0, 5) || '09:00'}
                       onChange={(e) => set(d, { starts_at: e.target.value })} />
                     <span className="muted">—</span>
-                    <input type="time" step="300" className="field w-auto min-h-9 h-9" disabled={disabled}
+                    <TimeField className="field w-auto min-h-9 h-9" disabled={disabled}
                       aria-label={`${weekdayName(d)} ${t('ends_at')}`}
                       value={row?.ends_at?.slice(0, 5) || '17:00'}
                       onChange={(e) => set(d, { ends_at: e.target.value })} />

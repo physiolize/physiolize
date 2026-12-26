@@ -10,14 +10,14 @@ import { WebGLRenderer, Scene, PerspectiveCamera, HemisphereLight, DirectionalLi
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { getLang } from '../lib/i18n.js';
 import { searchKey } from '../lib/format.js';
-import { REGIONS, nm, regionName, sideName, T } from './catalog.js';
+import { sideName, T } from './catalog.js';
 
 export const MODEL_VERSION = '2';
 const url = (f) => `${import.meta.env.BASE_URL}anatomy/${f}?v=${MODEL_VERSION}`;
 const COLOR = { m: 0xb65a4e, b: 0xe9dfc8, d: 0x8fb3c4, l: 0xf0c64a };
 const KIND = { m: ['Muscle', 'عضلة'], b: ['Bone', 'عظم'], d: ['Disc', 'غضروف'], l: ['Ligament', 'رباط أو غضروف'] };
-// كل منطقة: القطعة اللي الكاميرا تروح لها، والمسافة بالمتر
-const FOCUS = { knee: ['patella', 0.2, -0.02], ankle: ['talus', 0.2, -0.01], hip: ['femur', 0.3, 0, 1], shoulder: ['humerus', 0.27, 0, 1], elbow: ['ulna', 0.2, 0, 1], wrist: ['lunate', 0.19, -0.01], neck: ['fifth_cervical_vertebra', 0.24, 0], back: ['third_lumbar_vertebra', 0.34, 0] };
+// كل منطقة: القطعة اللي الكاميرا تروح لها، وحجم المنطقة بالمتر، وقد إيه فوق القطعة
+const FOCUS = { head: ['mandible', 0.25, 0.055], chest: ['body_of_sternum', 0.36, 0.02], knee: ['patella', 0.2, -0.02], ankle: ['talus', 0.2, -0.01], hip: ['femur', 0.3, 0, 1], shoulder: ['humerus', 0.27, 0, 1], elbow: ['ulna', 0.2, 0, 1], wrist: ['lunate', 0.19, -0.01], neck: ['fifth_cervical_vertebra', 0.24, 0], back: ['third_lumbar_vertebra', 0.34, 0] };
 
 let cache; // النموذج بيتقرا مرة واحدة في الزيارة
 function loadModel() {
@@ -85,7 +85,7 @@ export class Stage {
     const b = m.geometry.boundingBox; const c = b.getCenter(new Vector3()); if (top) c.y = b.max.y - 0.02;
     c.y += dy; this.view(['neck', 'back'].includes(reg) ? 'back' : 'front', c, size * 2.9);
   }
-  goTo(p) { const m = this.byKey[`${p.k}|${p.s}`]; const b = m.geometry.boundingBox; const s = b.getSize(new Vector3()).length(); this.view(null, b.getCenter(new Vector3()), Math.max(0.35, s * 2.4)); }
+  goTo(p) { const m = this.byKey[`${p.k}|${p.s}`]; if (!m) return; const b = m.geometry.boundingBox; const s = b.getSize(new Vector3()).length(); this.view(null, b.getCenter(new Vector3()), Math.max(0.35, s * 2.4)); }
   /** 0 كل العضلات · 1 و2 أعمق · 3 أربطة وعظام · 4 عظام بس */
   paint() {
     for (const m of this.parts) {
@@ -106,20 +106,23 @@ const LEVELS = [['Surface', 'السطح'], ['Deeper', 'أعمق'], ['Deepest', '
 const scoreColor = (s) => (s >= 7 ? 0xd01f14 : s >= 4 ? 0xe07b00 : 0xff6a3d);
 const btn = (on) => `chip h-9 px-3 border shrink-0 ${on ? 'chip-brand border-brand-600' : 'bg-white dark:bg-night-elevated line title'}`;
 
-export default function Body3D({ sex = 'm', pains = [], onMark, onRegion, regionGuess, region, side, disabled, onFail }) {
+// view: مكان الكاميرا، { region } أو { part } أو { whole }. بيتغيّر بس لما نكون عايزين الكاميرا تتحرك، فالزاوية اللي الأخصائي لفّها ما بتضيعش.
+export default function Body3D({ sex = 'm', pains = [], sel, onSel, view, focus, info, onInfo, onMark, side, disabled, onFail }) {
   const box = useRef(null); const stage = useRef(null); const shown = useRef(null);
   const [noBody, setNoBody] = useState(false);
-  const [parts, setParts] = useState(null); const [sel, setSel] = useState(null); const [ghost, setGhost] = useState(false);
-  const [level, setLevel] = useState(0); const [hidden, setHidden] = useState([]); const [q, setQ] = useState(''); const [focus, setFocus] = useState(region || '');
+  const [parts, setParts] = useState(null); const [ghost, setGhost] = useState(false);
+  const select = useRef(onSel); useEffect(() => { select.current = onSel; });
+  const [level, setLevel] = useState(0); const [hidden, setHidden] = useState([]); const [q, setQ] = useState('');
   const marked = useMemo(() => Object.fromEntries(pains.filter((p) => p.struct).map((p) => [`${p.struct}|${p.side || ''}`, scoreColor(p.score || 0)])), [pains]);
-  const pick = useCallback((p) => { setSel(p); setGhost(false); }, []);
+  const pick = useCallback((p) => { select.current(p); setGhost(false); }, []);
+  const lr = side === 'L' ? 'L' : 'R';
+  const look = (s, v) => (v?.part ? s.goTo(v.part) : v?.region ? s.region(v.region, lr) : v && s.whole());
   useEffect(() => {
     let live = true;
     loadModel().then(async (m) => {
       const body = await loadBody(sex, m).catch(() => { setNoBody(true); return loadBody('m', m); });
       if (!live || !box.current) return;
       try { stage.current = new Stage(box.current, m, body, pick); shown.current = sex; } catch { onFail?.('webgl'); return; }
-      if (region) stage.current.region(region, side === 'L' ? 'L' : 'R');
       if (import.meta.env.DEV) window.__stage = stage.current;
       setParts(m.meta.parts);
     }).catch(() => live && onFail?.('load'));
@@ -132,15 +135,12 @@ export default function Body3D({ sex = 'm', pains = [], onMark, onRegion, region
     loadModel().then((m) => loadBody(sex, m)).then((body) => {
       const s = stage.current; if (!live || !s) return;
       setNoBody(false); shown.current = sex; s.setBody(body);
-      if (sel) s.goTo(sel); else if (focus) s.region(focus, side === 'L' ? 'L' : 'R'); else s.whole(null);
+      if (sel) s.goTo(sel); else if (focus) s.region(focus, lr); else s.whole(null);
     }).catch(() => live && setNoBody(true));
     return () => { live = false; };
   }, [sex, parts]); // eslint-disable-line react-hooks/exhaustive-deps
-  // المنطقة اتغيّرت من بره (الأساسيات أو نقل من تقييم قديم): الكاميرا تروح لها
-  useEffect(() => {
-    if (!parts || !region || region === focus) return;
-    setFocus(region); stage.current?.region(region, side === 'L' ? 'L' : 'R');
-  }, [region, parts]); // eslint-disable-line react-hooks/exhaustive-deps
+  // قطعة اتفتحت من بره المجسم ممكن تكون مدفونة: الباقي بيبقى شفاف عشان تبان
+  useEffect(() => { if (parts && view && stage.current) { setGhost(!!view.part); look(stage.current, view); } }, [view, parts]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const s = stage.current; if (!s) return;
     s.level = level; s.ghost = ghost && !!sel; s.hidden = new Set(hidden); s.marks = marked; s.sel = sel && `${sel.k}|${sel.s}`; s.paint();
@@ -150,15 +150,9 @@ export default function Body3D({ sex = 'm', pains = [], onMark, onRegion, region
   const has = sel && marked[`${sel.k}|${sel.s}`] !== undefined;
   const label = (p) => [T(p.en, p.ar), sideName(p.s)].filter(Boolean).join(' · ');
   return (
-    <div className="space-y-3">
-      <div className="tabs-scroll flex gap-1.5 overflow-x-auto">
-        <button type="button" className={btn(!focus)} onClick={() => { setFocus(''); stage.current?.whole(); }}>{T('Whole body', 'الجسم كله')}</button>
-        {REGIONS.map((r) => <button key={r[0]} type="button" className={btn(focus === r[0])} aria-pressed={focus === r[0]} onClick={() => { setFocus(r[0]); stage.current?.region(r[0], side === 'L' ? 'L' : 'R'); if ((!region || regionGuess) && !disabled) onRegion?.(r[0]); }}>{nm(r)}</button>)}
-      </div>
-      {/* أول منطقة الأخصائي يختارها بتتسجل لوحدها، حتى لو الملف كان مقترح غيرها. بعد كده التنقل فرجة بس، والتغيير بضغطة مقصودة */}
-      {onRegion && !disabled && region && focus && focus !== region && <p role="note" className="rounded-field bg-warn-50 text-warn-700 dark:bg-[#3a2e12] dark:text-warn-100 px-3 py-2 text-body-s">{T(`This assessment is for: ${regionName(region)}.`, `التقييم متسجل على: ${regionName(region)}.`)} <button type="button" className="btn-secondary btn-sm ms-1" onClick={() => onRegion(focus)}>{T(`Make it ${regionName(focus)}`, `خليه ${regionName(focus)}`)}</button></p>}
-      <div className="relative rounded-field border line overflow-hidden bg-white dark:bg-night-elevated ltr">
-        <div ref={box} className="w-full h-[52vh] min-h-[340px] max-h-[620px]" role="img" aria-label={T('3D body model. Use the search box to choose by name.', 'نموذج الجسم. تقدر تختار بالاسم من خانة البحث.')} />
+    <div className="flex flex-col gap-3 flex-1 min-h-0">
+      <div className="relative rounded-field border line overflow-hidden bg-white dark:bg-night-elevated ltr lg:flex-1 lg:min-h-0">
+        <div ref={box} className="w-full h-[52vh] min-h-[340px] max-h-[620px] lg:absolute lg:inset-0 lg:h-full lg:min-h-0 lg:max-h-none" role="img" aria-label={T('3D body model. Use the search box to choose by name.', 'نموذج الجسم. تقدر تختار بالاسم من خانة البحث.')} />
         {!parts && <div className="absolute inset-0 grid place-items-center muted text-body-s" role="status">{T('Loading the model…', 'النموذج بيتحمّل…')}</div>}
         <div className="absolute top-2 left-2 flex flex-col gap-1.5">
           {[['front', 'Front', 'قدام'], ['back', 'Back', 'ورا'], ['right', 'Right', 'يمين'], ['left', 'Left', 'شمال']].map((v) => <button key={v[0]} type="button" className="chip h-8 px-2.5 bg-white/90 dark:bg-night-bg/90 border line title" onClick={() => stage.current?.view(v[0])}>{T(v[1], v[2])}</button>)}
@@ -168,34 +162,33 @@ export default function Body3D({ sex = 'm', pains = [], onMark, onRegion, region
           {sel ? (
             <div dir={getLang() === 'ar' ? 'rtl' : 'ltr'} data-picked className="pointer-events-auto rounded-field border line bg-white/95 dark:bg-night-bg/95 shadow-card p-2 flex flex-wrap items-center gap-2 max-w-full">
               <div className="min-w-0"><div className="text-label title">{label(sel)}</div><div className="text-caption muted">{T(...KIND[sel.t])} · <bdi>{T(sel.ar, sel.en)}</bdi></div></div>
-              <span className="flex items-center gap-1">
-                {!disabled && <button type="button" className="btn-primary btn-sm" disabled={has} onClick={() => onMark(sel)}>{has ? <Check size={15} /> : <Plus size={15} />}{has ? T('Marked', 'متعلّمة') : T('Mark it', 'علّمها')}</button>}
+              <span className="flex flex-wrap items-center gap-1">
+                {info && <button type="button" className="btn-primary btn-sm lg:hidden" onClick={onInfo}>{info}</button>}
+                {!disabled && <button type="button" className="btn-secondary btn-sm" disabled={has} onClick={() => onMark(sel)}>{has ? <Check size={15} /> : <Plus size={15} />}{has ? T('Marked', 'متعلّمة') : T('Mark it', 'علّمها')}</button>}
                 <button type="button" className="btn-ghost btn-icon" aria-pressed={ghost} title={ghost ? T('Solid', 'رجّع الباقي') : T('See through', 'شفّاف')} aria-label={ghost ? T('Solid', 'رجّع الباقي') : T('See through', 'شفّاف')} onClick={() => setGhost(!ghost)}><Layers size={16} /></button>
-                <button type="button" className="btn-ghost btn-icon" title={T('Hide, show what is under', 'اخفيها وشوف اللي تحتها')} aria-label={T('Hide, show what is under', 'اخفيها وشوف اللي تحتها')} onClick={() => { setHidden([...hidden, `${sel.k}|${sel.s}`]); setSel(null); }}><EyeOff size={16} /></button>
+                <button type="button" className="btn-ghost btn-icon" title={T('Hide, show what is under', 'اخفيها وشوف اللي تحتها')} aria-label={T('Hide, show what is under', 'اخفيها وشوف اللي تحتها')} onClick={() => { setHidden([...hidden, `${sel.k}|${sel.s}`]); onSel(null); }}><EyeOff size={16} /></button>
               </span>
             </div>
-          ) : parts && <span className="chip bg-white/90 dark:bg-night-bg/90 border line muted" dir="auto">{T('Tap any part to see its name.', 'اضغط على أي جزء عشان يظهر اسمه.')}</span>}
+          ) : parts && <span className="flex flex-wrap justify-end gap-1.5" dir={getLang() === 'ar' ? 'rtl' : 'ltr'}>{info && <button type="button" className="btn-primary btn-sm lg:hidden pointer-events-auto" onClick={onInfo}>{info}</button>}
+            <span className="chip bg-white/90 dark:bg-night-bg/90 border line muted">{T('Tap any part to see its name.', 'اضغط على أي جزء عشان يظهر اسمه.')}</span></span>}
         </div>
       </div>
-      <div className="relative">
+      <div className="relative shrink-0">
         <Search size={16} className="absolute top-3.5 start-3 muted" aria-hidden="true" />
         <input className="field !ps-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder={T('Search a muscle, bone or ligament', 'ابحث عن عضلة أو عظمة أو رباط')} aria-label={T('Search a muscle, bone or ligament', 'ابحث عن عضلة أو عظمة أو رباط')} />
         {found.length > 0 && (
           <ul className="absolute z-20 inset-x-0 top-full mt-1 panel shadow-lifted max-h-64 overflow-y-auto divide-y line">
-            {found.map((p) => <li key={`${p.k}${p.s}`}><button type="button" className="w-full text-start px-3 py-2 hover:bg-brand-50 dark:hover:bg-night-elevated" onClick={() => { setSel(p); setGhost(true); setQ(''); stage.current?.goTo(p); }}>
+            {found.map((p) => <li key={`${p.k}${p.s}`}><button type="button" className="w-full text-start px-3 py-2 hover:bg-brand-50 dark:hover:bg-night-elevated" onClick={() => { onSel(p); setGhost(true); setQ(''); stage.current?.goTo(p); }}>
               <span className="text-body-s title">{label(p)}</span> <span className="text-caption muted"><bdi>{T(p.ar, p.en)}</bdi></span></button></li>)}
           </ul>
         )}
       </div>
       {noBody && <p className="chip chip-warn whitespace-normal">{T('The female model needs a connection the first time it is opened, so the male one is shown.', 'نموذج الأنثى محتاج نت أول مرة يتفتح، فاللي ظاهر دلوقتي نموذج الذكر.')}</p>}
-      <p className="text-caption muted">{T('Drag to turn, scroll or pinch to zoom, tap to choose.', 'اسحب عشان تلف، وقرّب بالعجلة أو بصباعين، واضغط عشان تختار.')}</p>
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={T('Depth', 'العمق')}>
+      <div className="flex flex-wrap items-center gap-1.5 shrink-0" role="group" aria-label={T('Depth', 'العمق')}>
         <span className="text-label-s muted me-1">{T('Depth', 'العمق')}</span>
         {LEVELS.map((l, i) => <button key={l[0]} type="button" aria-pressed={level === i} className={btn(level === i)} onClick={() => setLevel(i)}>{T(l[0], l[1])}</button>)}
         {hidden.length > 0 && <button type="button" className="btn-ghost btn-sm" onClick={() => setHidden(hidden.slice(0, -1))}><Undo2 size={14} />{T('Bring back the last', 'رجّع آخر واحدة')}</button>}
       </div>
-      <p className="text-caption muted">{T('Joint ligaments and menisci are schematic. Model: ', 'أربطة المفاصل والغضاريف الهلالية رسم تخطيطي. النموذج: ')}<a className="underline" href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html" target="_blank" rel="noopener noreferrer"><bdi>BodyParts3D, © The Database Center for Life Science, CC BY 4.0</bdi></a>
-        {sex === 'f' && <>{T('. Shaped on a female skeleton from ', '. ومضبوط على هيكل أنثى من ')}<a className="underline" href="https://humanatlas.io/3d-reference-library" target="_blank" rel="noopener noreferrer"><bdi>Human Reference Atlas, HuBMAP, CC BY 4.0</bdi></a>{T('; muscle size is estimated.', '، وحجم العضلات تقديري.')}</>}</p>
     </div>
   );
 }

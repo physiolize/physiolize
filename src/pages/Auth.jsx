@@ -134,6 +134,7 @@ function authError(err) {
 }
 
 export function Login() {
+  const { ended } = useApp();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -199,6 +200,7 @@ export function Login() {
 
   return (
     <AuthFrame after={!IS_LOCAL && <AuthAfter text={t('no_account')} to="/subscribe" link={t('subscribe_open_clinic')} />}>
+      {ended && <p className="chip chip-warn whitespace-normal mb-4" role="status">{t('session_ended')}</p>}
       <h2 className="text-title-2 title mb-1">{t('sign_in_title')}</h2>
       <p className="muted text-body-s mb-6">{t('sign_in_sub')}</p>
       <IosInstallHint />

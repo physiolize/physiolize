@@ -1,28 +1,33 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { UserPlus, Mail, KeyRound, ShieldCheck, Save, Download, Lock } from 'lucide-react';
 import { useApp, useTable, useRow, useSyncState } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { supabase } from '../lib/supabase.js';
 import { t, getLang, serverMessage } from '../lib/i18n.js';
 import { IS_LOCAL, SUPABASE_URL } from '../lib/config.js';
-import { personName, money, monthStart, addMonths, today, downloadCsv, dropNameCopies } from '../lib/format.js';
+import { personName, money, monthStart, addMonths, today, dropNameCopies } from '../lib/format.js';
+import { useExport } from '../lib/exporting.js';
 import { HOME_ROUTES } from '../lib/labels.js';
-import { PageHead, Panel, Empty, StaffAvatar, Input, Select, Checkbox, useToast, StatusChip, showFirstError, Modal, ConfirmButton } from '../components/ui.jsx';
+import { PageHead, Panel, Empty, StaffAvatar, Input, DateField, Select, Checkbox, useToast, StatusChip, showFirstError, Modal, ConfirmButton, firstClick } from '../components/ui.jsx';
 import { appUrl } from './Auth.jsx';
 import { useClosed, ReopenButton, directError } from '../components/Closing.jsx';
 import { PayReview, SalaryExpenses } from '../components/PayReview.jsx';
-import { round2, priorBalance } from '../lib/ledger.js';
+import { round2, priorBalance, entryNet } from '../lib/ledger.js';
+import { monthName } from '../components/DateField.jsx';
 import { GiveAdvanceButton } from '../components/Advance.jsx';
 import { StaffHours } from '../components/Hours.jsx';
 import WorkDays from '../components/WorkDays.jsx';
 import { nextOn } from '../lib/flags.js';
+import { THERAPIST_ROLES, isTherapist } from '../lib/people.js';
+import RoleCards, { fromRoles } from '../next/home/RoleCards.jsx';
+import { T } from '../next/catalog.js';
 import { useOpenWeekdays } from '../lib/useWorkdays.js';
 
 const AREA_LABELS = {
-  patients: ['Patients', 'المرضى'], clinical: ['Clinical notes', 'الملاحظات الطبية'], schedule: ['Schedule', 'المواعيد'],
-  billing: ['Billing', 'الحسابات'], reports: ['Reports', 'التقارير'], inventory: ['Inventory', 'المخزن'],
-  expenses: ['Expenses', 'المصروفات'], staff: ['Staff', 'الموظفون'], settings: ['Settings', 'الإعدادات'],
+  patients: ['Patients', 'المرضى'], clinical: ['Clinical notes', 'النوتات والتقييم'], schedule: ['Schedule', 'المواعيد'],
+  billing: ['Billing', 'الفواتير'], reports: ['Reports', 'التقارير'], inventory: ['Inventory', 'المخزن'],
+  expenses: ['Expenses', 'المصروفات'], staff: ['Staff', 'الموظفين'], settings: ['Settings', 'الإعدادات'],
 };
 
 // The invite function answers in English; say what the manager can do about it.
@@ -70,7 +75,45 @@ export function Staff() {
         </table>
         {!rows.length && <Empty art="staff" />}
       </div>
-      {nextOn() && <Suspense fallback={null}><Attendance /></Suspense>}
+      {nextOn() && (can('staff.manage') || can('payroll.view')) && <Suspense fallback={null}><Attendance /></Suspense>}
+    </div>
+  );
+}
+
+function PermissionList({ areas, f, ar, disabled, onToggle }) {
+  return (
+    <div className="grid sm:grid-cols-2 gap-x-6 gap-y-4">
+      {Object.entries(areas).map(([area, perms]) => (
+        <fieldset key={area}>
+          <legend className="text-label-s muted mb-1.5">{AREA_LABELS[area] ? AREA_LABELS[area][ar ? 1 : 0] : area}</legend>
+          <div className="space-y-1.5">
+            {perms.map((p) => <Checkbox key={p.key} label={ar ? p.label_ar : p.label_en} checked={f.permissions.includes(p.key)} disabled={disabled} onChange={() => onToggle(p.key)} />)}
+          </div>
+        </fieldset>
+      ))}
+    </div>
+  );
+}
+function PayFields({ f, setF, disabled }) {
+  return (
+    <div className="grid sm:grid-cols-2 gap-4">
+      <Input label={t('monthly_salary')} type="number" min="0" value={f.monthly_salary} disabled={disabled} onChange={(e) => setF({ ...f, monthly_salary: e.target.value })} />
+      <Select label={t('commission_kind')} value={f.commission_kind || 'percent_session'} disabled={disabled}
+        onChange={(e) => setF({ ...f, commission_kind: e.target.value })}
+        options={[
+          { value: 'none', label: t('commission_none') },
+          { value: 'percent_session', label: t('commission_percent_session') },
+          { value: 'fixed_session', label: t('commission_fixed_session') },
+          { value: 'percent_profit', label: t('commission_percent_profit') },
+        ]} />
+      {f.commission_kind !== 'none' && (
+        <Input
+          label={f.commission_kind === 'fixed_session' ? t('commission_amount') : t('commission_rate')}
+          type="number" min="0" max={f.commission_kind === 'fixed_session' ? undefined : 100}
+          hint={f.commission_kind === 'percent_profit' ? t('commission_profit_hint') : undefined}
+          value={f.commission_value} disabled={disabled}
+          onChange={(e) => setF({ ...f, commission_value: e.target.value })} />
+      )}
     </div>
   );
 }
@@ -85,10 +128,11 @@ export function StaffForm() {
   const ar = getLang() === 'ar';
   const nav = useNavigate();
   const toast = useToast();
+  const next = nextOn();
   const manage = can('staff.manage') && !(existing?.is_owner && !me?.is_owner);
   const self = existing && existing.user_id && existing.id === me?.id;
   const [f, setF] = useState(() => existing ? dropNameCopies(existing, ['full_name']) : {
-    full_name_ar: '', full_name_en: '', email: '', phone: '', role_key: 'physiotherapist', permissions: roles.find((r) => r.key === 'physiotherapist')?.permissions || [],
+    full_name_ar: '', full_name_en: '', email: '', phone: '', role_key: nextOn() ? '' : 'physiotherapist', extra_roles: [], permissions: nextOn() ? [] : roles.find((r) => r.key === 'physiotherapist')?.permissions || [],
     needs_cosign: false, home_route: '/today', commission_percent: 0, commission_kind: 'percent_session', commission_value: 0, monthly_salary: 0, active: true,
   });
   const [errors, setErrors] = useState({});
@@ -97,7 +141,7 @@ export function StaffForm() {
   // Pay is private: load it from the server only for people allowed to see it.
   const [pay, setPay] = useState(null);
   useEffect(() => {
-    if (!existing || !(can('payroll.view') || can('staff.manage'))) return;
+    if (!existing || !can('payroll.view')) return;
     supabase.rpc('staff_pay', { p_clinic: clinicId }).then(({ data }) => {
       const row = (data || []).find((r) => r.membership_id === existing.id);
       if (row) { setPay(row); setF((x) => ({ ...x, monthly_salary: row.monthly_salary, commission_percent: row.commission_percent, commission_kind: row.commission_kind || 'percent_session', commission_value: row.commission_value ?? 0 })); }
@@ -112,19 +156,26 @@ export function StaffForm() {
 
   const applyRole = (key) => {
     const r = roles.find((x) => x.key === key);
-    if (r) setF({ ...f, role_key: key, permissions: [...r.permissions], needs_cosign: r.needs_cosign, home_route: r.home_route });
+    if (r) setF({ ...f, role_key: key, extra_roles: [], permissions: [...r.permissions], needs_cosign: r.needs_cosign, home_route: r.home_route });
   };
+  const jobs = [f.role_key, ...(f.extra_roles || [])].filter(Boolean);
+  const setJobs = (keys) => { const row = fromRoles(keys, roles); if (row) { setF({ ...f, ...row }); setErrors({ ...errors, role: '' }); } };
+  // مدير أو ريسبشن بيعالج مرضى كمان: يظهر في الحجز زي أي أخصائي
+  const treats = isTherapist(f);
+  const setTreats = (on) => setF({ ...f, extra_roles: on ? [...(f.extra_roles || []), 'physiotherapist'] : (f.extra_roles || []).filter((r) => !THERAPIST_ROLES.includes(r)),
+    permissions: on ? [...new Set([...f.permissions, ...(roles.find((r) => r.key === 'physiotherapist')?.permissions || [])])] : f.permissions });
   const togglePerm = (k) => setF({ ...f, permissions: f.permissions.includes(k) ? f.permissions.filter((x) => x !== k) : [...f.permissions, k] });
 
   const save = () => {
     const er = {};
     if (!f.full_name_en?.trim() && !f.full_name_ar?.trim()) er.name = t('required');
     if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) er.email = t('enter_valid_email');
+    if (!f.role_key) er.role = T('Choose their job', 'اختار شغلته إيه');
     setErrors(er);
     if (Object.keys(er).length) { showFirstError(); return; }
     const row = {
       full_name_en: f.full_name_en?.trim() || f.full_name_ar.trim(), full_name_ar: f.full_name_ar?.trim() || null,
-      email: f.email?.trim().toLowerCase() || null, phone: f.phone?.trim() || null, role_key: f.role_key, permissions: f.permissions,
+      email: f.email?.trim().toLowerCase() || null, phone: f.phone?.trim() || null, role_key: f.role_key, extra_roles: f.extra_roles || [], permissions: f.permissions,
       needs_cosign: !!f.needs_cosign, home_route: f.home_route, commission_percent: Number(f.commission_percent || 0), commission_kind: f.commission_kind || 'percent_session', commission_value: Number(f.commission_value || 0), monthly_salary: Number(f.monthly_salary || 0), active: !!f.active,
     };
     if (existing) {
@@ -170,6 +221,47 @@ export function StaffForm() {
   };
 
   const disabled = !manage || (self && !me?.is_owner);
+  const seesPay = can('payroll.view');
+  if (next) return (
+    <div className="rise max-w-4xl">
+      <PageHead title={existing ? personName(existing) : T('New employee', 'موظف جديد')} back="/staff" actions={existing && manage && !existing.is_owner && <Checkbox label={t('active')} checked={f.active} disabled={disabled} onChange={(v) => setF({ ...f, active: v })} />} />
+      <div className="space-y-5">
+        <Panel>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Input label={T('Name', 'الاسم')} value={f.full_name_ar || (existing ? f.full_name_en : '') || ''} onChange={(e) => setF({ ...f, full_name_ar: e.target.value })} disabled={!manage} error={errors.name} />
+            <Input label={T('Mobile', 'الموبايل')} type="tel" value={f.phone || ''} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" disabled={!manage} />
+            {!IS_LOCAL && <Input label={T('Email, to sign in', 'الإيميل، عشان يدخل بيه')} type="email" value={f.email || ''} onChange={(e) => setF({ ...f, email: e.target.value })} dir="ltr" disabled={!manage || !!existing?.user_id} error={errors.email} hint={existing?.user_id ? T('Already signs in with it.', 'بيدخل بيه بالفعل.') : T('Add it now or later.', 'ينفع تكتبه دلوقتي أو بعدين.')} />}
+            <Input label={T('Name in English (for printed papers)', 'الاسم بالإنجليزي (للورق المطبوع)')} value={f.full_name_en || ''} onChange={(e) => setF({ ...f, full_name_en: e.target.value })} dir="ltr" disabled={!manage} />
+          </div>
+          {manage && existing && !existing.user_id && (IS_LOCAL ? <button type="button" className="btn-secondary btn-md mt-4" onClick={() => { const id = save(); if (id) setPassFor(id); }}><KeyRound size={16} />{t('give_login')}</button>
+            : <button type="button" className="btn-secondary btn-md mt-4" onClick={invite} disabled={inviting}><Mail size={16} />{inviting ? t('loading') : T('Send the sign-in invitation', 'ابعتله دعوة الدخول')}</button>)}
+          {manage && IS_LOCAL && existing?.user_id && <button type="button" className="btn-secondary btn-md mt-4" onClick={() => { const id = save(); if (id) setPassFor(id); }}><KeyRound size={16} />{t('change_login')}</button>}
+        </Panel>
+        {passFor && <StaffLoginModal membershipId={passFor} email={f.email} onClose={() => setPassFor(null)} />}
+        <section>
+          <h2 className="text-title-2 title">{T('What is their job?', 'شغلته إيه؟')}</h2>
+          <p className="text-body-s muted mb-3">{T('If they do two jobs, tick both and they switch between the two screens.', 'لو بيعمل شغلتين، علّم على الاتنين وهيبدّل بين الشاشتين.')}</p>
+          {errors.role && <p className="error-text mb-2" role="alert">{errors.role}</p>}
+          <RoleCards value={jobs} disabled={disabled} onChange={setJobs} />
+          {existing?.is_owner && <p className="text-body-s muted mt-3">{T('The owner sees everything. These cards only choose the screens they work from.', 'صاحب المركز شايف كل حاجة. الكروت دي بتختار الشاشات اللي بيشتغل منها بس.')}</p>}
+        </section>
+        {seesPay && f.role_key && <Panel title={T('Salary', 'المرتب')}><PayFields f={f} setF={setF} disabled={disabled} /></Panel>}
+        {!seesPay && !existing && <p className="text-body-s muted">{T('The owner writes the salary.', 'المرتب بيكتبه صاحب المركز.')}</p>}
+        {existing && <StaffHours membershipId={existing.id} />}
+        {existing && seesPay && <Suspense fallback={null}><ServiceRates memberId={existing.id} kind={f.commission_kind} /></Suspense>}
+        {f.role_key && !existing?.is_owner && (
+          <details className="panel p-5"><summary className="cursor-pointer text-label title">{T('Change what they can do', 'خصّص الصلاحيات')} <span className="muted font-normal">{T(`${f.permissions.length} of ${catalog.length} on`, `مفتوح ${f.permissions.length} من ${catalog.length}`)}</span></summary>
+            <div className="mt-4 space-y-4"><Checkbox label={T('A senior approves their notes', 'نوتاته بيراجعها أخصائي أول')} checked={f.needs_cosign} disabled={disabled} onChange={(v) => setF({ ...f, needs_cosign: v })} /><PermissionList areas={areas} f={f} ar={ar} disabled={disabled} onToggle={togglePerm} />
+              {!disabled && <button type="button" className="btn-ghost btn-sm" onClick={() => setJobs(jobs)}>{T('Back to the usual for this job', 'رجّعها زي ما الشغلانة محتاجة')}</button>}</div></details>)}
+        {manage && (
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className="btn-secondary btn-lg" onClick={() => nav('/staff')}>{t('cancel')}</button>
+            {!existing && !IS_LOCAL && f.email && <button type="button" className="btn-secondary btn-lg" disabled={inviting} onClick={invite}><Mail size={16} />{inviting ? t('loading') : T('Add and send the invitation', 'أضفه وابعتله الدعوة')}</button>}
+            <button type="button" className="btn-primary btn-lg" disabled={inviting} onClick={() => { if (busy.current) return; busy.current = true; if (save()) nav('/staff'); else busy.current = false; }}>{existing ? t('save') : T('Add the employee', 'أضف الموظف')}</button>
+          </div>)}
+      </div>
+    </div>
+  );
   return (
     <div className="rise max-w-4xl">
       <PageHead title={existing ? personName(existing) : t('add_staff')} back="/staff" />
@@ -198,53 +290,22 @@ export function StaffForm() {
         <Panel title={t('role')}>
           <div className="grid sm:grid-cols-2 gap-4">
             <Select label={t('role')} value={f.role_key} disabled={disabled} onChange={(e) => applyRole(e.target.value)}
-              options={roles.map((r) => ({ value: r.key, label: ar ? r.label_ar : r.label_en }))} />
+              options={roles.filter((r) => !r.hidden || r.key === f.role_key).map((r) => ({ value: r.key, label: ar ? r.label_ar : r.label_en }))} />
             <Select label={t('home_screen')} value={f.home_route} disabled={disabled} onChange={(e) => setF({ ...f, home_route: e.target.value })}
               options={HOME_ROUTES.map(([v, k]) => ({ value: v, label: t(k) }))} />
             <Checkbox label={t('needs_cosign')} checked={f.needs_cosign} disabled={disabled} onChange={(v) => setF({ ...f, needs_cosign: v })} />
+            {!THERAPIST_ROLES.includes(f.role_key) && <Checkbox label={t('treats_patients')} hint={t('treats_patients_hint')} checked={treats} disabled={disabled} onChange={setTreats} />}
             <Checkbox label={t('active')} checked={f.active} disabled={disabled || existing?.is_owner} onChange={(v) => setF({ ...f, active: v })} />
           </div>
         </Panel>
         <Panel title={<span className="inline-flex items-center gap-2"><ShieldCheck size={18} />{t('permissions')}</span>}
           actions={!disabled && <button type="button" className="btn-ghost btn-sm" onClick={() => applyRole(f.role_key)}>{t('apply_role')}</button>}>
           {existing?.is_owner ? <p className="muted">{t('owner')}</p> : (
-            <div className="grid sm:grid-cols-2 gap-x-6 gap-y-4">
-              {Object.entries(areas).map(([area, perms]) => (
-                <fieldset key={area}>
-                  <legend className="text-label-s muted mb-1.5">{AREA_LABELS[area] ? AREA_LABELS[area][ar ? 1 : 0] : area}</legend>
-                  <div className="space-y-1.5">
-                    {perms.map((p) => <Checkbox key={p.key} label={ar ? p.label_ar : p.label_en} checked={f.permissions.includes(p.key)} disabled={disabled} onChange={() => togglePerm(p.key)} />)}
-                  </div>
-                </fieldset>
-              ))}
-            </div>
+            <PermissionList areas={areas} f={f} ar={ar} disabled={disabled} onToggle={togglePerm} />
           )}
         </Panel>
         {existing && <StaffHours membershipId={existing.id} />}
-        {(can('payroll.view') || can('staff.manage')) && (
-          <Panel title={t('payroll')}>
-            <div className="grid sm:grid-cols-2 gap-4">
-              <Input label={t('monthly_salary')} type="number" min="0" value={f.monthly_salary} disabled={disabled} onChange={(e) => setF({ ...f, monthly_salary: e.target.value })} />
-              <Select label={t('commission_kind')} value={f.commission_kind || 'percent_session'} disabled={disabled}
-                onChange={(e) => setF({ ...f, commission_kind: e.target.value })}
-                options={[
-                  { value: 'none', label: t('commission_none') },
-                  { value: 'percent_session', label: t('commission_percent_session') },
-                  { value: 'fixed_session', label: t('commission_fixed_session') },
-                  { value: 'percent_profit', label: t('commission_percent_profit') },
-                ]} />
-              {f.commission_kind !== 'none' && (
-                <Input
-                  label={f.commission_kind === 'fixed_session' ? t('commission_amount') : t('commission_rate')}
-                  type="number" min="0" max={f.commission_kind === 'fixed_session' ? undefined : 100}
-                  hint={f.commission_kind === 'percent_profit' ? t('commission_profit_hint') : undefined}
-                  value={f.commission_value} disabled={disabled}
-                  onChange={(e) => setF({ ...f, commission_value: e.target.value })} />
-              )}
-            </div>
-          </Panel>
-        )}
-        {nextOn() && existing && <Suspense fallback={null}><ServiceRates memberId={existing.id} kind={f.commission_kind} /></Suspense>}
+        {seesPay && <Panel title={t('payroll')}><PayFields f={f} setF={setF} disabled={disabled} /></Panel>}
         {manage && (
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-secondary btn-md" onClick={() => nav('/staff')}>{t('cancel')}</button>
@@ -366,24 +427,46 @@ function Debtors({ clinicId, cur, onClose }) {
   );
 }
 
-export function Payroll() {
-  const { clinicId, clinic, can } = useApp();
+// قبل ما أي مرتب يتسجّل إنه اتصرف: كل واحد باسمه وصافيه، والمجموع، ومقارنة بالشهر اللي فات.
+export function PayDialog({ rows, month, cur, entries, onClose, onPay }) {
+  const ar = getLang() === 'ar';
+  const [on, setOn] = useState(() => new Set(rows.filter((x) => x.net > 0).map((x) => x.r.membership_id)));
+  const picked = rows.filter((x) => on.has(x.r.membership_id));
+  const total = round2(picked.reduce((s, x) => s + x.net, 0));
+  const last = (id) => { const e = entries.find((x) => x.membership_id === id && x.period_month === addMonths(month, -1) && x.paid_on); return e ? entryNet(e) : null; };
+  const toggle = (id) => setOn((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  return (
+    <Modal wide title={t('pay_review_title', { month: `${monthName(Number(month.slice(5, 7)) - 1)} ${month.slice(0, 4)}` })} onClose={onClose}
+      footer={<><button type="button" className="btn-secondary btn-md" onClick={onClose}>{t('back')}</button>
+        <button type="button" className="btn-primary btn-md" disabled={!picked.length} onClick={() => firstClick('pay', 3000) && onPay(on)}>{t('pay_confirm', { amount: money(total, cur), n: picked.length })}</button></>}>
+      <p className="text-body-s muted mb-3">{t('pay_review_hint')}</p>
+      <ul className="divide-y line">{rows.map((x) => { const before = last(x.r.membership_id); const diff = before == null ? 0 : round2(x.net - before); return (
+        <li key={x.r.membership_id}><label className="flex items-center gap-3 py-2.5 cursor-pointer">
+          <input type="checkbox" className="h-5 w-5 shrink-0" checked={on.has(x.r.membership_id)} onChange={() => toggle(x.r.membership_id)} />
+          <span className="flex-1 min-w-0"><span className="block text-label title truncate">{ar ? x.r.full_name_ar || x.r.full_name_en : x.r.full_name_en}</span>
+            <span className="block text-caption muted">{[money(x.base, cur), x.commission > 0 && `${t('commission')} ${money(x.commission, cur)}`, x.bonus > 0 && `${t('bonus')} ${money(x.bonus, cur)}`, x.deductions > 0 && `${t('deductions')} ${money(x.deductions, cur)}`, x.advance > 0 && `${t('advance')} ${money(x.advance, cur)}`].filter(Boolean).join(' · ')}</span></span>
+          <span className="text-end shrink-0"><span className="block text-label title tabular">{money(x.net, cur)}</span>
+            {Math.abs(diff) > 0 && before > 0 && Math.abs(diff) / before >= 0.1 && <span className="block text-caption text-warn-700">{t(diff > 0 ? 'pay_more_than' : 'pay_less_than', { amount: money(Math.abs(diff), cur) })}</span>}</span>
+        </label></li>); })}</ul>
+      <p className="flex justify-between text-title-3 title border-t line pt-3 mt-1"><span>{t('total')}</span><span className="tabular">{money(total, cur)}</span></p>
+    </Modal>
+  );
+}
+
+/** مرتبات شهر: كل واحد أساسيه وعمولته وصافيه، والصرف. نفس الحسبة في صفحة المرتبات وشاشة المحاسب وصاحب المركز. */
+export function usePayroll(month) {
+  const { clinicId, can } = useApp();
   const entries = useTable('payroll_entries');
-  // The owner, and the accountant (payroll view plus expenses), may record payroll.
-  const canPay = can('staff.manage') || (can('payroll.view') && can('expenses.edit'));
   const staff = useTable('memberships');
+  const expenses = useTable('expenses');
   const toast = useToast();
-  const [month, setMonth] = useState(addMonths(monthStart(), -1));
   const [report, setReport] = useState(null);
   const [error, setError] = useState('');
   const [edits, setEdits] = useState({});
   const [review, setReview] = useState([]);
-  const closedIn = useClosed();
-  const locked = closedIn.month(month);
-  const expenses = useTable('expenses');
-  const [debtors, setDebtors] = useState(false);
-  const [debtCount, setDebtCount] = useState(0);
-  const cur = clinic?.currency || 'EGP';
+  const locked = useClosed().month(month);
+  // The owner, and the accountant (payroll view plus expenses), may record payroll.
+  const canPay = can('staff.manage') || (can('payroll.view') && can('expenses.edit'));
 
   useEffect(() => { setReport(null); setEdits({}); }, [clinicId, month]);
   // An expense or a salary changes the month's profit, so the figures are read again after either.
@@ -403,14 +486,6 @@ export function Payroll() {
     supabase.rpc('payroll_review', { p_clinic: clinicId }).then(({ data }) => { if (live) setReview(data || []); });
     return () => { live = false; };
   }, [clinicId, entries, expenses]);
-
-  useEffect(() => {
-    if (!can('billing.view')) return undefined;
-    let live = true;
-    supabase.rpc('collections_report', { p_clinic: clinicId })
-      .then(({ data }) => { if (live && data) setDebtCount(data.length); });
-    return () => { live = false; };
-  }, [clinicId, can]);
 
   const rows = useMemo(() => (report || []).filter((r) => staff.find((s) => s.id === r.membership_id)?.active).map((r) => {
     const e = entries.find((x) => x.membership_id === r.membership_id && x.period_month === month);
@@ -432,15 +507,38 @@ export function Payroll() {
   }), [report, entries, edits, month, staff, review]);
 
   const setEdit = (id, k, v) => setEdits({ ...edits, [id]: { ...(edits[id] || {}), [k]: v } });
-  const saveAll = (markPaid) => {
+  // only = اللي اتعلّم عليهم بس، والباقي بيتحفظ من غير صرف.
+  const saveAll = (only) => {
     for (const x of rows.filter((y) => !y.paid)) {
-      const row = { base_salary: x.base, commission: x.commission, bonus: x.bonus, deductions: x.deductions, advance_deduction: x.advance, correction: x.correction, ...(markPaid ? { paid_on: today() } : {}) };
+      const row = { base_salary: x.base, commission: x.commission, bonus: x.bonus, deductions: x.deductions, advance_deduction: x.advance, correction: x.correction, ...(only?.has(x.r.membership_id) ? { paid_on: today() } : {}) };
       if (x.e) sync.update('payroll_entries', x.e.id, row);
       else sync.insert('payroll_entries', { membership_id: x.r.membership_id, period_month: month, ...row });
     }
     setEdits({});
-    toast(t('saved'));
+    toast(only ? t('pay_done', { n: only.size }) : t('saved'));
   };
+  return { rows, report, error, review, entries, locked, canPay, setEdit, saveAll };
+}
+
+export function Payroll() {
+  const saveFile = useExport();
+  const { clinicId, clinic, can } = useApp();
+  const toast = useToast();
+  const [params] = useSearchParams();
+  const [month, setMonth] = useState(/^\d{4}-\d\d$/.test(params.get('month') || '') ? `${params.get('month')}-01` : addMonths(monthStart(), -1));
+  const { rows, report, error, review, entries, locked, canPay, setEdit, saveAll } = usePayroll(month);
+  const [debtors, setDebtors] = useState(false);
+  const [debtCount, setDebtCount] = useState(0);
+  const cur = clinic?.currency || 'EGP';
+  // الصرف بيتراجع الأول: مين هياخد كام، والمجموع.
+  const [paying, setPaying] = useState(false);
+  useEffect(() => {
+    if (!can('billing.view')) return undefined;
+    let live = true;
+    supabase.rpc('collections_report', { p_clinic: clinicId })
+      .then(({ data }) => { if (live && data) setDebtCount(data.length); });
+    return () => { live = false; };
+  }, [clinicId, can]);
 
   const closeMonth = async () => {
     try {
@@ -453,9 +551,9 @@ export function Payroll() {
   return (
     <div className="rise">
       <PageHead title={t('payroll')} actions={<>
-        <input type="month" className="field w-auto" value={month.slice(0, 7)} onChange={(e) => setMonth(`${e.target.value}-01`)} aria-label={t('month')} />
+        <DateField type="month" className="field w-auto" value={month.slice(0, 7)} onChange={(e) => setMonth(`${e.target.value}-01`)} aria-label={t('month')} />
         <GiveAdvanceButton />
-        <button type="button" className="btn-secondary btn-md" onClick={() => downloadCsv(`payroll-${month.slice(0, 7)}.csv`, [
+        <button type="button" className="btn-secondary btn-md" onClick={() => saveFile('payroll', `payroll-${month.slice(0, 7)}.csv`, [
           ['Name', 'Sessions', 'Billed', 'Commission basis', 'Base', 'Commission', 'Bonus', 'Deductions', 'Advance', 'Earlier months', 'Net'],
           ...rows.map((x) => [x.r.full_name_en, x.r.sessions, x.r.billed, commissionLabel(x.r), x.base, x.commission, x.bonus, x.deductions, x.advance, x.correction, x.net])])}><Download size={16} />{t('export_csv')}</button>
       </>} />
@@ -508,10 +606,11 @@ export function Payroll() {
       )}
       {canPay && !locked && rows.some((x) => !x.paid) && (
         <div className="flex justify-end gap-2 mt-4">
-          <button type="button" className="btn-secondary btn-md" onClick={() => saveAll(false)}><Save size={16} />{t('save_payroll')}</button>
-          <button type="button" className="btn-primary btn-md" onClick={() => saveAll(true)}>{t('mark_paid')}</button>
+          <button type="button" className="btn-secondary btn-md" onClick={() => saveAll(null)}><Save size={16} />{t('save_payroll')}</button>
+          <button type="button" className="btn-primary btn-md" onClick={() => setPaying(true)}>{t('pay_check')}</button>
         </div>
       )}
+      {paying && <PayDialog rows={rows.filter((x) => !x.paid)} month={month} cur={cur} entries={entries} onClose={() => setPaying(false)} onPay={(only) => { saveAll(only); setPaying(false); }} />}
     </div>
   );
 }

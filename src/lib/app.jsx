@@ -4,6 +4,7 @@ import { sync } from './sync.js';
 import { setLang as setI18nLang, t } from './i18n.js';
 import { setHideNames } from './format.js';
 import { setBranch } from './branch.js';
+import { bookable } from './people.js';
 import { nextOn, erpDesign, readDesignFlagFromUrl, readScreenFlagsFromUrl } from './flags.js';
 import { startTableCards } from './tableCards.js';
 
@@ -62,6 +63,8 @@ export function AppProvider({ children }) {
     // كده العيادة تختار لونها وتفضل في التصميم الجديد.
     if (erpDesign()) document.documentElement.dataset.design = 'erp';
     else delete document.documentElement.dataset.design;
+    // الجداول كروت على الموبايل في الشكلين الجداد
+    if (erpDesign() || nextOn()) document.documentElement.dataset.cards = 'on'; else delete document.documentElement.dataset.cards;
     // نفس ألوان الصفحة الرئيسية في كل التصميمات. لون غير معروف (زي الأبيض
     // والأسود القديم) بيرجع أزرق.
     const picked = LIGHT_THEMES.includes(theme) ? theme : (dark ? (LIGHT_THEMES.includes(prefs.lastLight) ? prefs.lastLight : 'blue') : 'blue');
@@ -83,7 +86,7 @@ export function AppProvider({ children }) {
     if (!session) return;
     const { data, error } = await supabase
       .from('memberships')
-      .select('id, clinic_id, role_key, is_owner, permissions, active, home_route, full_name_en, full_name_ar, photo_path, clinics(id, name_en, name_ar, is_demo, currency, logo_path)')
+      .select('id, clinic_id, role_key, is_owner, permissions, active, home_route, extra_roles, full_name_en, full_name_ar, photo_path, clinics(id, name_en, name_ar, is_demo, currency, logo_path)')
       .eq('user_id', session.user.id)
       .eq('active', true);
     if (!error) {
@@ -130,7 +133,12 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     if (session && clinicId) sync.open(clinicId, session.user.id);
+    else if (session === null) sync.pause();
   }, [session, clinicId]);
+  // الدخول خلص والصفحة مفتوحة (اتقفل من جهاز تاني، أو عدّى وقته): نطلب دخول من جديد والشغل اللي لسه ما اتبعتش محفوظ
+  const [ended, setEnded] = useState(false);
+  useEffect(() => { sync.onSessionEnd = () => { setEnded(true); setSession(null); }; return () => { sync.onSessionEnd = null; }; }, []);
+  useEffect(() => { if (session) setEnded(false); }, [session]);
 
   const version = useSyncExternalStore((fn) => sync.subscribe(fn), sync.getVersion);
 
@@ -167,10 +175,10 @@ export function AppProvider({ children }) {
     clinicId, clinic, me, can, prefs, setPrefs, signOut, recovery, setRecovery,
     lang: prefs.lang, dir: prefs.lang === 'ar' ? 'rtl' : 'ltr',
     setClinic: (id) => setPrefs({ clinicId: id }),
-    needsClinicChoice, invites, loadInvites, isAdmin, isDemo,
+    needsClinicChoice, invites, loadInvites, isAdmin, isDemo, ended,
     version,
   }), [session, memberships, membershipsLoaded, loadMemberships, clinicId, clinic, me, can, prefs, setPrefs, signOut, recovery, version,
-    needsClinicChoice, invites, loadInvites, isAdmin, isDemo]);
+    needsClinicChoice, invites, loadInvites, isAdmin, isDemo, ended]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -204,13 +212,19 @@ export function useLookups() {
   const modalities = useTable('modalities');
   const packages = useTable('packages');
   const patients = useTable('patients');
-  return useMemo(() => {
-    const byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]));
-    return {
-      staff, services, insurers, modalities, packages, patients,
-      staffById: byId(staff), serviceById: byId(services), insurerById: byId(insurers),
-      modalityById: byId(modalities), packageById: byId(packages), patientById: byId(patients),
-      therapists: staff.filter((s) => s.active && (s.permissions || []).includes('clinical.edit')),
-    };
-  }, [staff, services, insurers, modalities, packages, patients]);
+  return lookups(staff, services, insurers, modalities, packages, patients);
+}
+// كل الشاشات بتقرا نفس الجداول، فالحساب مرة واحدة لكل نسخة منها مش مرة لكل سطر.
+let made = { deps: [], value: null };
+function lookups(...deps) {
+  if (made.value && deps.every((d, i) => d === made.deps[i])) return made.value;
+  const [staff, services, insurers, modalities, packages, patients] = deps;
+  const byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]));
+  made = { deps, value: {
+    staff, services, insurers, modalities, packages, patients,
+    staffById: byId(staff), serviceById: byId(services), insurerById: byId(insurers),
+    modalityById: byId(modalities), packageById: byId(packages), patientById: byId(patients),
+    therapists: bookable(staff, patients, sync.rows('appointments')),
+  } };
+  return made.value;
 }

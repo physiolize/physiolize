@@ -281,6 +281,15 @@ func (d *DB) Select(dst *[]string, query string, args ...any) error {
 	return rows.Err()
 }
 
+// restoredName gives the table a saved file goes back to. Copies taken before 24 December 2026 keep
+// the patients under their old name; since then "patients" is a view over patient_records.
+func restoredName(saved string) string {
+	if saved == "patients" {
+		return "patient_records"
+	}
+	return saved
+}
+
 // RunRestore puts a backup file back. It replaces everything the clinic has now, so the program
 // takes a copy of the present state first.
 func (a *App) RunRestore(file string) error {
@@ -336,7 +345,7 @@ func (a *App) RunRestore(file string) error {
 		if !strings.HasPrefix(f.Name, "data/") || !strings.HasSuffix(f.Name, ".json") {
 			continue
 		}
-		table := strings.TrimSuffix(strings.TrimPrefix(f.Name, "data/"), ".json")
+		table := restoredName(strings.TrimSuffix(strings.TrimPrefix(f.Name, "data/"), ".json"))
 		rc, err := f.Open()
 		if err != nil {
 			return err

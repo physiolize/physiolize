@@ -6,7 +6,7 @@ import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
 import { patientName, personName, fmtDate, fmtTime, today, addDays, localDateOf, toTimestamp, hhmmOf, waLink, relDay, searchKey } from '../lib/format.js';
 import { APPT_STATUS, VISIT_KINDS, label, tone } from '../lib/labels.js';
-import { PageHead, Empty, StatusChip, Input, Select, TextArea, Modal, ConfirmButton, useToast, BackIcon, ForwardIcon, showFirstError, firstClick } from '../components/ui.jsx';
+import { PageHead, Empty, StatusChip, Input, DateField, Select, TextArea, Modal, ConfirmButton, useToast, BackIcon, ForwardIcon, showFirstError, firstClick } from '../components/ui.jsx';
 import { useSlotWarnings, SlotWarnings } from '../components/Hours.jsx';
 import { isBilled } from '../lib/billing.js';
 import { nextOn } from '../lib/flags.js';
@@ -60,7 +60,7 @@ export function reminderText(a, patient, clinic) {
   });
 }
 
-function ApptActions({ a, onClose, onFreed }) {
+export function ApptActions({ a, onClose, onFreed }) {
   const [end, setEnd] = useState(null);
   const { can, clinic } = useApp();
   const { patientById, staffById, serviceById } = useLookups();
@@ -95,7 +95,7 @@ function ApptActions({ a, onClose, onFreed }) {
   return (
     <Modal title={patientName(p)} onClose={onClose}>
       <div className="text-body-s muted mb-3">
-        {relDay(localDateOf(a.starts_at))} · <span className="ltr">{fmtTime(a.starts_at)}–{fmtTime(a.ends_at)}</span><br />
+        {relDay(localDateOf(a.starts_at))} · <span className="time">{fmtTime(a.starts_at)}–{fmtTime(a.ends_at)}</span><br />
         {L(serviceById[a.service_id]) || t(`kind_${a.kind}`)} · {personName(staffById[a.therapist_id])}
       </div>
       <StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip>
@@ -141,7 +141,7 @@ function ApptActions({ a, onClose, onFreed }) {
   );
 }
 
-function RemindersModal({ list, onClose }) {
+export function RemindersModal({ list, onClose }) {
   const { clinic, can } = useApp();
   const { patientById } = useLookups();
   return (
@@ -153,7 +153,7 @@ function RemindersModal({ list, onClose }) {
             return (
               <li key={a.id} className="flex items-center justify-between gap-3 py-2.5">
                 <span className="min-w-0"><span className="block text-label title truncate">{patientName(p)}</span>
-                  <span className="text-caption muted ltr">{fmtTime(a.starts_at)} · {p?.phone}</span></span>
+                  <span className="text-caption muted time">{fmtTime(a.starts_at)} · {p?.phone}</span></span>
                 {p?.phone ? (
                   <a className={a.reminder_sent_at ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} href={waLink(p.phone, reminderText(a, p, clinic))} target="_blank" rel="noopener noreferrer"
                     onClick={() => can('schedule.edit') && sync.update('appointments', a.id, { reminder_sent_at: new Date().toISOString() })}>
@@ -170,7 +170,7 @@ function RemindersModal({ list, onClose }) {
 }
 
 export function Schedule() {
-  const { can, prefs } = useApp();
+  const { can, prefs, me } = useApp();
   const everyAppt = useTable('appointments');
   const branch = prefs.branch; // تغيير الفرع بيعيد الحساب
   const appts = useMemo(() => (nextOn() ? everyAppt.filter(inBranch) : everyAppt), [everyAppt, branch]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -179,7 +179,9 @@ export function Schedule() {
   const [freed, setFreed] = useState(null);
   const mode = nextOn() ? params.get('view') || '' : ''; const by = nextOn() ? params.get('by') || '' : '';
   const day = params.get('date') || today();
-  const therapistFilter = params.get('therapist') || '';
+  // اللي بيعالج ومش مسموحله يشوف كل المرضى: مواعيده هو بس، من غير أعمدة زمايله الفاضية (السيرفر مش بيبعتله غيرها أصلًا)
+  const onlyMine = !can('schedule.edit') && !can('patients.view_all') && !!me;
+  const therapistFilter = onlyMine ? me.id : params.get('therapist') || '';
   const [open, setOpen] = useState(null);
   const [reminders, setReminders] = useState(false);
   const view = useScheduleView();
@@ -200,10 +202,11 @@ export function Schedule() {
   const flow = useMemo(() => (day === today() ? buildFlow(dayAppts, now) : null), [day, dayAppts, now]);
   const columns = useMemo(() => {
     const ids = new Set(dayAppts.map((a) => a.therapist_id || 'none'));
-    const list = (therapistFilter ? therapists.filter((s) => s.id === therapistFilter) : therapists.filter((s) => s.active)).map((s) => s.id);
+    const list = onlyMine ? [therapistFilter] : (therapistFilter ? therapists.filter((s) => s.id === therapistFilter) : therapists.filter((s) => s.active)).map((s) => s.id);
+    if (onlyMine) return list;
     for (const id of ids) if (!list.includes(id)) list.push(id);
     return view.onlyBusy && !therapistFilter ? list.filter((id) => dayAppts.some((a) => (a.therapist_id || 'none') === id || (coBy[a.id] || []).includes(id))) : list;
-  }, [dayAppts, therapists, therapistFilter, coBy, view.onlyBusy]);
+  }, [dayAppts, therapists, therapistFilter, coBy, view.onlyBusy, onlyMine]);
   const week = useMemo(() => {
     const d0 = new Date(`${day}T12:00:00`);
     const start = addDays(day, -((d0.getDay() + 1) % 7)); // weeks start on Saturday
@@ -252,11 +255,11 @@ export function Schedule() {
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-secondary btn-sm" onClick={() => setParam('date', today())}>{t('today')}</button>
-          <input type="date" className="field w-auto min-h-9 h-9" value={day} onChange={(e) => setParam('date', e.target.value)} aria-label={t('date')} />
-          <select className="field w-auto min-h-9 h-9" value={therapistFilter} onChange={(e) => setParam('therapist', e.target.value)} aria-label={t('therapist')}>
+          <DateField required className="field w-auto min-h-9 h-9" value={day} onChange={(e) => setParam('date', e.target.value)} aria-label={t('date')} />
+          {!onlyMine && <select className="field w-auto min-h-9 h-9" value={therapistFilter} onChange={(e) => setParam('therapist', e.target.value)} aria-label={t('therapist')}>
             <option value="">{t('every_therapist')}</option>
             {therapists.map((s) => <option key={s.id} value={s.id}>{personName(s)}</option>)}
-          </select>
+          </select>}
           {nextOn() && <><ViewButton /><ScheduleTools day={day} mode={mode} by={by} set={setParam} /></>}
         </div>
       </div>
@@ -310,7 +313,7 @@ export function Schedule() {
                         className={`absolute rounded-lg border-s-4 px-2 py-1 text-start overflow-hidden hover:shadow-card hover:z-10 ${cls}`}
                         style={{ top: top(a.starts_at) + 1, height: h, insetInlineStart: `calc(${(ln.lane * 100) / ln.of}% + 4px)`, width: `calc(${100 / ln.of}% - 8px)` }}>
                         <div className="text-label-s title truncate">{a.group_session_id && <span className="chip chip-brand me-1 !py-0">{t('group_badge')}</span>}{nextOn() && <ApptIcons a={a} />}{patientName(patientById[a.patient_id])}</div>
-                        {h >= 44 && <div className="text-caption muted truncate"><span className="ltr">{fmtTime(a.starts_at)}</span> · {timing ? <span className={row.tone === 'bad' ? 'text-bad-600' : 'title'}>{timing}</span> : L(serviceById[a.service_id]) || t(`kind_${a.kind}`)}</div>}
+                        {h >= 44 && <div className="text-caption muted truncate"><span className="time">{fmtTime(a.starts_at)}</span> · {timing ? <span className={row.tone === 'bad' ? 'text-bad-600' : 'title'}>{timing}</span> : L(serviceById[a.service_id]) || t(`kind_${a.kind}`)}</div>}
                         {h >= 60 && (coBy[a.id] || []).length > 0 && (
                           <div className="text-caption muted truncate">+ {[a.therapist_id, ...coBy[a.id]].filter((x) => x && x !== cid).map((x) => personName(staffById[x])).join('، ')}</div>
                         )}
@@ -331,7 +334,7 @@ export function Schedule() {
             {dayAppts.map((a) => (
               <li key={a.id} className="border-t line first:border-t-0">
                 <button type="button" className="w-full text-start flex items-center gap-3 px-4 py-3" onClick={() => setOpen(a)}>
-                  <span className="min-w-16 shrink-0 whitespace-nowrap text-label tabular ltr text-start">{fmtTime(a.starts_at)}</span>
+                  <span className="min-w-16 shrink-0 whitespace-nowrap text-label tabular time text-start">{fmtTime(a.starts_at)}</span>
                   <span className="flex-1 min-w-0"><span className="block text-label title truncate">{patientName(patientById[a.patient_id])}</span>
                     <span className="block text-caption muted truncate">{[a.therapist_id, ...(coBy[a.id] || [])].filter(Boolean).map((x) => personName(staffById[x])).join(' + ')}{a.group_session_id ? ` · ${t('group_badge')}` : ''}</span></span>
                   {nextOn() && <ApptIcons a={a} />}
@@ -587,7 +590,7 @@ export function BookVisit() {
         {/* A therapist may genuinely take two patients at once, so this tells the person and
             books anyway. It used to refuse until a box was ticked. */}
         {overlap && (
-          <p className="chip chip-warn whitespace-normal">{t('overlap_warning', { name: personName(staffById[f.therapist_id]) })} <span className="ltr">{fmtTime(overlap.starts_at)}</span></p>
+          <p className="chip chip-warn whitespace-normal">{t('overlap_warning', { name: personName(staffById[f.therapist_id]) })} <span className="time">{fmtTime(overlap.starts_at)}</span></p>
         )}
         {/* The clinic's week and this therapist's shift. Warns, never refuses:
             a patient who can only come after closing is still a patient. */}

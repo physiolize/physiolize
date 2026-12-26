@@ -7,8 +7,18 @@ Physiolize stores health data. This page explains how it is protected and what t
 - **One clinic never sees another.** Every row carries `clinic_id`, and row level security only lets a
   signed-in person read or change rows of clinics they belong to.
 - **Permissions per person.** Each membership has its own list of permissions (see
-  `public.permission_catalog`). Junior therapists only see their own patients. Reception never sees
-  clinical notes. Accountants never see clinical notes. Only payroll staff see salaries.
+  `public.permission_catalog`). Therapists and juniors only see their own patients and visits. Reception
+  and accountants never see clinical notes, and the database itself blanks the diagnosis for them: the
+  patient rows live in `patient_records`, which the app cannot read, and `patients` is a view that hides
+  the medical columns without `clinical.view` and the national ID and address without `billing.view`.
+  The one exception is the insurance paper: whoever prepares the claims (`insurance.manage`) gets the
+  diagnosis for that paper only, through `claim_paper`, and only for an invoice that has an insurer.
+  Only the owner, and those the owner opens it to, see salaries and profit.
+- **Money needs a second pair of eyes.** Reception asks for a discount or for an invoice to be cancelled,
+  and a manager or the owner answers. The approval is used once, by the server. A price that is not on the
+  price list is refused. A drawer that does not match needs a reason and stays in front of the owner until seen.
+- **Downloads leave a trace.** Only the owner can download patient data, and every download is written to
+  the activity log with who, what and how many rows before the file is made.
 - **Nobody raises their own access, or anybody else's past their own.** A trigger blocks changing your
   own permissions, role, pay or owner flag, and someone who is not an owner can only pass on access
   they hold themselves -- so a person trusted to add staff cannot write a colleague, or a second

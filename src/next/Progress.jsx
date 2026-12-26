@@ -77,13 +77,15 @@ export function QuickMeasure({ patient, region, onClose }) {
   const all = useTable('measurements');
   const CODES = ['rom', 'mmt', 'nprs', 'tug', 'chair_stand_30', 'walk_6min', 'single_leg_stance', 'walk_distance', 'reps'].filter((c) => MEASURES[c]);
   const [code, setCode] = useState('rom');
-  const [reg, setReg] = useState(region || 'knee');
+  const [wanted, setReg] = useState(region || 'knee');
   const [item, setItem] = useState('');
   const [vals, setVals] = useState({});
   const [extra, setExtra] = useState('');
   const [on, setOn] = useState(today());
   const [error, setError] = useState('');
   const def = MEASURES[code];
+  // الراس مالوش زوايا حركة، فالقياس بيبدأ من الرقبة
+  const regions = REGIONS.filter((r) => (code === 'mmt' ? MUSCLES[r[0]] : movementsOf(r[0]).length)); const reg = regions.some((r) => r[0] === wanted) ? wanted : 'neck';
   const items = code === 'rom' ? movementsOf(reg).map(({ m, axial }) => ({ row: m, axial })) : code === 'mmt' ? (MUSCLES[reg] || []).map((m) => ({ row: m, axial: !!m[3] })) : [];
   const chosen = items.find((x) => x.row[0] === item);
   const sided = code === 'single_leg_stance' || ((code === 'rom' || code === 'mmt') && chosen && !chosen.axial);
@@ -106,7 +108,7 @@ export function QuickMeasure({ patient, region, onClose }) {
       <div className="space-y-4">
         <Select label={t('measure')} value={code} onChange={(e) => reset(() => setCode(e.target.value))} options={CODES.map((c) => ({ value: c, label: L(MEASURES[c]) }))} />
         {['rom', 'mmt'].includes(code) && (
-          <><Select label={T('Body region', 'منطقة الجسم')} value={reg} onChange={(e) => reset(() => setReg(e.target.value))} options={REGIONS.map((r) => ({ value: r[0], label: nm(r) }))} />
+          <><Select label={T('Body region', 'منطقة الجسم')} value={reg} onChange={(e) => reset(() => setReg(e.target.value))} options={regions.map((r) => ({ value: r[0], label: nm(r) }))} />
             <Chips label={t('rom_movement')} options={items.map((x) => x.row)} value={item} onChange={(v) => { setItem(v || ''); setVals({}); }} /></>
         )}
         {['walk_distance', 'walk_6min'].includes(code) && <Input label={t('aid')} dir="auto" value={extra} onChange={(e) => setExtra(e.target.value)} />}

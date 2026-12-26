@@ -15,9 +15,9 @@ export const PAY_NUMBER = '01090120598';
 const WHATSAPP = '201090120598';
 
 const ROLES = {
-  manager: ['Clinic manager', 'مدير العيادة'], operations: ['Operations', 'التشغيل'], physiotherapist: ['Physiotherapist', 'أخصائي علاج طبيعي'],
+  manager: ['Clinic manager', 'مدير المركز'], operations: ['Operations', 'التشغيل'], physiotherapist: ['Physiotherapist', 'أخصائي'],
   senior_physiotherapist: ['Senior physiotherapist', 'أخصائي أول'], junior_physiotherapist: ['Junior physiotherapist', 'أخصائي مبتدئ'],
-  reception: ['Reception', 'الاستقبال'], accountant: ['Accountant', 'المحاسب'],
+  reception: ['Reception', 'الريسبشن'], accountant: ['Accountant', 'المحاسب'],
 };
 const roleName = (k) => (ROLES[k] ? ROLES[k][getLang() === 'ar' ? 1 : 0] : k || '');
 const clinicName = (c) => (getLang() === 'ar' ? c?.name_ar || c?.name_en : c?.name_en || c?.name_ar) || '';

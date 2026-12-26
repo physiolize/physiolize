@@ -3,7 +3,8 @@ import { useMemo } from 'react';
 import { Download } from 'lucide-react';
 import { useTable, useLookups, useApp } from '../lib/app.jsx';
 import { t, L } from '../lib/i18n.js';
-import { downloadCsv, fmtDate, money, num, personName, today } from '../lib/format.js';
+import { fmtDate, money, num, personName, today } from '../lib/format.js';
+import { useExport } from '../lib/exporting.js';
 import { BarChart, Empty, Panel, Stat } from '../components/ui.jsx';
 import { CANCEL_REASONS, SOURCES, frontReports } from './front.js';
 import { T, nm } from './catalog.js';
@@ -11,10 +12,11 @@ import { T, nm } from './catalog.js';
 const Rows = ({ data, names, unknown }) => { const total = Object.values(data).reduce((s, n) => s + n, 0); const rows = Object.entries(data).sort((a, b) => b[1] - a[1]); if (!rows.length) return <Empty title="—" />;
   return <ul className="space-y-2.5">{rows.map(([k, n]) => <li key={k}><div className="flex justify-between text-body-s"><span>{nm(names.find((x) => x[0] === k)) || unknown}</span><span className="tabular">{n} · {Math.round((n / total) * 100)}%</span></div><div className="h-2 rounded-full bg-ink-100 dark:bg-night-elevated mt-1"><div className="h-2 rounded-full bg-brand-600" style={{ width: `${(n / total) * 100}%` }} /></div></li>)}</ul>; };
 export default function FrontReports({ from }) {
+  const saveFile = useExport();
   const { can, clinic } = useApp(); const patients = useTable('patients'); const appts = useTable('appointments'); const invoices = useTable('invoices'); const discharges = useTable('discharges'); const staffHours = useTable('staff_hours'); const clinicHours = useTable('clinic_hours'); const { therapists } = useLookups(); const to = today();
   const r = useMemo(() => frontReports({ patients, appts, invoices, discharges, staffHours, clinicHours, members: therapists, from, to }), [patients, appts, invoices, discharges, staffHours, clinicHours, therapists, from, to]);
   const mn = (m) => new Intl.DateTimeFormat(document.documentElement.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'short' }).format(new Date(`${m}T12:00:00`));
-  const csv = () => downloadCsv('front-desk-report.csv', [[`${from} → ${to}`], ['New patients who came 3+ times', r.kept, 'of', r.started], ['Average visits before discharge', r.avgToDischarge ?? '', 'files', r.discharged], [], ['Source', 'Patients'], ...Object.entries(r.sources), [], ['Month', 'New patients'], ...r.months.map((m) => [m.month.slice(0, 7), m.n]), [], ['Cancelled because', 'Visits'], ...Object.entries(r.cancels), [], ['Therapist', 'Booked hours', 'Working hours', '%'], ...r.util.map((u) => [personName(u.m, 'en'), u.booked, u.open || '', u.pct ?? '']), ...(can('reports.financial') ? [[], ['Sold', 'Count', 'Value'], ...r.top.map((x) => [x.name_en, x.qty, x.value])] : [])]);
+  const csv = () => saveFile('front desk report', 'front-desk-report.csv', [[`${from} → ${to}`], ['New patients who came 3+ times', r.kept, 'of', r.started], ['Average visits before discharge', r.avgToDischarge ?? '', 'files', r.discharged], [], ['Source', 'Patients'], ...Object.entries(r.sources), [], ['Month', 'New patients'], ...r.months.map((m) => [m.month.slice(0, 7), m.n]), [], ['Cancelled because', 'Visits'], ...Object.entries(r.cancels), [], ['Therapist', 'Booked hours', 'Working hours', '%'], ...r.util.map((u) => [personName(u.m, 'en'), u.booked, u.open || '', u.pct ?? '']), ...(can('reports.financial') ? [[], ['Sold', 'Count', 'Value'], ...r.top.map((x) => [x.name_en, x.qty, x.value])] : [])]);
   return (
     <section className="mt-8"><div className="flex items-center justify-between gap-3 mb-3"><h2 className="text-title-2 title">{T('Front desk and growth', 'التشغيل والنمو')}</h2><button type="button" className="btn-secondary btn-sm" onClick={csv}><Download size={15} />{t('export_csv')}</button></div>
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-4"><Stat label={T('New patients who stayed', 'جداد كمّلوا معانا')} value={r.started ? `${Math.round((r.kept / r.started) * 100)}%` : '—'} hint={T(`${r.kept} of ${r.started} came 3 times or more`, `${r.kept} من ${r.started} حضروا 3 جلسات أو أكتر`)} hintWrap />

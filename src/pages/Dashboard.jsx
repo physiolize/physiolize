@@ -29,7 +29,7 @@ export function VisitRow({ a, showTherapist = true }) {
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 px-4 sm:px-5 border-t line first:border-t-0">
       <div className="w-16 flex-shrink-0">
-        <div className="text-label title tabular ltr text-start">{fmtTime(a.starts_at)}</div>
+        <div className="text-label title tabular time text-start">{fmtTime(a.starts_at)}</div>
         <div className="text-caption muted">{t('minutes', { n: mins })}</div>
       </div>
       <div className="flex-1 min-w-[8rem]">

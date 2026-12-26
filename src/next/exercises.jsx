@@ -9,7 +9,7 @@ import { EXERCISES, REGIONS, exerciseRow, exerciseName, nm, T } from './catalog.
 
 export function ExercisePicker({ have = [], region, onAdd, onClose }) {
   const [q, setQ] = useState('');
-  const [reg, setReg] = useState(region || '');
+  const [reg, setReg] = useState(EXERCISES.some((e) => e[3].includes(region)) ? region : '');
   const [sel, setSel] = useState([]);
   const list = useMemo(() => { const s = searchKey(q).trim(); return EXERCISES.filter((e) => (!reg || e[3].includes(reg)) && (!s || searchKey(`${e[1]} ${e[2]}`).includes(s))); }, [q, reg]);
   const names = new Set(have.map((r) => r.k || r.name));
@@ -18,7 +18,7 @@ export function ExercisePicker({ have = [], region, onAdd, onClose }) {
       footer={<><button type="button" className="btn-secondary btn-md" onClick={onClose}>{t('cancel')}</button><button type="button" className="btn-primary btn-md" disabled={!sel.length} onClick={() => { onAdd(sel.map(exerciseRow)); onClose(); }}>{T(`Add ${sel.length || ''}`, `أضف ${sel.length || ''}`)}</button></>}>
       <div className="grid sm:grid-cols-2 gap-2 mb-3">
         <span className="relative"><Search size={16} className="absolute top-3.5 start-3 muted" aria-hidden="true" /><input className="field !ps-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} aria-label={t('search')} /></span>
-        <select className="field" value={reg} aria-label={T('Body region', 'منطقة الجسم')} onChange={(e) => setReg(e.target.value)}><option value="">{T('Every region', 'كل المناطق')}</option>{REGIONS.map((r) => <option key={r[0]} value={r[0]}>{nm(r)}</option>)}</select>
+        <select className="field" value={reg} aria-label={T('Body region', 'منطقة الجسم')} onChange={(e) => setReg(e.target.value)}><option value="">{T('Every region', 'كل المناطق')}</option>{REGIONS.filter((r) => EXERCISES.some((e) => e[3].includes(r[0]))).map((r) => <option key={r[0]} value={r[0]}>{nm(r)}</option>)}</select>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
         {list.map((e) => {

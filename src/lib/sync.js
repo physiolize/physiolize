@@ -14,7 +14,7 @@ import { currentBranch, BRANCHED } from './branch.js';
 export const TABLES = [
   { name: 'clinics', scope: 'self' },
   // Pay columns are private; they are read through the staff_pay() function instead.
-  { name: 'memberships', columns: 'id,clinic_id,user_id,full_name_en,full_name_ar,email,phone,role_key,permissions,is_owner,needs_cosign,branch_ids,home_route,photo_path,active,created_at,updated_at' },
+  { name: 'memberships', columns: 'id,clinic_id,user_id,full_name_en,full_name_ar,email,phone,role_key,permissions,is_owner,needs_cosign,branch_ids,home_route,photo_path,active,extra_roles,created_at,updated_at' },
   { name: 'branches' },
   { name: 'insurers' },
   { name: 'services' },
@@ -51,6 +51,7 @@ export const TABLES = [
   { name: 'revenue_entries' },
   { name: 'drawer_moves' },
   { name: 'month_closings' },
+  { name: 'approval_requests' },
   // أكتر من دكتور في الجلسة (كل العيادات)
   { name: 'appointment_staff' },
   // موديول الأطفال: الجداول دي فاضية في أي عيادة مش «عيادة أطفال»
@@ -78,7 +79,15 @@ if (nextOn()) TABLES.push({ name: 'note_addenda' }, { name: 'text_snippets' }, {
 const KEY = Object.fromEntries(TABLES.map((t) => [t.name, t.key || 'id']));
 const COLS = Object.fromEntries(TABLES.map((t) => [t.name, t.columns || '*']));
 const PAGE = 1000;
-const QUEUED_RPCS = new Set(['cosign_note', 'return_note', 'use_package_session']);
+// اللي بيتجاب لما مريض يظهر جديد على الجهاز
+const PATIENT_TABLES = new Set(['medical_history', 'patient_files', 'assessments', 'measurements', 'treatment_plans', 'appointments', 'treatment_sessions', 'discharges',
+  'patient_contacts', 'patient_guardians', 'consents', 'dev_assessments', 'dev_assessment_results', 'classification_records', 'patient_milestones', 'goals', 'goal_reviews',
+  'care_plans', 'care_plan_lines', 'note_addenda', 'patient_cases']);
+const QUEUED_RPCS = new Set(['cosign_note', 'return_note', 'use_package_session', 'my_visit']);
+// رقم شكل النسخة المحفوظة على الجهاز. لما يتغيّر، الجداول دي بتتجاب من الأول مرة واحدة:
+// 2 = السيرفر بقى يبعت من المريض اللي يخص الدور بس، فالنسخة القديمة بتتبدّل.
+const SNAP_SHAPE = 2;
+const RESHAPED = ['patients', 'appointments', 'memberships'];
 const OVERLAP_MS = 2 * 60 * 1000; // re-read rows committed late by slow transactions
 
 let dbPromise;
@@ -96,6 +105,8 @@ const idb = () => {
 
 const isNetworkError = (e) =>
   !e || e.name === 'TypeError' || /fetch|network|Failed to fetch|Load failed|NetworkError/i.test(e.message || '') || e.status === 0;
+// السيرفر مش قابل الدخول نفسه (وقته خلص، أو ساعة الجهاز غلط)، مش التغيير
+const isSignInError = (e) => /^PGRST30[123]$/.test(e?.code || '') || e?.message === 'JWT expired';
 
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -125,6 +136,8 @@ class SyncEngine {
     this.cache = {};
     this.busy = false;
     this.timer = null;
+    this.refetch = new Set(); // جداول بتتجاب كلها من الأول وبتحل محل اللي على الجهاز
+    this.paused = false;      // الدخول خلص والصفحة لسه مفتوحة
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => { this.online = true; this.emit(); this.syncNow(); });
       window.addEventListener('offline', () => { this.online = false; this.status = 'offline'; this.emit(); });
@@ -157,7 +170,8 @@ class SyncEngine {
   get failed() { return this.outbox.filter((o) => o.error); }
 
   async open(clinicId, userId) {
-    if (this.clinicId === clinicId && this.userId === userId && this.ready) return;
+    if (this.clinicId === clinicId && this.userId === userId && this.ready) { this.resume(); return; }
+    this.paused = false;
     this.clinicId = clinicId;
     this.userId = userId;
     this.ready = false;
@@ -177,7 +191,9 @@ class SyncEngine {
       this.maps = snap.maps || {};
       this.cursors = snap.cursors || {};
       this.lastSync = snap.lastSync || null;
-    }
+      this.access = snap.access || null;
+      this.refetch = new Set(snap.shape === SNAP_SHAPE ? [] : RESHAPED);
+    } else { this.access = null; this.refetch = new Set(); }
     const meta = await db.get('meta', 'static');
     if (meta) this.static = meta;
     this.outbox = (await db.getAllFromIndex('outbox', 'clinic', clinicId)).filter((o) => !o.userId || o.userId === userId);
@@ -199,6 +215,23 @@ class SyncEngine {
     this.emit();
   }
 
+  // الدخول خلص: نوقف السؤال كل نص دقيقة، والتغييرات اللي لسه ما اتبعتتش بتفضل محفوظة على الجهاز.
+  pause() {
+    if (this.paused) return;
+    this.paused = true;
+    clearInterval(this.timer);
+    if (this.channel) { supabase.removeChannel(this.channel); this.channel = null; }
+  }
+
+  resume() {
+    if (!this.paused) return;
+    this.paused = false;
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.syncNow(), 30000);
+    this.listen();
+    this.syncNow();
+  }
+
   retryOpen() {
     const { clinicId, userId } = this;
     this.clinicId = null;
@@ -214,6 +247,9 @@ class SyncEngine {
     this.channel = supabase.channel(`appointments-${this.clinicId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments', filter: `clinic_id=eq.${this.clinicId}` },
         () => { clearTimeout(t); t = setTimeout(() => this.syncNow(), 1500); })
+      // طلب موافقة جديد أو رد عليه
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'approval_requests', filter: `clinic_id=eq.${this.clinicId}` },
+        () => { clearTimeout(t); t = setTimeout(() => this.syncNow(), 300); })
       .subscribe();
   }
 
@@ -255,17 +291,18 @@ class SyncEngine {
 
   async persist() {
     const db = await idb();
-    await db.put('snapshots', { maps: this.maps, cursors: this.cursors, lastSync: this.lastSync }, this.snapKey());
+    await db.put('snapshots', { maps: this.maps, cursors: this.cursors, lastSync: this.lastSync, access: this.access, shape: this.refetch.size ? 0 : SNAP_SHAPE }, this.snapKey());
   }
 
-  async syncNow({ full = false } = {}) {
-    if (!this.clinicId || this.busy) return false;
+  async syncNow({ full = false, renewed = false } = {}) {
+    if (!this.clinicId || this.busy || this.paused) return false;
     if (!navigator.onLine) { this.online = false; this.status = 'offline'; this.emit(); return false; }
-    let ok = false;
+    let ok = false; let again = false;
     this.busy = true;
     this.status = 'syncing';
     this.emit();
     try {
+      if (!await this.signedIn()) { this.status = 'idle'; return false; }
       await this.push();
       await this.pull(full);
       this.online = true;
@@ -274,12 +311,14 @@ class SyncEngine {
       await this.persist();
       ok = true;
     } catch (e) {
-      if (isNetworkError(e)) { this.online = false; this.status = 'offline'; }
+      if (isNetworkError(e) || (isSignInError(e) && renewed)) { this.online = false; this.status = 'offline'; }
+      else if (isSignInError(e)) again = await this.renew();
       else { this.status = 'error'; console.error(e); }
     } finally {
       this.busy = false;
       this.emit();
     }
+    if (again) return this.syncNow({ full, renewed: true });
     // تغيير اتكتب واحنا بنبعت: يتبعت على طول بدل ما يستنى الدورة الجاية
     if (ok && nextOn() && this.outbox.some((o) => !o.error)) setTimeout(() => this.syncNow(), 0);
     return ok;
@@ -296,9 +335,11 @@ class SyncEngine {
   async pull(full) {
     const c = this.clinicId;
     const touched = [];
+    const firstLoad = !this.maps.patients;
+    const had = new Set(Object.keys(this.maps.patients || {}));
     const results = await Promise.all(TABLES.map(async (t) => {
       const all = [];
-      const cur = full ? null : this.cursors[t.name];
+      const cur = full || this.refetch.has(t.name) ? null : this.cursors[t.name];
       const since = cur ? new Date(Date.parse(cur) - OVERLAP_MS).toISOString() : null;
       for (let from = 0; ; from += PAGE) {
         let q = supabase.from(t.name).select(COLS[t.name]).order('updated_at', { ascending: true }).range(from, from + PAGE - 1);
@@ -308,7 +349,7 @@ class SyncEngine {
         if (since) q = q.gte('updated_at', since);
         const { data, error } = await q;
         if (error) {
-          if (isNetworkError(error)) throw error;
+          if (isNetworkError(error) || isSignInError(error)) throw error;
           return { t, rows: [], error };
         }
         all.push(...data);
@@ -316,7 +357,8 @@ class SyncEngine {
       }
       return { t, rows: all };
     }));
-    for (const { t, rows } of results) {
+    for (const { t, rows, error } of results) {
+      if (!error && this.refetch.has(t.name)) { this.refetch.delete(t.name); this.maps[t.name] = {}; delete this.cursors[t.name]; if (!rows.length) touched.push(t.name); }
       if (!rows.length) continue;
       const key = KEY[t.name];
       const map = (this.maps[t.name] ||= {});
@@ -326,20 +368,77 @@ class SyncEngine {
       }
       touched.push(t.name);
     }
-    if (!this.static.role_templates.length || full) {
+    if (!this.static.role_templates.length || full || this.static.shape !== SNAP_SHAPE) {
       const [pc, rt] = await Promise.all([
         supabase.from('permission_catalog').select('*'),
         supabase.from('role_templates').select('*'),
       ]);
       if (!pc.error && !rt.error) {
-        this.static = { permission_catalog: pc.data, role_templates: rt.data };
+        this.static = { permission_catalog: pc.data, role_templates: rt.data, shape: SNAP_SHAPE };
         const db = await idb();
         await db.put('meta', this.static, 'static');
       }
     }
+    if (!firstLoad && !full) for (const name of await this.adopt(had)) if (!touched.includes(name)) touched.push(name);
     // Local changes not yet accepted by the server stay visible on top of server data.
     for (const op of this.outbox) if (!op.error) this.applyLocal(op);
     if (touched.length) this.emit(touched);
+    this.watchAccess();
+  }
+
+  // مريض بقى من مرضايا (اتحوّل لي، أو اتحجز له معايا): ملفه القديم ما اتغيّرش، فما بينزلش مع الجديد.
+  // بنجيب اللي يخصه بالاسم أول ما يظهر.
+  async adopt(had) {
+    const me = Object.values(this.maps.memberships || {}).find((m) => m.user_id === this.userId);
+    if (!me || me.is_owner || (me.permissions || []).includes('patients.view_all')) return [];
+    const now = this.maps.patients || {};
+    const ids = new Set(Object.keys(now).filter((id) => !had.has(id)));
+    const missing = new Set(Object.values(this.maps.appointments || {}).filter((a) => a.patient_id && !a.deleted_at && !a._pending && !now[a.patient_id]).map((a) => a.patient_id));
+    this.asked ||= new Set();
+    for (const id of missing) if (!this.asked.has(id)) { ids.add(id); this.asked.add(id); }
+    if (!ids.size) return [];
+    const touched = []; const list = [...ids];
+    const mine = ['patients', ...TABLES.filter((t) => PATIENT_TABLES.has(t.name)).map((t) => t.name)];
+    for (let i = 0; i < list.length; i += 50) {
+      await Promise.all(mine.map(async (name) => {
+        const { data } = await supabase.from(name).select(COLS[name]).in(name === 'patients' ? 'id' : 'patient_id', list.slice(i, i + 50));
+        if (!data?.length) return;
+        const map = (this.maps[name] ||= {});
+        for (const r of data) map[r[KEY[name]]] = r;
+        touched.push(name);
+      }));
+    }
+    return touched;
+  }
+
+  // صلاحياتي اتغيّرت: اللي بقى مش من حقي بيتشال من الجهاز، واللي بقى من حقي بينزل كله.
+  watchAccess() {
+    const me = Object.values(this.maps.memberships || {}).find((m) => m.user_id === this.userId && !m.deleted_at);
+    if (!me) return;
+    const key = JSON.stringify([me.is_owner, [...(me.permissions || [])].sort()]);
+    const changed = this.access && this.access !== key;
+    this.access = key;
+    if (changed) { this.refetch = new Set(TABLES.map((t) => t.name)); setTimeout(() => this.syncNow(), 0); }
+  }
+
+  // مفيش سؤال للسيرفر من غير دخول. بترجّع true لو الدخول لسه شغال.
+  async signedIn() {
+    const { data, error } = await supabase.auth.getSession();
+    if (data?.session) return true;
+    if (error && (isNetworkError(error) || error.name === 'AuthRetryableFetchError')) throw Object.assign(new Error('network'), { status: 0 });
+    this.pause();
+    this.onSessionEnd?.();
+    return false;
+  }
+
+  // تجديد الدخول مرة. لو خلص فعلًا نطلب دخول من جديد، والتغييرات بتفضل مستنية على الجهاز.
+  async renew() {
+    const { data, error } = await supabase.auth.refreshSession();
+    if (data?.session) return true;
+    if (error && (isNetworkError(error) || error.name === 'AuthRetryableFetchError')) { this.online = false; this.status = 'offline'; return false; }
+    this.pause(); this.status = 'idle';
+    this.onSessionEnd?.();
+    return false;
   }
 
   async push() {
@@ -360,7 +459,7 @@ class SyncEngine {
           this.emit([op.table]);
         }
       } catch (e) {
-        if (isNetworkError(e)) throw e;
+        if (isNetworkError(e) || isSignInError(e)) throw e;
         op.error = e.message || String(e);
         await db.put('outbox', op);
         await this.revert(op);

@@ -4,6 +4,8 @@ import { WARN_DAYS } from './stock.js';
 
 // تنبيهات بالعدد: حاجات مالهاش اسم واحد (ملاحظات، زيارات، فواتير).
 export const ALERT_DEFS = [
+  { key: 'approvals', perm: 'staff.manage', to: '/approvals', tone: 'alert' },
+  { key: 'drawer', perm: 'billing.view', to: '/billing?tab=close', tone: 'alert' },
   { key: 'cosign',   perm: 'sessions.cosign', to: '/cosign',  tone: 'warn' },
   { key: 'unbilled', perm: 'billing.view',    to: '/billing', tone: 'warn' },
   { key: 'unpaid',   perm: 'billing.view',    to: '/billing', tone: 'plain' },

@@ -4,6 +4,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Lock, CheckCircle2, ChevronDown, ListChecks, Ruler, TrendingUp } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
+import { showVisitDone, visitOfNote } from '../lib/visits.js';
 import { t, L } from '../lib/i18n.js';
 import { personName, fmtDate, fmtTime, today, localDateOf } from '../lib/format.js';
 import { PageHead, Empty, Input, Select, PainScale, ConfirmButton, useToast, showFirstError, firstClick } from '../components/ui.jsx';
@@ -16,7 +17,7 @@ import { QuickMeasure, remeasureDue } from './Progress.jsx';
 import { latestAssessment } from './Assessment.jsx';
 import { dose, exerciseName, T, GOAL_STATUS, nm } from './catalog.js';
 
-const SOAP = [['subjective', 'subjective'], ['objective', 'objective'], ['assessment', 'soap_assessment'], ['plan', 'soap_plan']];
+export const SOAP = [['subjective', 'subjective'], ['objective', 'objective'], ['assessment', 'soap_assessment'], ['plan', 'soap_plan']];
 
 function LastNotes({ notes, staffById, onCopy, disabled }) {
   const [open, setOpen] = useState(() => (window.innerWidth >= 768 ? notes[0]?.id : null));
@@ -133,7 +134,7 @@ export default function Session() {
       free_text: txt('free_text'), pain_before: f.pain_before, pain_after: f.pain_after, modality_ids: f.modality_ids || [], exercises: (f.exercises || []).filter((x) => x.name), status };
     if (existing) sync.update('treatment_sessions', existing.id, row); else sync.insert('treatment_sessions', { ...row, author_id: me?.id, ...(caseId ? { case_id: caseId } : {}) });
     const appt = appts.find((a) => a.id === row.appointment_id);
-    if (status === 'signed' && appt && appt.status !== 'completed' && can('schedule.edit')) sync.update('appointments', appt.id, { status: 'completed' });
+    if (status === 'signed') showVisitDone(visitOfNote({ appointmentId: appt?.id, patientId: patient?.id, authorId: me?.id, day: f.session_date }));
     toast(t('saved'));
     nav(`/patients/${pid}?tab=sessions`);
   };
@@ -159,7 +160,7 @@ export default function Session() {
       <SafetyBanner patientId={pid} />
       {existing && <CosignBar table="treatment_sessions" note={existing} />}
       <ReviewComment note={existing} />
-      {!editable && <p className="chip chip-grey mb-4 whitespace-normal"><Lock size={14} />{t('signed_locked')}</p>}
+      {!editable && <p className="chip chip-grey mb-4 whitespace-normal"><Lock size={14} />{t('signed_locked_add')}</p>}
       {existing && <Addenda table="treatment_sessions" note={existing} />}
       <div className="flex flex-col xl:flex-row-reverse gap-x-5 items-stretch xl:items-start">
         <CasePanel caseId={caseId} patient={patient} />
@@ -201,7 +202,7 @@ export default function Session() {
           {!disabled && <button type="button" className="btn-secondary btn-md" onClick={() => setMeasure(true)}><Ruler size={16} />{T('Quick measurement', 'قياس سريع')}</button>}
           {measure && <QuickMeasure patient={patient} region={lastA?.answers?.x_region} onClose={() => setMeasure(false)} />}
           {!disabled && (
-            <div className="flex flex-wrap items-center justify-end gap-2 sticky bottom-0 py-3 bg-surface/95 dark:bg-night-bg/95 z-10">
+            <div className="flex flex-wrap items-center justify-end gap-2 sticky bar-bottom py-3 bg-surface/95 dark:bg-night-bg/95 z-10">
               {me?.needs_cosign && <span className="text-caption muted me-auto">{t('will_need_cosign')}</span>}
               <button type="button" className="btn-secondary btn-md" title="Ctrl+S" onClick={() => save('draft')}>{t('save_draft')}</button>
               <ConfirmButton className="btn-primary btn-md" message={t('sign_confirm')} check={canSign} onConfirm={() => save('signed')}>{t('sign_note')}</ConfirmButton>

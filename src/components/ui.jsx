@@ -4,8 +4,12 @@ import { Link } from 'react-router-dom';
 import { X, Inbox, ShieldAlert, ChevronLeft, ChevronRight, Image as ImageIcon, Plus, Trash2, MoreHorizontal } from 'lucide-react';
 import { supabase } from '../lib/supabase.js';
 import { t, getLang } from '../lib/i18n.js';
+import { nextOn } from '../lib/flags.js';
 import { toLatinDigits } from '../lib/format.js';
 import { useApp } from '../lib/app.jsx';
+import { DateField, TimeField } from './DateField.jsx';
+
+export { DateField, TimeField };
 
 export const asset = (p) => `${import.meta.env.BASE_URL}${p.replace(/^\//, '')}`;
 
@@ -139,6 +143,8 @@ export function Input({ label, hint, error, required, className = '', ...props }
     <Field label={label} hint={hint} error={error} required={required} className={className}>
       {(id) => (props.type === 'number'
         ? <NumberField id={id} className="field" aria-invalid={error ? 'true' : undefined} required={required} {...props} />
+        : ['date', 'month'].includes(props.type) ? <DateField id={id} aria-invalid={error ? 'true' : undefined} required={required} {...props} />
+        : props.type === 'time' ? <TimeField id={id} aria-invalid={error ? 'true' : undefined} required={required} {...props} />
         : <input id={id} className="field" aria-invalid={error ? 'true' : undefined} required={required} {...props} />)}
     </Field>
   );
@@ -220,8 +226,14 @@ export function NeutralScale({ label, value, onChange }) {
 // On a phone eight tabs wrapped onto three lines and pushed the record off the screen.
 // One line that scrolls keeps the page where the reader left it.
 export function Tabs({ tabs, value, onChange }) {
+  // على الموبايل التاب المفتوح بيبقى ظاهر حتى لو هو في آخر الصف
+  const box = useRef(null);
+  useEffect(() => {
+    const c = box.current?.getBoundingClientRect(); const b = box.current?.querySelector('[aria-selected=true]')?.getBoundingClientRect();
+    if (c && b && (b.left < c.left || b.right > c.right)) box.current.scrollLeft += b.left + b.width / 2 - (c.left + c.width / 2);
+  }, [value, tabs.length]);
   return (
-    <div className="tabs-scroll flex gap-1 p-1 rounded-field bg-ink-100 dark:bg-night-elevated mb-4 overflow-x-auto max-w-full" role="tablist">
+    <div ref={box} className="tabs-scroll flex gap-1 p-1 rounded-field bg-ink-100 dark:bg-night-elevated mb-4 overflow-x-auto max-w-full" role="tablist">
       {tabs.map((tb) => (
         <button key={tb.value} type="button" role="tab" aria-selected={value === tb.value}
           className={`tab shrink-0 whitespace-nowrap ${value === tb.value ? 'tab-on' : ''}`} onClick={() => onChange(tb.value)}>
@@ -321,7 +333,7 @@ export function ToastProvider({ children }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="fixed bottom-4 inset-x-0 z-[60] flex flex-col items-center gap-2 pointer-events-none px-4 no-print" aria-live="polite">
+      <div className={`fixed ${nextOn() ? 'bottom-20 lg:bottom-4' : 'bottom-4'} inset-x-0 z-[60] flex flex-col items-center gap-2 pointer-events-none px-4 no-print`} aria-live="polite">
         {items.map((i) => (
           <div key={i.id} className={`rise pointer-events-auto rounded-field px-4 py-2.5 text-label shadow-lifted ${i.tone === 'bad' ? 'bg-bad-600 text-white' : 'bg-brand-600 text-white'}`}>
             {i.text}

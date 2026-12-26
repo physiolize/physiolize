@@ -5,7 +5,7 @@ import { Undo2 } from 'lucide-react';
 import { useApp, useTable, useLookups } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L } from '../lib/i18n.js';
-import { fmtDate, fmtTime, hhmmOf, localDateOf, patientName, personName, today, toTimestamp } from '../lib/format.js';
+import { fmtDate, fmtTime, localDateOf, patientName, personName, today, toTimestamp } from '../lib/format.js';
 import { useToast } from '../components/ui.jsx';
 import { timingOf } from '../components/VisitFlow.jsx';
 import { ApptIcons } from './schedule.jsx';
@@ -134,7 +134,7 @@ export default function Grid({ day, week, mode, by, appts, staffIds, coBy, lanes
       {canEdit && <p className="hidden md:block text-caption muted mt-2 no-print">{T('Drag a visit to move it, drag its lower edge to change its length, or click an empty time to book.', 'اسحب الميعاد عشان تنقله، واسحب طرفه اللي تحت عشان تغيّر المدة، أو اضغط على وقت فاضي عشان تحجز.')}</p>}
       {ask && <Dialog title={T('Move anyway?', 'ننقله برضه؟')} onClose={() => setAsk(null)} onSave={() => commit(ask.a, ask.patch)} saveLabel={T('Move it', 'انقله')}>
         <ul className="space-y-1.5">{ask.why.map((w) => <li key={w} className="text-body">{w}</li>)}</ul>
-        <p className="text-body-s muted mt-3">{patientName(patientById[ask.a.patient_id])} → {fmtDate(ask.patch.starts_at)} <span className="ltr">{hhmmOf(ask.patch.starts_at)}</span></p></Dialog>}
+        <p className="text-body-s muted mt-3">{patientName(patientById[ask.a.patient_id])} → {fmtDate(ask.patch.starts_at)} <span className="time">{fmtTime(ask.patch.starts_at)}</span></p></Dialog>}
       {block && <BlockModal block={block} onClose={() => setBlock(null)} />}
     </>
   );

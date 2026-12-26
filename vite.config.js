@@ -37,7 +37,7 @@ export default defineConfig(({ mode }) => {
           navigateFallback: `${base}index.html`,
           // Never cache API traffic in the service worker: the app keeps its own copy in IndexedDB and clears it on sign-out.
           navigateFallbackDenylist: [/^\/auth/, /^\/rest/],
-          runtimeCaching: [{ urlPattern: ({ url, sameOrigin }) => sameOrigin && (/\/anatomy\/body\./.test(url.pathname) || /\/Body3D-[^/]+\.js$/.test(url.pathname)), handler: 'CacheFirst', options: { cacheName: 'anatomy', expiration: { maxEntries: 8 } } }],
+          runtimeCaching: [{ urlPattern: ({ url, sameOrigin }) => sameOrigin && (/\/anatomy\/body(-f)?\./.test(url.pathname) || /\/Body3D-[^/]+\.js$/.test(url.pathname)), handler: 'CacheFirst', options: { cacheName: 'anatomy', expiration: { maxEntries: 8 } } }],
         },
       }),
     ],

@@ -77,7 +77,8 @@ function ContactModal({ row, channel, contacts, onClose }) {
   );
 }
 
-export default function FollowUp() {
+/** head: عنوان الصفحة في النسخة القديمة. في الجديدة القايمة جزء من صفحة المتابعة. */
+export function FollowUpList({ head = false }) {
   const { can, me, clinic } = useApp();
   const patients = useTable('patients');
   const appointments = useTable('appointments');
@@ -99,13 +100,13 @@ export default function FollowUp() {
   const rows = tab === 'all' ? due : tab === 'contacted' ? waiting : due.filter((r) => r.reasons.includes(tab));
 
 
+  const pick = can('clinical.edit') && (
+    <select className="field w-auto" value={mine ? 'mine' : 'all'} onChange={(e) => setMine(e.target.value === 'mine')} aria-label={t('filter')}>
+      <option value="all">{t('everyone')}</option><option value="mine">{t('my_patients')}</option>
+    </select>);
   return (
     <div className="rise">
-      <PageHead title={t('nav_followup')} subtitle={t('followup_subtitle')}
-        actions={can('clinical.edit') && (
-          <select className="field w-auto" value={mine ? 'mine' : 'all'} onChange={(e) => setMine(e.target.value === 'mine')} aria-label={t('filter')}>
-            <option value="all">{t('everyone')}</option><option value="mine">{t('my_patients')}</option>
-          </select>)} />
+      {head ? <PageHead title={t('nav_followup')} subtitle={t('followup_subtitle')} actions={pick} /> : pick && <div className="mb-3">{pick}</div>}
       <Tabs value={tab} onChange={setTab} tabs={[
         { value: 'all', label: t('all'), count: due.length },
         ...REASONS.filter((r) => seesPackages || !['expiring', 'unused'].includes(r)).map((r) => ({ value: r, label: t(`followup_${r}`), count: due.filter((x) => x.reasons.includes(r)).length })),
@@ -165,3 +166,5 @@ export default function FollowUp() {
     </div>
   );
 }
+
+export default function FollowUp() { return <FollowUpList head />; }

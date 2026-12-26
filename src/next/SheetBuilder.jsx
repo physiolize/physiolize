@@ -58,7 +58,7 @@ export default function SheetBuilder() {
           <button type="button" className="btn-ghost btn-sm mt-2" onClick={() => setSec(i, { fields: [...s.fields, { key: slug(), type: 'text', ar: '', en: '' }] })}><Plus size={16} />{T('Add a question', 'أضف سؤال')}</button></Panel>
       ))}
       <button type="button" className="btn-secondary btn-md" onClick={() => edit([...secs, { key: slug(), ...rename(T('New section', 'قسم جديد')), fields: [{ key: slug(), type: 'text', ar: '', en: '' }] }])}><Plus size={16} />{T('Add a section', 'أضف قسم')}</button>
-      <div className="flex flex-wrap justify-end gap-2 sticky bottom-0 py-3 bg-surface/95 dark:bg-night-bg/95">
+      <div className="flex flex-wrap justify-end gap-2 sticky bar-bottom py-3 bg-surface/95 dark:bg-night-bg/95">
         {own && !draft && <ConfirmButton className="btn-ghost btn-md me-auto" message={T('Go back to the built-in sheet? Assessments already written keep your version.', 'ترجع للشيت الأساسي؟ التقييمات المكتوبة بتفضل بنسختك.')} onConfirm={reset}>{T('Back to the built-in sheet', 'ارجع للشيت الأساسي')}</ConfirmButton>}
         {draft && <button type="button" className="btn-secondary btn-md" onClick={() => setDraft(null)}>{t('cancel')}</button>}
         <button type="button" className="btn-primary btn-md" disabled={!draft} onClick={save}>{t('save')}</button>

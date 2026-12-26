@@ -154,7 +154,7 @@ export default function Inventory() {
     <div className="rise">
       <PageHead title={t('inventory')} actions={can('inventory.edit') && <button type="button" className="btn-primary btn-md" onClick={() => setEdit('new')}><Plus size={18} />{t('new_item')}</button>} />
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-4">
-        <Stat label={t('items')} value={items.length} />
+        <Stat label={t('stock_items')} value={items.length} />
         <Stat label={t('low_stock')} value={lowList.length} tone={lowList.length ? 'text-warn-600' : ''} />
         <Stat label={t('stock_value')} value={money(value, cur)} />
       </div>
@@ -211,7 +211,7 @@ export default function Inventory() {
           <h2 className="text-title-3 title mb-3">{t('activity')}</h2>
           <ul className="space-y-1.5 text-body-s">{recent.map((m) => (
             <li key={m.id} className="flex justify-between gap-2"><span>{L(byId[m.item_id])} · {m.note || t(REASON_LABEL[m.reason] || (m.change > 0 ? 'receive' : 'use'))}</span>
-              <span className={`tabular ltr ${m.change > 0 ? 'text-ok-600' : 'text-bad-600'}`}>{m.change > 0 ? '+' : ''}{num(m.change, 2)} · {fmtDateTime(m.created_at)}</span></li>
+              <span className={`tabular ${m.change > 0 ? 'text-ok-600' : 'text-bad-600'}`}><span className="ltr">{m.change > 0 ? '+' : ''}{num(m.change, 2)}</span> · {fmtDateTime(m.created_at)}</span></li>
           ))}</ul>
         </div>
       )}

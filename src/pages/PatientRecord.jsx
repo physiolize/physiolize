@@ -94,7 +94,6 @@ export default function PatientRecord() {
   const discharges = useTable('discharges');
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') || 'overview';
   const [upload, setUpload] = useState(false);
   const cur = clinic?.currency || 'EGP';
   const [nextDialog, setNextDialog] = useState(null);
@@ -137,6 +136,8 @@ export default function PatientRecord() {
     can('clinical.view') && { value: 'files', label: t('tab_files'), count: mine.files.length },
     can('billing.view') && { value: 'billing', label: t('tab_billing'), count: mine.invoices.length },
   ].filter(Boolean);
+  // لينك قديم أو تاب مش من حق الموظف: الملخص بدل صفحة فاضية
+  const tab = tabs.some((x) => x.value === params.get('tab')) ? params.get('tab') : 'overview';
 
   return (
     <div className="rise">
@@ -234,7 +235,7 @@ export default function PatientRecord() {
               )}
             </div>
           ) : null}
-          {mine.discharge && (
+          {mine.discharge && !['awaiting_cosign', 'returned'].includes(mine.discharge.status) && (
             <Panel title={t('discharge')} className="lg:col-span-3"
               actions={<a href={`${import.meta.env.BASE_URL}print/discharge/${mine.discharge.id}`} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-sm"><Printer size={16} />{t('discharge_letter')}</a>}>
               <p className="text-body-s muted">{fmtDate(mine.discharge.discharged_on)} · {mine.discharge.reason}</p>
@@ -251,7 +252,7 @@ export default function PatientRecord() {
               <thead><tr><th>{t('date')}</th><th>{t('service')}</th><th>{t('therapist')}</th><th>{t('status')}</th></tr></thead>
               <tbody>{mine.appts.map((a) => (
                 <tr key={a.id} className={can('schedule.edit') ? 'row-link' : ''} onClick={() => can('schedule.edit') && nav(`/schedule/${a.id}`)}>
-                  <td className="tabular">{fmtDate(a.starts_at)} · <span className="ltr">{fmtTime(a.starts_at)}</span></td>
+                  <td className="tabular">{fmtDate(a.starts_at)} · <span className="time">{fmtTime(a.starts_at)}</span></td>
                   <td>{L(serviceById[a.service_id]) || t(`kind_${a.kind}`)}</td>
                   <td>{personName(staffById[a.therapist_id])}</td>
                   <td><StatusChip tone={tone(APPT_STATUS, a.status)}>{label(APPT_STATUS, a.status)}</StatusChip></td>

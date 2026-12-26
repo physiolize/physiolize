@@ -3,21 +3,22 @@ import { Plus, Download } from 'lucide-react';
 import { useApp, useTable } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L } from '../lib/i18n.js';
-import { money, fmtDate, today, monthStart, addMonths, downloadCsv } from '../lib/format.js';
+import { money, fmtDate, today, monthStart, addMonths } from '../lib/format.js';
+import { useExport } from '../lib/exporting.js';
 import { useClosed } from '../components/Closing.jsx';
 import { isSalaryCategory } from '../lib/ledger.js';
-import { PageHead, Stat, Empty, Modal, Input, Select, Checkbox, useToast, firstClick } from '../components/ui.jsx';
+import { PageHead, Stat, Empty, Modal, Input, DateField, Select, Checkbox, useToast, firstClick } from '../components/ui.jsx';
 
 export const EXPENSE_METHODS = ['cash', 'cash_outside', 'card', 'instapay', 'vodafone_cash', 'bank_transfer'];
 const methodLabel = (m) => t(m === 'cash' ? 'paid_from_drawer' : m === 'cash_outside' ? 'paid_outside_drawer' : `pm_${m}`);
 
-function ExpenseModal({ expense, onClose }) {
+export function ExpenseModal({ expense, preset, onClose, onSaved }) {
   const cats = useTable('expense_categories');
   const { can } = useApp();
   const entries = useTable('payroll_entries');
   const closedIn = useClosed();
   const toast = useToast();
-  const [f, setF] = useState(() => expense ? { ...expense } : { category_id: cats[0]?.id || '', spent_on: today(), amount: '', description: '', paid_to: '' });
+  const [f, setF] = useState(() => expense ? { ...expense } : { category_id: cats[0]?.id || '', spent_on: today(), amount: '', description: '', paid_to: '', ...preset });
   const [error, setError] = useState('');
   const [methodError, setMethodError] = useState('');
   const [dateError, setDateError] = useState('');
@@ -34,6 +35,7 @@ function ExpenseModal({ expense, onClose }) {
     const row = { category_id: f.category_id || null, spent_on: f.spent_on, amount: Number(f.amount), description: f.description?.trim() || null, paid_to: f.paid_to?.trim() || null, method: f.method || null, payroll_covered: isSalary && !!f.payroll_covered };
     if (expense) sync.update('expenses', expense.id, row); else sync.insert('expenses', row);
     toast(t('saved'));
+    onSaved?.();
     onClose();
   };
   return (
@@ -59,6 +61,7 @@ function ExpenseModal({ expense, onClose }) {
 }
 
 export default function Expenses() {
+  const saveFile = useExport();
   const { can, clinic } = useApp();
   const expenses = useTable('expenses');
   const cats = useTable('expense_categories');
@@ -73,8 +76,8 @@ export default function Expenses() {
   return (
     <div className="rise">
       <PageHead title={t('expenses')} actions={<>
-        <input type="month" className="field w-auto" value={month.slice(0, 7)} onChange={(e) => setMonth(`${e.target.value}-01`)} aria-label={t('month')} />
-        <button type="button" className="btn-secondary btn-md" onClick={() => downloadCsv(`expenses-${month.slice(0, 7)}.csv`, [['Date', 'Category', 'Amount', 'Paid to', 'Description'], ...rows.map((e) => [e.spent_on, catById[e.category_id]?.name_en, e.amount, e.paid_to, e.description])])}><Download size={16} />{t('export_csv')}</button>
+        <DateField type="month" className="field w-auto" max={today().slice(0, 7)} value={month.slice(0, 7)} onChange={(e) => setMonth(`${e.target.value}-01`)} aria-label={t('month')} />
+        <button type="button" className="btn-secondary btn-md" onClick={() => saveFile('expenses', `expenses-${month.slice(0, 7)}.csv`, [['Date', 'Category', 'Amount', 'Paid to', 'Description'], ...rows.map((e) => [e.spent_on, catById[e.category_id]?.name_en, e.amount, e.paid_to, e.description])])}><Download size={16} />{t('export_csv')}</button>
         {can('expenses.edit') && <button type="button" className="btn-primary btn-md" onClick={() => setEdit('new')}><Plus size={18} />{t('new_expense')}</button>}
       </>} />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">

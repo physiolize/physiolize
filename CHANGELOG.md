@@ -1,5 +1,50 @@
 # Changelog
 
+## Unreleased: problems and tests for the place you choose (off by default, ?next=on)
+
+Needs migration 20261225000037, after 34, 35 and 36.
+
+- Choosing an area on the quick map, a region, or a part of the 3D body opens a card beside it with everything physiotherapy deals with in that place: muscles, tendons, joints and bones, ligaments, nerves and other conditions (251 problems over 28 areas and 600 parts), each with its signs and the tests that help. The ones that need a doctor first say so.
+- Ticking a problem adds it to Problems and goals; one press makes it the physiotherapy diagnosis.
+- The same card lists the tests of that place: 301 tests (special, ligaments, nerves, muscle length, joint movement, endurance and balance, breathing, safety), a strength test for 83 muscles, and range of motion. Results are saved in the sheet from the card, and the tables below show the same numbers.
+- Every test, muscle and movement has a video that plays inside the system, with the steps and when it is positive. Videos belong to their channels, play in YouTube's own player, and carry the channel's name. Without a connection the steps still show.
+- A centre can add its own video for any test (a YouTube, Vimeo or Google Drive link). It comes first for everyone in the centre. Only the link is stored.
+- Head and jaw, and chest and upper back, are regions of their own with their movements and muscles.
+- The body and the card fit on one screen on a computer; on a phone the card opens after the tap, with a way back to the body.
+- The female 3D body also opens without a connection after its first use, list separators have the right colour in dark mode, and the quick measurement skips regions that have no angles.
+
+## Unreleased: a screen for each job, approvals, and fixes
+
+Needs migrations 20261224000034, 20261224000035 and 20261224000036, in that order and before the new version is opened.
+
+Everyone (also with the switch off):
+
+- Signing the note or the assessment finishes the visit. A visit no longer stays open until someone presses "finished", so nothing is left unbilled by mistake.
+- A therapist sees every patient booked with them, not only the ones on their name, and can start and finish their own visit.
+- Diagnosis, national ID and address reach only the people allowed to see them. The front desk and the accountant no longer receive the diagnosis; the insurance paper still carries it when printed by whoever prepares the claims.
+- Prices on an invoice come from the price list. A discount, or cancelling an invoice, needs the discount permission or an approval.
+- Closing the drawer with a difference asks for the reason, and the owner sees it once.
+- Only the owner downloads the patients. Every download is written in the activity log with who, what and how many.
+- An assistant's discharge waits for the senior like any other note.
+- The schedule lists the people who treat patients, not every manager.
+- Dates open an Arabic calendar, and times read in the right order in Arabic.
+- The activity log is written in sentences. The same thing done many times in a row is one line with its count.
+- When a sign-in ends while a page is open, the page asks to sign in again and the waiting changes are kept and sent afterwards. A sign-in the server refuses is renewed once before that, so a computer with a wrong clock does not lose a change.
+- Wording: plain Egyptian Arabic, one word for each thing. Printed papers stay formal.
+
+New view (off by default, ?next=on):
+
+- One home for each job: reception, therapist, senior, accountant, manager, owner. A person with two jobs switches between them. Three to five items in the menu, the rest under More; a bar at the bottom on phones.
+- Reception: today's visits by therapist with one button on each (arrived, then collect), a patient who came without a booking, collecting with the next visit booked in the same window, patients who still need the rest of their sessions booked.
+- Therapist: the visit now, the note as one short sheet, sign and finish.
+- Discounts and cancelled invoices are asked for by reception and answered by the manager or the owner from the phone.
+- Accountant: what waits today, finished visits nobody billed, salaries reviewed and paid in one step, insurance claims opened on the company and month that are waiting.
+- Manager and owner: what needs an answer, the day in numbers, and money for the owner. A manager sees salaries and profit only when the owner opens them.
+- New staff member: choose the job (or two), the access follows. The advanced list is folded. The "operations" role is no longer offered; accounts that have it keep it.
+- Tables turn into cards on phones.
+
+Not changed by this update: accounts keep the access they have, old drawer differences raise no alerts, and the public booking and pre-visit pages stay closed until a manager opens them.
+
 ## Unreleased: clinical workspace (off by default, ?next=on)
 
 Needs migration 20261223000032. With the switch off, nothing changes on screen or in what is asked of the server.

@@ -92,8 +92,33 @@ function MoveModal({ day, onClose }) {
   );
 }
 
+/** فرق الدرج: المحاسب أو المدير بيراجعه بكلمة، وصاحب المركز بيقول إنه شافه. */
+export function ReviewClosing({ c, className = 'btn-secondary btn-sm mt-1' }) {
+  const { me, can } = useApp();
+  const { staffById } = useLookups();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const allowed = me?.is_owner || can('staff.manage') || can('reports.financial');
+  const done = me?.is_owner ? c.owner_seen_at : c.reviewed_at;
+  const send = async () => {
+    setBusy(true);
+    try { await sync.direct('review_closing', { p_id: c.id, p_note: note.trim() || null }); toast(t('saved')); setOpen(false); } catch (e) { toast(directError(e), 'bad'); }
+    setBusy(false);
+  };
+  return (
+    <span className="block" onClick={(e) => e.stopPropagation()}>
+      {c.reviewed_by && <span className="block text-caption muted">{t('drawer_reviewed', { name: personName(staffById[c.reviewed_by]) })}{c.review_note && `: ${c.review_note}`}</span>}
+      {allowed && !done && c.reviewed_at !== undefined && <button type="button" className={className} disabled={busy} onClick={me?.is_owner ? send : () => setOpen(true)}>{t(me?.is_owner ? 'drawer_seen' : 'drawer_review')}</button>}
+      {open && <Modal title={t('drawer_review')} onClose={() => setOpen(false)} footer={<><button type="button" className="btn-secondary btn-md" onClick={() => setOpen(false)}>{t('cancel')}</button><button type="button" className="btn-primary btn-md" disabled={busy} onClick={send}>{t('save')}</button></>}>
+        <TextArea label={t('drawer_review_note')} rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Modal>}
+    </span>
+  );
+}
+
 // End-of-day drawer count: what should be in it, line by line, against what was counted.
-export function DailyClose({ cur }) {
+export function CloseForm({ cur, day, onDay }) {
   const { can, clinicId } = useApp();
   const payments = useTable('payments');
   const revenue = useTable('revenue_entries');
@@ -103,16 +128,17 @@ export function DailyClose({ cur }) {
   const { staffById } = useLookups();
   const closedIn = useClosed();
   const toast = useToast();
-  const [day, setDay] = useState(today());
   const [openingEdit, setOpening] = useState(null);
   const [counted, setCounted] = useState('');
   const [left, setLeft] = useState('');
   const [note, setNote] = useState('');
   const [adding, setAdding] = useState(false);
   const [remote, setRemote] = useState(null);
-  const pickDay = (d) => { setDay(d); setOpening(null); setCounted(''); setLeft(''); setNote(''); };
   const closed = closings.find((c) => c.closed_on === day && !c.deleted_at);
-  const seesExpenses = can('expenses.view');
+  // مرتبات اتصرفت كاش ما بتبانش لمن مش بيشوف المرتبات، فإجمالي المصروف بييجي من السيرفر
+  const seesExpenses = can('expenses.view') && can('payroll.view');
+  const [asked, setAsked] = useState(null); // أول عدّ اتكتب قبل ما المتوقع يظهر
+  const [noteError, setNoteError] = useState('');
 
   // الاستقبال مش شايف المصروفات، فإجمالي الكاش اللي اتصرف بييجي من السيرفر.
   useEffect(() => {
@@ -139,24 +165,26 @@ export function DailyClose({ cur }) {
   const expected = drawerExpected(parts);
   const diff = round2(num(counted) - expected);
   const leftBad = left !== '' && num(left) > num(counted);
+  const open = !closed && can('billing.edit');
+  const counting = open && asked === null; // العد الأول، وبعده المتوقع
   const save = () => {
+    if (diff !== 0 && !note.trim()) { setNoteError(t('drawer_why')); return; }
     if (!firstClick('close')) return;
-    sync.insert('cash_closings', { closed_on: day, expected: byMethod, opening_cash: num(opening), counted_cash: num(counted), difference: diff,
+    sync.insert('cash_closings', { closed_on: day, expected: asked !== null && num(asked) !== num(counted) ? { ...byMethod, first_count: num(asked) } : byMethod, opening_cash: num(opening), counted_cash: num(counted), difference: diff,
       left_in_drawer: left === '' ? null : num(left), note: note.trim() || null });
-    toast(t('day_closed'));
+    toast(diff !== 0 ? t('drawer_sent') : t('day_closed'));
   };
   const Line = ({ label, value, strong }) => (
     <tr className={strong ? 'text-label title' : ''}><td>{label}</td><td className="tabular">{money(value, cur)}</td></tr>
   );
   const others = Object.entries(byMethod).filter(([k]) => k !== 'cash');
   return (
-    <div className="grid lg:grid-cols-2 gap-4">
-      <section className="panel panel-pad space-y-4">
-        <Input label={t('date')} type="date" value={day} max={today()} onChange={(e) => e.target.value && pickDay(e.target.value)} />
+    <div className="space-y-4">
+      {onDay && <Input label={t('date')} type="date" required value={day} max={today()} onChange={(e) => e.target.value && onDay(e.target.value)} />}
         {!closed && can('billing.edit') && (
           <Input label={t('drawer_opening')} type="number" min="0" step="0.01" value={opening} onChange={(e) => setOpening(e.target.value)} hint={t('drawer_opening_hint')} />
         )}
-        <table className="table">
+        {!counting && <table className="table">
           <tbody>
             <Line label={t('drawer_opening')} value={closed ? Number(closed.opening_cash || 0) : parts.opening} />
             <Line label={t('drawer_income')} value={parts.income} />
@@ -165,9 +193,9 @@ export function DailyClose({ cur }) {
             <Line label={t('drawer_out')} value={-parts.movedOut} />
             {!closed && <Line strong label={t('drawer_expected')} value={expected} />}
           </tbody>
-        </table>
-        {!seesExpenses && !remote && <p className="chip chip-warn whitespace-normal">{t('drawer_spent_unknown')}</p>}
-        {others.length > 0 && (
+        </table>}
+        {!counting && !seesExpenses && !remote && <p className="chip chip-warn whitespace-normal">{t('drawer_spent_unknown')}</p>}
+        {!counting && others.length > 0 && (
           <p className="text-body-s muted">{t('drawer_not_cash')}: {others.map(([k, v]) => `${t(`pm_${k}`)} ${money(v, cur)}`).join(' · ')}</p>
         )}
         {mine.length > 0 && (
@@ -183,38 +211,56 @@ export function DailyClose({ cur }) {
         )}
         {closed ? (
           <div className="space-y-2">
-            <div className="chip chip-ok whitespace-normal">{t('day_closed_by', { name: personName(staffById[closed.closed_by]) })} · {t('counted_cash')}: {money(closed.counted_cash, cur)} · {t('difference')}: {money(closed.difference, cur)}</div>
+            <div className={`chip ${Number(closed.difference) ? 'chip-bad' : 'chip-ok'} whitespace-normal`}>{t('day_closed_by', { name: personName(staffById[closed.closed_by]) })} · {t('counted_cash')}: {money(closed.counted_cash, cur)} · {t('difference')}: {money(closed.difference, cur)}</div>
             {can('staff.manage') && !closedIn.month(day) && <ReopenButton title={t('reopen_day')} fn="reopen_day" args={{ p_clinic: clinicId, p_day: day }} />}
           </div>
-        ) : can('billing.edit') && (
+        ) : counting ? (
           <>
             <button type="button" className="btn-secondary btn-sm" onClick={() => setAdding(true)}><Plus size={16} />{t('drawer_move_new')}</button>
+            <Input label={t('drawer_count_first')} type="number" min="0" step="0.01" value={counted} onChange={(e) => setCounted(e.target.value)} hint={t('drawer_count_hint')} />
+            {counted !== '' && !seesExpenses && !remote && <p className="chip chip-warn whitespace-normal">{t('drawer_spent_unknown')}</p>}
+            <button type="button" className="btn-primary btn-md" disabled={counted === '' || (!seesExpenses && !remote)} onClick={() => setAsked(counted)}>{t('drawer_count_done')}</button>
+          </>
+        ) : open && (
+          <>
             <div className="grid sm:grid-cols-2 gap-3">
-              <Input label={t('counted_cash')} type="number" min="0" step="0.01" value={counted} onChange={(e) => setCounted(e.target.value)} hint={`${t('expected')}: ${money(expected, cur)}`} />
+              <Input label={t('counted_cash')} type="number" min="0" step="0.01" value={counted} onChange={(e) => setCounted(e.target.value)} hint={num(asked) !== num(counted) ? `${t('drawer_first_count')}: ${money(num(asked), cur)}` : undefined} />
               <Input label={t('drawer_left')} type="number" min="0" step="0.01" value={left} onChange={(e) => setLeft(e.target.value)} hint={t('drawer_left_hint')} error={leftBad ? t('drawer_left_high') : undefined} />
             </div>
-            {counted !== '' && <p className={`text-label ${diff === 0 ? 'text-ok-600' : 'text-bad-600'}`}>{t('difference')}: {money(diff, cur)}</p>}
-            <TextArea label={t('notes')} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-            <ConfirmButton className="btn-primary btn-md" message={t('close_day_confirm')} onConfirm={save} disabled={counted === '' || leftBad}>{t('close_day')}</ConfirmButton>
+            {counted !== '' && <p role="status" className={`chip whitespace-normal ${diff === 0 ? 'chip-ok' : 'chip-bad'}`}>{diff === 0 ? t('drawer_exact') : t(diff < 0 ? 'drawer_short' : 'drawer_over', { n: money(Math.abs(diff), cur) })}</p>}
+            <TextArea label={diff !== 0 ? `${t('drawer_why_label')} *` : t('notes')} rows={2} value={note} error={noteError} onChange={(e) => { setNote(e.target.value); setNoteError(''); }} hint={diff !== 0 ? t('drawer_why_hint') : undefined} />
+            {diff !== 0 && !note.trim() ? <button type="button" className="btn-primary btn-md" disabled={counted === '' || leftBad} onClick={save}>{t('close_day')}</button>
+              : <ConfirmButton className="btn-primary btn-md" message={t('close_day_confirm')} onConfirm={save} disabled={counted === '' || leftBad}>{t('close_day')}</ConfirmButton>}
           </>
         )}
-      </section>
+      {adding && <MoveModal day={day} onClose={() => setAdding(false)} />}
+    </div>
+  );
+}
+
+// شاشة قفل اليوم: القفل نفسه، وجنبه الأيام اللي فاتت
+export function DailyClose({ cur }) {
+  const closings = useTable('cash_closings');
+  const { staffById } = useLookups();
+  const [day, setDay] = useState(today());
+  return (
+    <div className="grid lg:grid-cols-2 gap-4 items-start">
+      <section className="panel panel-pad"><CloseForm key={day} cur={cur} day={day} onDay={setDay} /></section>
       <section className="panel overflow-x-auto">
         {closings.length ? (
           <table className="table">
             <thead><tr><th>{t('date')}</th><th>{t('counted_cash')}</th><th>{t('difference')}</th><th>{t('by', { name: '' }).trim()}</th></tr></thead>
             <tbody>{[...closings].sort((a, b) => b.closed_on.localeCompare(a.closed_on)).slice(0, 60).map((c) => (
-              <tr key={c.id} className="row-link" onClick={() => pickDay(c.closed_on)}>
+              <tr key={c.id} className="row-link" onClick={() => setDay(c.closed_on)}>
                 <td className="tabular">{fmtDate(c.closed_on)}</td>
                 <td className="tabular">{money(c.counted_cash, cur)}</td>
-                <td className={`tabular ${Number(c.difference) ? 'text-bad-600' : ''}`}>{money(c.difference, cur)}</td>
-                <td>{personName(staffById[c.closed_by])}</td>
+                <td className={`tabular ${Number(c.difference) ? 'text-bad-600' : ''}`}>{money(c.difference, cur)}{c.note && <div className="text-caption muted whitespace-normal" dir="auto">{c.note}</div>}{c.expected?.first_count != null && <div className="text-caption muted">{t('drawer_first_count')}: {money(c.expected.first_count, cur)}</div>}</td>
+                <td>{personName(staffById[c.closed_by])}{Number(c.difference) !== 0 && <ReviewClosing c={c} />}</td>
               </tr>))}
             </tbody>
           </table>
         ) : <Empty art="billing" title={t('no_closings')} />}
       </section>
-      {adding && <MoveModal day={day} onClose={() => setAdding(false)} />}
     </div>
   );
 }

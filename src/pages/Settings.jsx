@@ -260,7 +260,7 @@ export default function Settings() {
         { value: 'modalities', label: t('modalities') }, { value: 'insurers', label: t('insurers') }, { value: 'coupons', label: t('coupons') },
         { value: 'hours', label: t('clinic_hours') },
         { value: 'branches', label: t('branches') }, { value: 'expense_categories', label: t('expense_categories') }, { value: 'device', label: t('data_on_device') },
-        ...(nextOn() ? [{ value: 'front', label: T('Front desk', 'الاستقبال') }, { value: 'sheets', label: t('assessment_sheets') }] : []),
+        ...(nextOn() ? [{ value: 'front', label: T('Front desk', 'الريسبشن') }, { value: 'sheets', label: t('assessment_sheets') }] : []),
       ]} />
       {tab === 'clinic' && <ClinicProfile key={clinic?.updated_at} />}
       {tab === 'hours' && (

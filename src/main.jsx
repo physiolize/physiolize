@@ -28,7 +28,13 @@ const SessionForm = lazy(() => import('./pages/Clinical.jsx').then((m) => ({ def
 // الشاشات الطبية الجديدة: ?next=on
 const NextAssessment = lazy(() => import('./next/Assessment.jsx'));
 const NextSession = lazy(() => import('./next/Session.jsx'));
-const Leads = lazy(() => import('./next/Leads.jsx'));
+const FollowUps = lazy(() => import('./next/Leads.jsx'));
+const NextShell = lazy(() => import('./next/home/Shell.jsx'));
+const HomeScreen = lazy(() => import('./next/home/Home.jsx'));
+const More = lazy(() => import('./next/home/Home.jsx').then((m) => ({ default: m.More })));
+const MoneyPage = lazy(() => import('./next/home/MoneyPage.jsx'));
+const Approve = lazy(() => import('./next/home/Approve.jsx'));
+const Approvals = lazy(() => import('./components/Approvals.jsx').then((m) => ({ default: m.ApprovalsPage })));
 // صفحتين من غير حساب؛ السيرفر بيقفلهم لحد ما المركز يفتحهم
 const BookPage = lazy(() => import('./next/Public.jsx').then((m) => ({ default: m.BookPage })));
 const IntakePage = lazy(() => import('./next/Public.jsx').then((m) => ({ default: m.IntakePage })));
@@ -74,7 +80,7 @@ function UpdateBanner() {
   useEffect(() => { const f = () => setReady(true); updates.listeners.add(f); return () => updates.listeners.delete(f); }, []);
   if (!ready) return null;
   return (
-    <div role="status" className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:end-4 z-50 panel panel-pad flex items-center gap-3 shadow-lifted">
+    <div role="status" className={`fixed ${nextOn() ? 'bottom-20 lg:bottom-4' : 'bottom-4'} inset-x-4 sm:inset-x-auto sm:end-4 z-50 panel panel-pad flex items-center gap-3 shadow-lifted`}>
       <span className="text-body-s">{t('update_ready')}</span>
       <button type="button" className="btn-primary btn-sm" onClick={() => updates.apply(true)}>{t('reload')}</button>
     </div>
@@ -101,18 +107,18 @@ class ErrorBoundary extends React.Component {
 
 function Home() {
   const { me } = useApp();
-  return <Navigate to={me?.home_route || '/dashboard'} replace />;
+  return <Navigate to={nextOn() ? '/home' : me?.home_route || '/dashboard'} replace />;
 }
 
 function Gate() {
-  const { session, membershipsLoaded, memberships, clinicId, me, recovery, needsClinicChoice } = useApp();
+  const { session, membershipsLoaded, memberships, clinicId, me, recovery, needsClinicChoice, ended } = useApp();
   const sync = useSyncState();
   const loc = useLocation();
   const locked = useClinicLocked();
   if (session === undefined) return <Loading />;
   if (recovery && loc.pathname !== '/reset-password') return <Navigate to="/reset-password" replace />;
   // Visitors who are not signed in see the public homepage at the root address.
-  if (!session) return loc.pathname === '/' ? <Landing /> : <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+  if (!session) return loc.pathname === '/' && !ended ? <Landing /> : <Navigate to="/login" replace state={{ from: loc.pathname }} />;
   if (!membershipsLoaded && !memberships.length) return <Loading />;
   if (needsClinicChoice) return <ClinicChooser />;
   if (!clinicId) return <Navigate to="/onboarding" replace />;
@@ -129,13 +135,14 @@ function Gate() {
     );
   }
   if (!sync.ready || !me) return <div className="min-h-screen flex items-center justify-center"><div className="text-center muted" role="status">{t('sync_first_load')}</div></div>;
-  return <Shell />;
+  return nextOn() ? <NextShell /> : <Shell />;
 }
 
 function GuestOnly({ children }) {
   const { session } = useApp();
+  const loc = useLocation();
   if (session === undefined) return <Loading />;
-  return session ? <Navigate to="/" replace /> : children;
+  return session ? <Navigate to={loc.state?.from || '/'} replace /> : children;
 }
 
 function App() {
@@ -162,8 +169,8 @@ function App() {
         <Route element={<Gate />}>
           <Route index element={<Home />} />
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/today" element={<Guard perm="clinical.edit"><Today /></Guard>} />
-          <Route path="/follow-up" element={<Guard perm="patients.view"><Guard perm="schedule.view"><FollowUp /></Guard></Guard>} />
+          <Route path="/today" element={nextOn() ? <Navigate to="/home" replace /> : <Guard perm="clinical.edit"><Today /></Guard>} />
+          <Route path="/follow-up" element={<Guard perm="patients.view"><Guard perm="schedule.view">{nextOn() ? <FollowUps /> : <FollowUp />}</Guard></Guard>} />
           <Route path="/patients" element={<Guard perm="patients.view"><Patients /></Guard>} />
           <Route path="/patients/new" element={<Guard perm="patients.edit"><PatientForm /></Guard>} />
           <Route path="/patients/:id" element={<Guard perm="patients.view"><PatientRecord /></Guard>} />
@@ -173,8 +180,13 @@ function App() {
           <Route path="/patients/:id/session/new" element={<Guard perm="clinical.edit">{nextOn() ? <NextSession /> : <SessionForm />}</Guard>} />
           <Route path="/sessions/:noteId" element={<Guard perm="clinical.view">{nextOn() ? <NextSession /> : <SessionForm />}</Guard>} />
           <Route path="/patients/:id/discharge" element={<Guard perm="clinical.edit"><DischargeForm /></Guard>} />
-          <Route path="/cosign" element={<Guard perm="sessions.cosign"><Cosign /></Guard>} />
-          {nextOn() && <Route path="/leads" element={<Guard perm="schedule.edit"><Leads /></Guard>} />}
+          <Route path="/cosign" element={<Guard perm="sessions.cosign">{nextOn() ? <Approve /> : <Cosign />}</Guard>} />
+          <Route path="/approvals" element={<Guard perm="staff.manage"><Approvals /></Guard>} />
+          {nextOn() && <Route path="/leads" element={<Navigate to="/follow-up?tab=leads" replace />} />}
+          {nextOn() && <Route path="/home" element={<HomeScreen />} />}
+          {nextOn() && <Route path="/more" element={<More />} />}
+          {nextOn() && <Route path="/money" element={<Guard perm="billing.view"><Guard perm="reports.financial"><MoneyPage /></Guard></Guard>} />}
+          {nextOn() && <Route path="/insurance" element={<Guard perm="billing.view"><Billing only="insurance" /></Guard>} />}
           <Route path="/queue" element={<Navigate to="/schedule" replace />} />
           <Route path="/schedule" element={<Guard perm="schedule.view"><Schedule /></Guard>} />
           <Route path="/schedule/new" element={<Guard perm="schedule.edit"><BookVisit /></Guard>} />

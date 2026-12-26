@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { Sparkles } from 'lucide-react';
 import { useApp, useTable, useLookups } from '../lib/app.jsx';
 import { L } from '../lib/i18n.js';
-import { addDays, fmtDate, patientName, personName, relDay, today, toTimestamp } from '../lib/format.js';
+import { addDays, fmtClock, fmtDate, patientName, personName, relDay, today, toTimestamp } from '../lib/format.js';
 import { Input, Select } from '../components/ui.jsx';
 import { DayChips } from './frontdesk.jsx';
 import { chipBtn } from './parts.jsx';
@@ -31,7 +31,7 @@ export function BookingExtras({ f, setF, x, setX, existing, extraIds, more = tru
   return (
     <>
       {slots.length > 0 && <div><span className="label flex items-center gap-1.5"><Sparkles size={15} />{T('First free times', 'أول أوقات فاضية')}</span>
-        <div className="flex flex-wrap gap-1.5">{slots.map((o) => <button key={o.day + o.time + o.member} type="button" className={chipBtn(f.date === o.day && f.time === o.time)} onClick={() => setF({ ...f, date: o.day, time: o.time, therapist_id: f.therapist_id || o.member })}>{relDay(o.day)} <span className="ltr">{o.time}</span>{!f.therapist_id && ` · ${personName(staffById[o.member])}`}</button>)}</div></div>}
+        <div className="flex flex-wrap gap-1.5">{slots.map((o) => <button key={o.day + o.time + o.member} type="button" className={chipBtn(f.date === o.day && f.time === o.time)} onClick={() => setF({ ...f, date: o.day, time: o.time, therapist_id: f.therapist_id || o.member })}>{relDay(o.day)} <span className="time">{fmtClock(o.time)}</span>{!f.therapist_id && ` · ${personName(staffById[o.member])}`}</button>)}</div></div>}
       {blocked?.length > 0 && <p className="chip chip-warn whitespace-normal">{T(`${blocked.map((m) => personName(staffById[m])).join(', ')} blocked this time.`, `${blocked.map((m) => personName(staffById[m])).join('، ')} حاجز الوقت ده.`)}</p>}
       {more && rooms.length > 0 && <div><span className="label">{T('Room and devices', 'الغرفة والأجهزة')}</span><div className="flex flex-wrap gap-1.5">{rooms.map((r) => <button key={r.id} type="button" aria-pressed={x.resource_ids.includes(r.id)} className={chipBtn(x.resource_ids.includes(r.id))} onClick={() => toggle(r.id)}>{L(r)}</button>)}</div>
         {busy.length > 0 && <p className="chip chip-warn whitespace-normal mt-2">{T('In use then: ', 'مشغولة في الوقت ده: ')}{busy.map((id) => L(rooms.find((r) => r.id === id))).join('، ')}</p>}</div>}

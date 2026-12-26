@@ -52,3 +52,11 @@ export function lastLeft(closings, day) {
   const last = closings.filter((c) => !c.deleted_at && c.closed_on < day).sort((a, b) => b.closed_on.localeCompare(a.closed_on))[0];
   return Number(last?.left_in_drawer || 0);
 }
+
+/** فروق الدرج اللي لسه محدش بصّ عليها. لصاحب المركز: لحد ما هو يشوفها. للمحاسب والمدير: لحد ما حد يراجعها. */
+export function openShortages(closings, { me, can }) {
+  if (!me?.is_owner && !can('staff.manage') && !can('reports.financial')) return [];
+  const from = new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10);
+  return closings.filter((c) => !c.deleted_at && Number(c.difference) !== 0 && c.difference != null && c.closed_on >= from && c.reviewed_at !== undefined && (me?.is_owner ? !c.owner_seen_at : !c.reviewed_at))
+    .sort((a, b) => b.closed_on.localeCompare(a.closed_on));
+}

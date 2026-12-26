@@ -99,3 +99,15 @@ func TestKeyWithNoEndIsRefused(t *testing.T) {
 	}
 	_ = os.Getenv("PATH")
 }
+
+// A copy taken by an older version still has to go back in full: the patients moved to a new table.
+func TestOldCopiesStillRestore(t *testing.T) {
+	if got := restoredName("patients"); got != "patient_records" {
+		t.Fatalf("patients from an old copy go to %q", got)
+	}
+	for _, same := range []string{"patient_records", "appointments", "patient_packages"} {
+		if got := restoredName(same); got != same {
+			t.Fatalf("%q was sent to %q", same, got)
+		}
+	}
+}

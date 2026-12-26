@@ -33,17 +33,21 @@ export function timingOf(row) {
 
 /** الخطوة الجاية والرجوع خطوة. نفس الزراير في الشريط وفي نافذة الموعد. */
 export function useFlowSteps(a, { onFinished } = {}) {
-  const { can } = useApp();
+  const { can, me } = useApp();
   const invoices = useTable('invoices');
   const usages = useTable('package_usages');
   const pkgs = useTable('patient_packages');
   const toast = useToast();
   const set = (patch) => { if (firstClick(`flow-${a.id}`)) sync.update('appointments', a.id, patch); };
   const now = () => new Date().toISOString();
+  // الأخصائي بيبدأ ويخلّص زيارته هو من غير صلاحية الحجز
+  const own = !can('schedule.edit') && a.therapist_id === me?.id;
+  const mine = (step, local) => { if (firstClick(`flow-${a.id}`)) sync.rpc('my_visit', { p_id: a.id, p_step: step }, { table: 'appointments', id: a.id, local }); };
   return {
     arrive: () => { set({ status: 'checked_in', arrived_at: now() }); toast(t('appt_checked_in')); },
-    start: () => set({ started_at: now() }),
+    start: () => (own ? mine('start', { status: 'checked_in', arrived_at: a.arrived_at || now(), started_at: now() }) : set({ ...(a.status === 'scheduled' ? { status: 'checked_in', arrived_at: now() } : {}), started_at: now() })),
     finish: () => {
+      if (own) { mine('finish', { status: 'completed', finished_at: now() }); toast(t('appt_completed')); return; }
       if (!firstClick(`flow-${a.id}`)) return;
       const left = finishVisit(a, { pkgs, billed: isBilled(a.id, invoices, usages), canBill: can('billing.edit'), at: now() });
       toast(left == null ? t('appt_completed') : t('done_package_used', { n: left }));
@@ -70,7 +74,7 @@ function Row({ row, onOpen }) {
           <span className="text-label title break-words min-w-0">{patientName(p)}</span>
           {timingOf(row) && <StatusChip tone={row.tone}>{timingOf(row)}</StatusChip>}
         </span>
-        <span className="block text-caption muted"><span className="ltr">{fmtTime(a.starts_at)}</span>{a.therapist_id && ` · ${personName(staffById[a.therapist_id])}`}</span>
+        <span className="block text-caption muted"><span className="time">{fmtTime(a.starts_at)}</span>{a.therapist_id && ` · ${personName(staffById[a.therapist_id])}`}</span>
       </button>
       {p?.status === 'on_hold' && <p role="note" className="chip chip-bad mt-2 whitespace-normal">{t('clinical_hold_note')}</p>}
       {sheet && <Link className="btn-primary btn-sm mt-2" to={sheet.to} onClick={() => stage === 'waiting' && can('schedule.edit') && step.start()}><ClipboardList size={15} />{sheet.label}</Link>}

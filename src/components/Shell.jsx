@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import {
   LayoutDashboard, Sun as SunIcon, Users, CalendarDays, BarChart3, Receipt, Package, UserCog, Wallet,
   Settings, History, PanelLeftClose, PanelLeftOpen, Search, Cloud, CloudOff, RefreshCw, AlertTriangle,
-  Moon, Languages, ClipboardCheck, Menu, X, Building2, User, Banknote, CalendarRange, PhoneCall, UserPlus,
+  Moon, Languages, ClipboardCheck, Menu, X, Building2, User, Banknote, CalendarRange, PhoneCall,
 } from 'lucide-react';
 import { useApp, useSyncState, useTable } from '../lib/app.jsx';
 import { SignOutButton } from './SignOut.jsx';
@@ -13,10 +13,6 @@ import { fmtDateTime, patientName, patientOtherName, personName, searchKey } fro
 import { asset, Modal, Avatar, useToast, clinicLogoUrl, useStaffPhoto } from './ui.jsx';
 import IosInstallHint from './IosInstall.jsx';
 import IdleGuard from './IdleGuard.jsx';
-import { nextOn } from '../lib/flags.js';
-import { useShortcuts, ShortcutHelp, PrivacyButton } from '../next/shell.jsx';
-import { BranchPicker, ClockButton } from '../next/staff.jsx';
-import { T } from '../next/catalog.js';
 import { useAlertList } from '../lib/useAlerts.js';
 import { InvitePrompt } from '../pages/Access.jsx';
 
@@ -27,7 +23,6 @@ export function useNav() {
     { to: '/today', label: t('nav_today'), icon: SunIcon, show: can('clinical.edit') },
     { to: '/patients', label: t('nav_patients'), icon: Users, show: can('patients.view') },
     { to: '/follow-up', label: t('nav_followup'), icon: PhoneCall, show: can('patients.view') && can('schedule.view') },
-    { to: '/leads', label: T('New patients', 'العملاء الجداد'), icon: UserPlus, show: nextOn() && can('schedule.edit') },
     { to: '/schedule', label: t('nav_schedule'), icon: CalendarDays, show: can('schedule.view') },
     { to: '/shifts', label: t('shift_schedule'), icon: CalendarRange, show: can('schedule.view') },
     { to: '/cosign', label: t('nav_cosign'), icon: ClipboardCheck, show: can('sessions.cosign') },
@@ -44,7 +39,7 @@ export function useNav() {
 
 // اختيار اللون اتنقل لصفحة «ملفي» (ThemePicker في ui.jsx).
 
-function SyncBadge() {
+export function SyncBadge() {
   const s = useSyncState();
   const [open, setOpen] = useState(false);
   const toast = useToast();
@@ -96,7 +91,7 @@ function SyncBadge() {
   );
 }
 
-function PatientSearch({ onClose }) {
+export function PatientSearch({ onClose }) {
   const patients = useTable('patients');
   const nav = useNavigate();
   const [q, setQ] = useState('');
@@ -128,7 +123,7 @@ function PatientSearch({ onClose }) {
   );
 }
 
-function UserMenu() {
+export function UserMenu({ place = 'end-0 mt-2', small = false, extra = null }) {
   const { me, user, prefs, setPrefs, memberships, setClinic, clinicId, isAdmin } = useApp();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -149,14 +144,15 @@ function UserMenu() {
   const myPhoto = useStaffPhoto(me?.photo_path);
   return (
     <div className="relative" ref={box}>
-      <button type="button" className="flex items-center gap-2 h-10 ps-1 pe-2 rounded-field hover:bg-ink-100 dark:hover:bg-night-elevated" onClick={() => setOpen(!open)} aria-expanded={open}>
+      <button type="button" className={`flex items-center gap-2 h-10 ${small ? 'px-1' : 'ps-1 pe-2'} rounded-field hover:bg-ink-100 dark:hover:bg-night-elevated`} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={small ? t('my_profile') : undefined}>
         <Avatar name={name} size={32} src={myPhoto} />
-        <span className="hidden sm:block text-label title max-w-[160px] truncate">{name}</span>
+        {!small && <span className="hidden sm:block text-label title max-w-[160px] truncate">{name}</span>}
       </button>
       {open && (
         <>
-          <div className="absolute end-0 mt-2 w-64 z-50 panel shadow-lifted p-1.5 rise">
+          <div className={`absolute ${place} w-64 z-50 panel shadow-lifted p-1.5 rise`}>
             <div className="px-3 py-2 text-caption muted truncate ltr text-start">{user?.email}</div>
+            {extra}
             <button type="button" className="navlink w-full" onClick={() => { setOpen(false); nav('/profile'); }}><User size={16} />{t('my_profile')}</button>
             <button type="button" className="navlink w-full" onClick={() => setPrefs({ lang: prefs.lang === 'ar' ? 'en' : 'ar' })}><Languages size={16} />{t('switch_language')}</button>
             <button type="button" className="navlink w-full"
@@ -211,7 +207,6 @@ export default function Shell() {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
   useEffect(() => { setMobileOpen(false); }, [loc.pathname]);
-  const [help, setHelp] = useShortcuts();
 
   const isActive = (to) => loc.pathname === to || loc.pathname.startsWith(`${to}/`);
   // Inside the app the clinic's own mark comes first; ours keeps a small place at the foot of the
@@ -292,7 +287,7 @@ export default function Shell() {
               {clinic ? clinicMark(32) : logo(28)}
               <button type="button" className="btn-ghost btn-icon" onClick={() => setMobileOpen(false)} aria-label={t('close')}><X size={18} /></button>
             </div>
-            {nextOn() && <div className="px-3 pt-3"><BranchPicker full /></div>}{nav}
+            {nav}
           </aside>
         </div>
       )}
@@ -313,7 +308,6 @@ export default function Shell() {
               <span className="hidden md:inline-flex chip chip-brand max-w-[200px] truncate" title={t('switch_clinic')}><Building2 size={14} className="shrink-0" />{L(clinic)}</span>
             )}
             <button type="button" onClick={() => setSearch(true)} className="sm:hidden btn-ghost btn-icon" aria-label={t('find_patient')}><Search size={18} /></button>
-            {nextOn() && <><span className="hidden lg:block"><BranchPicker /></span><ClockButton /><PrivacyButton /></>}
             <SyncBadge />
             <button type="button" className="btn-ghost btn-sm hidden sm:inline-flex font-semibold tracking-wide"
               onClick={() => setPrefs({ lang: prefs.lang === 'ar' ? 'en' : 'ar' })} aria-label={t('switch_language')} title={t('switch_language')}>
@@ -335,7 +329,6 @@ export default function Shell() {
         </main>
       </div>
       {search && <PatientSearch onClose={() => setSearch(false)} />}
-      {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       <IdleGuard />
     </div>
   );

@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { t } from '../lib/i18n.js';
 import { searchKey, toLatinDigits } from '../lib/format.js';
-import { REGIONS, MUSCLES, movementsOf, regionName, nm, T, sideName } from './catalog.js';
+import { REGIONS, MUSCLES, MMT, muscleOf, movementsOf, regionName, nm, T, sideName } from './catalog.js';
+import { HelpButton, GRADE_STEPS } from './guide/results.jsx';
 
 const keyOf = (r) => r.k || searchKey(`${r.joint || r.muscle || ''}|${r.movement || ''}`);
 const find = (rows, k, side) => rows.find((r) => keyOf(r) === k && (r.side || '') === side);
@@ -20,8 +21,9 @@ function Cell({ value, onChange, disabled, label, min, max, prev }) {
   );
 }
 
+const known = (k) => { const [r, m] = String(k).split('.'); return movementsOf(r).some((x) => x.m[0] === m); };
 /** الصفوف بتتحفظ بشكلها القديم (joint, movement, active, passive, normal) ومعاها side، فالتقارير القديمة تقراها. */
-export function RomTable({ rows = [], setRows, region, disabled, previous = [] }) {
+export function RomTable({ rows = [], setRows, region, disabled, previous = [], onHelp }) {
   const [custom, setCustom] = useState(false);
   const [f, setF] = useState({ joint: '', movement: '' });
   const listed = movementsOf(region).map(({ m, axial }) => ({ k: `${region}.${m[0]}`, joint: regionName(region), movement: nm(m), normal: m[3], axial }));
@@ -44,7 +46,8 @@ export function RomTable({ rows = [], setRows, region, disabled, previous = [] }
           <div key={line.k} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)] gap-x-4 gap-y-1.5 items-start border-b line pb-3 last:border-0">
             <div className="sm:pt-6">
               <div className="text-label title">{line.extra && line.joint ? `${line.joint} · ` : ''}{line.movement || '—'}
-                {line.extra && !disabled && <button type="button" className="btn-ghost btn-icon !h-8 !w-8 ms-1 align-middle" aria-label={t('remove')} onClick={() => setRows(rows.filter((r) => keyOf(r) !== line.k))}><Trash2 size={14} /></button>}</div>
+                {line.extra && !disabled && <button type="button" className="btn-ghost btn-icon !h-8 !w-8 ms-1 align-middle" aria-label={t('remove')} onClick={() => setRows(rows.filter((r) => keyOf(r) !== line.k))}><Trash2 size={14} /></button>}
+                {!disabled && onHelp && known(line.k) && <span className="align-middle"><HelpButton small name={line.movement} onClick={() => onHelp(`rom:${line.k}`)} /></span>}</div>
               <div className="text-caption muted">{line.normal != null && `${T('Normal', 'الطبيعي')} ${line.normal}°`}{diff >= 10 && <span className="text-warn-600"> · {T(`${diff}° difference`, `فرق ${diff}°`)}</span>}</div>
             </div>
             <div className={`grid gap-2 ${line.axial ? 'grid-cols-2' : 'grid-cols-4'}`}>
@@ -65,7 +68,7 @@ export function RomTable({ rows = [], setRows, region, disabled, previous = [] }
       {!disabled && (custom ? (
         <div className="grid sm:grid-cols-[1fr_1fr_auto] gap-2">
           <select className="field" aria-label={t('rom_joint')} value={f.joint} onChange={(e) => setF({ joint: e.target.value, movement: '' })}>
-            <option value="">{t('rom_joint')}</option>{REGIONS.filter((r) => r[0] !== region).map((r) => <option key={r[0]} value={r[0]}>{nm(r)}</option>)}
+            <option value="">{t('rom_joint')}</option>{REGIONS.filter((r) => r[0] !== region && movementsOf(r[0]).length).map((r) => <option key={r[0]} value={r[0]}>{nm(r)}</option>)}
           </select>
           <select className="field" aria-label={t('rom_movement')} value={f.movement} onChange={(e) => setF({ ...f, movement: e.target.value })}>
             <option value="">{t('rom_movement')}</option>{movementsOf(f.joint).map(({ m }) => <option key={m[0]} value={m[0]}>{nm(m)}</option>)}
@@ -82,8 +85,15 @@ export function RomTable({ rows = [], setRows, region, disabled, previous = [] }
   );
 }
 
-export function StrengthTable({ rows = [], setRows, region, disabled, previous = [] }) {
+/** اسم مكتوب باليد لعضلة معروفة عندنا، بالعربي أو الإنجليزي */
+const muscleByName = (s) => { const k = searchKey(s).trim(); return MMT.find((m) => [m[1], m[2]].some((x) => searchKey(x) === k)); };
+export function StrengthTable({ rows = [], setRows, region, disabled, previous = [], onHelp }) {
   const [name, setName] = useState('');
+  const add = () => {
+    const m = muscleByName(name); const text = m ? nm(m) : name.trim(); setName('');
+    if (m && (listed.some((x) => x.k === m[0]))) return;
+    setRows([...rows, ...(m?.[3] ? [''] : ['R', 'L']).map((side) => ({ ...(m ? { k: m[0] } : {}), muscle: text, side, grade: null }))]);
+  };
   const listed = (MUSCLES[region] || []).map((m) => ({ k: m[0], muscle: nm(m), axial: !!m[3] }));
   const seen = new Set(listed.map((x) => x.k));
   for (const r of rows) if (!seen.has(keyOf(r))) { seen.add(keyOf(r)); listed.push({ k: keyOf(r), raw: !r.k, muscle: r.muscle, axial: !['R', 'L'].includes(r.side), extra: true, side: r.side }); }
@@ -97,13 +107,14 @@ export function StrengthTable({ rows = [], setRows, region, disabled, previous =
     <div className="space-y-3">
       {shown.map((line) => (
         <div key={line.k} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-3 items-center border-b line pb-3 last:border-0">
-          <div className="text-label title">{line.muscle}{line.extra && !disabled && <button type="button" className="btn-ghost btn-icon !h-8 !w-8 ms-1 align-middle" aria-label={t('remove')} onClick={() => setRows(rows.filter((r) => keyOf(r) !== line.k))}><Trash2 size={14} /></button>}</div>
+          <div className="text-label title">{line.muscle}{line.extra && !disabled && <button type="button" className="btn-ghost btn-icon !h-8 !w-8 ms-1 align-middle" aria-label={t('remove')} onClick={() => setRows(rows.filter((r) => keyOf(r) !== line.k))}><Trash2 size={14} /></button>}
+            {!disabled && onHelp && muscleOf(line.k) && <span className="align-middle"><HelpButton small name={line.muscle} onClick={() => onHelp(`#${line.k}`)} /></span>}</div>
           <div className={`grid gap-2 ${line.axial ? 'grid-cols-1' : 'grid-cols-2'}`}>
             {(line.axial ? [line.side || ''] : ['R', 'L']).map((s) => (
               <div key={s}>
                 {!line.axial && <div className="text-caption muted text-center" aria-hidden="true">{sideName(s)}</div>}
                 <select className="field tabular" aria-label={`${line.muscle} ${sideName(s)}`} disabled={disabled} value={find(rows, line.k, s)?.grade ?? ''} onChange={(e) => set(line, s, e.target.value === '' ? null : Number(e.target.value))}>
-                  <option value="">—</option>{[0, 1, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((g) => <option key={g} value={g}>{g}/5</option>)}
+                  <option value="">—</option>{GRADE_STEPS.map((g) => <option key={g} value={g}>{g}/5</option>)}
                 </select>
                 {find(previous, line.k, s)?.grade != null && <div className="text-caption muted text-center tabular">{T('last', 'كان')} {find(previous, line.k, s).grade}</div>}
               </div>
@@ -114,8 +125,9 @@ export function StrengthTable({ rows = [], setRows, region, disabled, previous =
       {disabled && !shown.length && <p className="muted text-body-s">—</p>}
       {!disabled && (
         <div className="flex gap-2">
-          <input className="field" value={name} placeholder={T('Another muscle', 'عضلة تانية')} aria-label={T('Another muscle', 'عضلة تانية')} onChange={(e) => setName(e.target.value)} />
-          <button type="button" className="btn-secondary btn-md" disabled={!name.trim()} onClick={() => { setRows([...rows, { muscle: name.trim(), side: 'R', grade: null }, { muscle: name.trim(), side: 'L', grade: null }]); setName(''); }}>{t('add')}</button>
+          <input className="field" list="muscle-names" value={name} placeholder={T('Another muscle', 'عضلة تانية')} aria-label={T('Another muscle', 'عضلة تانية')} onChange={(e) => setName(e.target.value)} />
+          <datalist id="muscle-names">{MMT.filter((m) => !listed.some((x) => x.k === m[0])).map((m) => <option key={m[0]} value={nm(m)}>{T(m[2], m[1])}</option>)}</datalist>
+          <button type="button" className="btn-secondary btn-md" disabled={!name.trim()} onClick={add}>{t('add')}</button>
         </div>
       )}
     </div>

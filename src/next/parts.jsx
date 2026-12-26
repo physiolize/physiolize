@@ -13,7 +13,7 @@ import { T } from './catalog.js';
 export function Section({ id, title, summary = [], open, onToggle, done, children, actions }) {
   const lines = summary.filter(Boolean);
   return (
-    <section id={`sec-${id}`} className="panel min-w-0 scroll-mt-32">
+    <section id={`sec-${id}`} className="panel min-w-0 scroll-mt-16">
       <h2>
         <button type="button" className="w-full flex items-center gap-2 px-4 sm:px-5 py-4 text-start" aria-expanded={open} aria-controls={`body-${id}`} onClick={() => onToggle(id)}>
           {done ? <CheckCircle2 size={18} className="text-ok-600 shrink-0" aria-label={T('Filled', 'اتملى')} /> : <span className="w-[18px] h-[18px] rounded-full border-2 line shrink-0" aria-hidden="true" />}
@@ -35,7 +35,7 @@ export function Section({ id, title, summary = [], open, onToggle, done, childre
 /** شريط ثابت بأسماء الأقسام: بيفتح القسم ويروح له. */
 export function SectionNav({ items, onGo }) {
   return (
-    <nav className="sticky top-16 z-20 -mx-1 px-1 py-2 bg-surface/95 dark:bg-night-bg/95 backdrop-blur mb-3 no-print" aria-label={T('Sections', 'الأقسام')}>
+    <nav className="sticky top-0 z-20 -mx-1 px-1 py-2 bg-surface/95 dark:bg-night-bg/95 backdrop-blur mb-3 no-print" aria-label={T('Sections', 'الأقسام')}>
       <div className="tabs-scroll flex gap-1.5 overflow-x-auto">
         {items.map((s) => (
           <button key={s.id} type="button" onClick={() => onGo(s.id)} className={`chip shrink-0 h-9 px-3 ${s.done ? 'chip-ok' : 'chip-grey'}`}>
@@ -163,7 +163,7 @@ export function CasePanel({ patient, caseId }) {
     [t('primary_therapist'), staffById[patient.primary_therapist_id] ? personName(staffById[patient.primary_therapist_id]) : null],
   ].filter((r) => r && r[1] != null && r[1] !== '');
   return (
-    <aside className="xl:sticky xl:top-20 xl:w-72 shrink-0 mb-4 no-print">
+    <aside className="xl:sticky xl:top-4 xl:w-72 shrink-0 mb-4 no-print">
       <div className="panel panel-pad">
         <button type="button" className="xl:hidden w-full flex items-center justify-between text-label title" aria-expanded={open} onClick={() => setOpen(!open)}>
           {T('Case summary', 'ملخص الحالة')}<ChevronDown size={18} className={open ? 'rotate-180' : ''} />
@@ -204,17 +204,17 @@ export function Addenda({ table, note }) {
     <div className="mb-4 space-y-2">
       {rows.map((a) => (
         <div key={a.id} className="panel panel-pad border-s-4 border-brand-400">
-          <div className="text-caption muted flex items-center gap-1.5"><FileClock size={14} />{T('Addendum', 'ملحق')} · {personName(staffById[a.author_id])} · {fmtDateTime(a.created_at)}</div>
+          <div className="text-caption muted flex items-center gap-1.5"><FileClock size={14} />{T('Remark', 'توضيح')} · {personName(staffById[a.author_id])} · {fmtDateTime(a.created_at)}</div>
           <p className="text-body-s mt-1 whitespace-pre-line" dir="auto">{a.body}</p>
         </div>
       ))}
-      {can('clinical.edit') && <button type="button" className="btn-secondary btn-sm" onClick={() => setBody('')}>{T('Add an addendum', 'إضافة ملحق')}</button>}
+      {can('clinical.edit') && <button type="button" className="btn-secondary btn-sm" onClick={() => setBody('')}>{T('Add a remark', 'ضيف توضيح')}</button>}
       {body !== null && (
-        <Modal title={T('Add an addendum', 'إضافة ملحق')} onClose={() => setBody(null)}
+        <Modal title={T('Add a remark', 'ضيف توضيح')} onClose={() => setBody(null)}
           footer={<><button type="button" className="btn-secondary btn-md" onClick={() => setBody(null)}>{t('cancel')}</button>
             <button type="button" className="btn-primary btn-md" disabled={!body.trim()} onClick={save}>{t('save')}</button></>}>
           <TextArea label={T('What needs adding or correcting?', 'إيه اللي محتاج يتضاف أو يتصحح؟')} rows={5} value={body} onChange={(e) => setBody(e.target.value)}
-            hint={T('The signed note stays as it is. The addendum is saved with your name and the time, and cannot be changed later.', 'النوت الموقعة بتفضل زي ما هي. الملحق بيتحفظ باسمك والوقت، وما بيتعدلش بعد كده.')} />
+            hint={T('The signed note stays as it is. The remark is saved with your name and the time, and cannot be changed later.', 'النوت المتوقّعة بتفضل زي ما هي. التوضيح بيتحفظ باسمك والوقت، وما بيتعدلش بعد كده.')} />
         </Modal>
       )}
     </div>

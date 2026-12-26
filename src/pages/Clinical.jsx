@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Lock, CheckCircle2, Undo2, AlertTriangle, MessageSquare } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
+import { meaningful } from '../lib/says.js';
+import { showVisitDone, visitOfNote } from '../lib/visits.js';
 import { t, L, getLang } from '../lib/i18n.js';
 import { patientName, personName, fmtDate, fmtTime, today, localDateOf } from '../lib/format.js';
 import { NOTE_STATUS, CONDITION_TYPES, label, tone, conditionTypeLabel } from '../lib/labels.js';
@@ -41,10 +43,10 @@ export function clearAutosave(key) { try { localStorage.removeItem(DRAFT_PREFIX 
 // Allergies, precautions and red flags, shown wherever treatment is written.
 // Clinics write "none" rather than leaving a field empty, and a red warning that
 // announces there is nothing to warn about teaches people to ignore red warnings.
-const SAYS_NOTHING = /^\s*(لا\s*يوجد|لا\s*شيء|لاشيء|ولا\s*حاجة|مفيش|none|nil|no|n\/?a|نفي|غير\s*معروف|-+|—+)\s*[.،]?\s*$/i;
-const meaningful = (text) => (typeof text === 'string' && !SAYS_NOTHING.test(text) ? text : null);
+// (الكلام اللي معناه «مفيش» كله في lib/says.js)
 
-export function SafetyBanner({ patientId }) {
+/** اللي لازم يتقري قبل أي علاج: احتياطات، حساسية، وعلامات خطر. */
+export function useSafety(patientId) {
   const history = useRow('medical_history', patientId);
   const assessments = useTable('assessments');
   const latest = useMemo(() => assessments.filter((a) => a.patient_id === patientId && a.status !== 'draft')
@@ -58,6 +60,11 @@ export function SafetyBanner({ patientId }) {
     allergies && `${t('allergies')}: ${allergies}`,
     flags.length ? `${t('red_flags')}: ${flags.map((k) => t(`rf_${k}`)).join('، ')}` : null,
   ].filter(Boolean);
+  return { items, flags: prec };
+}
+
+export function SafetyBanner({ patientId }) {
+  const { items } = useSafety(patientId);
   if (!items.length) return null;
   return (
     <div role="note" className="panel panel-pad mb-4 border-bad-600 bg-bad-50 dark:bg-[#3a1620] flex gap-3">
@@ -221,6 +228,7 @@ export function AssessmentForm() {
     };
     if (existing) sync.update('assessments', existing.id, row);
     else sync.insert('assessments', { ...row, author_id: me?.id });
+    if (status === 'signed') showVisitDone(visitOfNote({ patientId: patient.id, authorId: me?.id, day: f.assessed_on }));
     // Red flags signed: the patient goes on hold, so nobody books routine treatment by mistake.
     const flagged = (f.answers?.red_flags || []).some((x) => x !== 'none');
     if (status === 'signed' && flagged && patient.status === 'active' && can('patients.edit')) {
@@ -264,7 +272,7 @@ export function AssessmentForm() {
         </section>
         {error && <div className="error-text" role="alert">{error}</div>}
         {!disabled && (
-          <div className="flex flex-wrap items-center justify-end gap-2 sticky bottom-0 py-3 bg-surface/95 dark:bg-night-bg/95">
+          <div className="flex flex-wrap items-center justify-end gap-2 sticky bar-bottom py-3 bg-surface/95 dark:bg-night-bg/95">
             {me?.needs_cosign && <span className="text-caption muted me-auto">{t('will_need_cosign')}</span>}
             <button type="button" className="btn-secondary btn-md" onClick={() => save('draft')}>{t('save_draft')}</button>
             <ConfirmButton className="btn-primary btn-md" message={t('sign_confirm')} check={canSign} onConfirm={() => save('signed')}>{t('sign_note')}</ConfirmButton>
@@ -325,7 +333,7 @@ export function SessionForm() {
     else sync.insert('treatment_sessions', { ...row, author_id: me?.id });
     // Finishing the note also finishes the visit.
     const appt = appts.find((a) => a.id === row.appointment_id);
-    if (status === 'signed' && appt && appt.status !== 'completed' && can('schedule.edit')) sync.update('appointments', appt.id, { status: 'completed' });
+    if (status === 'signed') showVisitDone(visitOfNote({ appointmentId: appt?.id, patientId: patient?.id, authorId: me?.id, day: f.session_date }));
     toast(t('saved'));
     nav(`/patients/${patient.id}?tab=sessions`);
   };
@@ -387,7 +395,7 @@ export function SessionForm() {
           </div>
         </section>
         {!disabled && (
-          <div className="flex flex-wrap items-center justify-end gap-2 sticky bottom-0 py-3 bg-surface/95 dark:bg-night-bg/95">
+          <div className="flex flex-wrap items-center justify-end gap-2 sticky bar-bottom py-3 bg-surface/95 dark:bg-night-bg/95">
             {me?.needs_cosign && <span className="text-caption muted me-auto">{t('will_need_cosign')}</span>}
             <button type="button" className="btn-secondary btn-md" onClick={() => save('draft')}>{t('save_draft')}</button>
             <ConfirmButton className="btn-primary btn-md" message={t('sign_confirm')} check={canSign} onConfirm={() => save('signed')}>{t('sign_note')}</ConfirmButton>
@@ -398,12 +406,44 @@ export function SessionForm() {
   );
 }
 
+const showDischarged = (id) => {
+  const p = sync.row('patients', id);
+  if (p) { sync.maps.patients[id] = { ...p, status: 'discharged' }; sync.emit(['patients']); }
+};
+
+// طلب إنهاء علاج من أخصائي مبتدئ: اعتماد، أو رجوع بتعليق
+function DischargeDecision({ d }) {
+  const { me } = useApp();
+  const toast = useToast();
+  const [back, setBack] = useState(false);
+  const [comment, setComment] = useState('');
+  return (
+    <span className="flex flex-wrap gap-2">
+      <a className="btn-ghost btn-sm" href={`${import.meta.env.BASE_URL}print/discharge/${d.id}`} target="_blank" rel="noopener noreferrer">{t('open')}</a>
+      <button type="button" className="btn-secondary btn-sm" onClick={() => setBack(true)}>{t('return_note')}</button>
+      <button type="button" className="btn-primary btn-sm" onClick={() => {
+        sync.rpc('cosign_note', { p_table: 'discharges', p_id: d.id }, { table: 'discharges', id: d.id, local: { status: 'cosigned', cosigned_by: me?.id } });
+        showDischarged(d.patient_id);
+        toast(t('cosign_done'));
+      }}>{t('cosign')}</button>
+      {back && (
+        <Modal title={t('return_note')} onClose={() => setBack(false)}
+          footer={<><button type="button" className="btn-secondary btn-md" onClick={() => setBack(false)}>{t('cancel')}</button>
+            <button type="button" className="btn-primary btn-md" disabled={!comment.trim()} onClick={() => {
+              sync.rpc('return_note', { p_table: 'discharges', p_id: d.id, p_comment: comment.trim() }, { table: 'discharges', id: d.id, local: { status: 'returned', review_comment: comment.trim() } });
+              toast(t('note_returned')); setBack(false);
+            }}>{t('send')}</button></>}>
+          <TextArea label={t('comment_for_therapist')} rows={4} value={comment} onChange={(e) => setComment(e.target.value)} />
+        </Modal>)}
+    </span>
+  );
+}
+
 export function CosignQueue() {
   const { me } = useApp();
   const sessions = useTable('treatment_sessions');
   const assessments = useTable('assessments');
   const discharges = useTable('discharges');
-  const toast = useToast();
   const { patientById, staffById } = useLookups();
   const items = useMemo(() => [
     ...discharges.filter((s) => s.status === 'awaiting_cosign' && s.author_id !== me?.id).map((s) => ({ ...s, _kind: 'discharge', _date: s.discharged_on })),
@@ -423,12 +463,7 @@ export function CosignQueue() {
                 <td>{patientName(patientById[s.patient_id])}</td>
                 <td>{personName(staffById[s.author_id])}</td>
                 <td className="max-w-[320px] truncate" dir="auto">{s._kind === 'session' ? (s.subjective || s.free_text) : s._kind === 'discharge' ? t('discharge_letter') : t('assessment')}</td>
-                <td>{s._kind === 'discharge' ? (
-                  <span className="flex gap-2">
-                    <a className="btn-secondary btn-sm" href={`${import.meta.env.BASE_URL}print/discharge/${s.id}`} target="_blank" rel="noopener noreferrer">{t('open')}</a>
-                    <button type="button" className="btn-primary btn-sm" onClick={() => { sync.rpc('cosign_note', { p_table: 'discharges', p_id: s.id }, { table: 'discharges', id: s.id, local: { status: 'cosigned' } }); toast(t('cosign_done')); }}>{t('cosign')}</button>
-                  </span>
-                ) : <Link className="btn-secondary btn-sm" to={s._kind === 'session' ? `/sessions/${s.id}` : `/assessments/${s.id}`}>{t('open')}</Link>}</td>
+                <td>{s._kind === 'discharge' ? <DischargeDecision d={s} /> : <Link className="btn-secondary btn-sm" to={s._kind === 'session' ? `/sessions/${s.id}` : `/assessments/${s.id}`}>{t('open')}</Link>}</td>
               </tr>))}
             </tbody>
           </table>
@@ -441,25 +476,36 @@ export function CosignQueue() {
 export function DischargeForm() {
   const { id } = useParams();
   const patient = useRow('patients', id);
-  const { me } = useApp();
+  const { me, clinic } = useApp();
   const nav = useNavigate();
   const toast = useToast();
-  const [f, setF] = useState({ discharged_on: today(), reason: 'goals_met', outcome_summary: '', recommendations: '' });
+  const { staffById } = useLookups();
+  const open = useTable('discharges').find((d) => d.patient_id === id && ['awaiting_cosign', 'returned'].includes(d.status));
+  const back = open?.status === 'returned' && open.author_id === me?.id ? open : null;
+  // المبتدئ بيطلب، والأخصائي الأول هو اللي بيقفل العلاج
+  const asks = !!me?.needs_cosign && !!clinic?.cosign_enabled;
+  const [f, setF] = useState(() => ({ discharged_on: back?.discharged_on || today(), reason: ['goals_met', 'self', 'referred', 'other'].find((r) => t(`reason_${r}`) === back?.reason) || 'goals_met',
+    outcome_summary: back?.outcome_summary || '', recommendations: back?.recommendations || '' }));
   if (!patient) return <Empty title={t('not_found')} />;
+  if (open && !back) return (
+    <div className="rise max-w-2xl"><PageHead title={t('discharge_patient')} back={`/patients/${id}`} />
+      <p className="chip chip-warn whitespace-normal">{t('discharge_waiting', { name: personName(staffById[open.author_id]) })}</p></div>);
   const save = () => {
     const reasonText = t(`reason_${f.reason}`);
     if (!firstClick('discharge')) return;
-    sync.insert('discharges', { patient_id: id, discharged_on: f.discharged_on, reason: reasonText, outcome_summary: f.outcome_summary.trim() || null, recommendations: f.recommendations.trim() || null, author_id: me?.id });
+    const row = { discharged_on: f.discharged_on, reason: reasonText, outcome_summary: f.outcome_summary.trim() || null, recommendations: f.recommendations.trim() || null, status: asks ? 'awaiting_cosign' : 'signed' };
+    if (back) sync.update('discharges', back.id, row);
+    else sync.insert('discharges', { patient_id: id, ...row, author_id: me?.id });
     // The server marks the patient discharged; mirror it on this device straight away.
-    const p = sync.row('patients', id);
-    if (p) { sync.maps.patients[id] = { ...p, status: 'discharged' }; sync.emit(['patients']); }
-    toast(t('saved'));
+    if (!asks) showDischarged(id);
+    toast(asks ? t('discharge_sent') : t('saved'));
     nav(`/patients/${id}`);
   };
   return (
     <div className="rise max-w-2xl">
       <PageHead title={t('discharge_patient')} back={`/patients/${id}`} />
       <NoteHeader patient={patient} />
+      {back && <div className="panel panel-pad mb-4 border-warn-400 bg-warn-50 dark:bg-[#3a2e12]"><div className="text-label text-warn-700 dark:text-warn-400">{t('returned_with_comment')}</div><p className="text-body-s mt-1" dir="auto">{back.review_comment}</p></div>}
       <section className="panel panel-pad space-y-4">
         <div className="grid sm:grid-cols-2 gap-4">
           <Input label={t('date')} type="date" value={f.discharged_on} onChange={(e) => setF({ ...f, discharged_on: e.target.value })} />
@@ -470,8 +516,8 @@ export function DischargeForm() {
         <TextArea label={t('recommendations')} rows={4} value={f.recommendations} onChange={(e) => setF({ ...f, recommendations: e.target.value })} />
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-secondary btn-md" onClick={() => nav(-1)}>{t('cancel')}</button>
-          {me?.needs_cosign && <span className="text-caption muted me-auto self-center">{t('will_need_cosign')}</span>}
-          <ConfirmButton className="btn-primary btn-md" message={t('discharge_confirm')} onConfirm={save}>{t('discharge')}</ConfirmButton>
+          {asks ? <button type="button" className="btn-primary btn-md" onClick={save}>{t('discharge_ask')}</button>
+            : <ConfirmButton className="btn-primary btn-md" message={t('discharge_confirm')} onConfirm={save}>{t('discharge')}</ConfirmButton>}
         </div>
       </section>
     </div>

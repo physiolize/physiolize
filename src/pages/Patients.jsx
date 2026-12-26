@@ -4,8 +4,9 @@ import { UserPlus, Search, Download } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L, getLang } from '../lib/i18n.js';
-import { fullName, patientName, patientOtherName, personName, age, fmtDate, localDateOf, today, downloadCsv, searchKey, dropNameCopies } from '../lib/format.js';
+import { fullName, patientName, patientOtherName, personName, age, fmtDate, localDateOf, today, searchKey, dropNameCopies } from '../lib/format.js';
 import { nextOn } from '../lib/flags.js';
+import { useExport } from '../lib/exporting.js';
 import { inBranch } from '../lib/branch.js';
 import { SOURCES, splitName } from '../next/front.js';
 import { opts } from '../next/shared.jsx';
@@ -15,7 +16,9 @@ import { PageHead, Empty, StatusChip, Avatar, Input, Select, TextArea, Checkbox,
 
 export function PatientList() {
   const { can, me, prefs } = useApp();
-  const seesDx = !nextOn() || can('clinical.view');
+  const seesDx = can('clinical.view');
+  const seesVisits = can('schedule.view');
+  const save = useExport();
   const everyone = useTable('patients');
   const patients = useMemo(() => (nextOn() ? everyone.filter(inBranch) : everyone), [everyone, prefs.branch]); // eslint-disable-line react-hooks/exhaustive-deps
   const appts = useTable('appointments');
@@ -54,7 +57,7 @@ export function PatientList() {
     discharged: patients.filter((p) => p.status === 'discharged').length,
   }), [patients]);
 
-  const exportCsv = () => downloadCsv('patients.csv', [
+  const exportCsv = () => save('patients', 'patients.csv', [
     ['File', 'Name (EN)', 'Name (AR)', 'Gender', 'Date of birth', 'Phone', 'Diagnosis', 'Status', 'Therapist', 'Insurance'],
     ...rows.map((p) => [p.file_number, fullName(p, 'en'), fullName(p, 'ar'), p.gender, p.date_of_birth, p.phone, seesDx ? p.diagnosis : '', p.status,
       personName(staffById[p.primary_therapist_id], 'en'), insurerById[p.insurer_id]?.name_en || '']),
@@ -64,9 +67,9 @@ export function PatientList() {
 
   return (
     <div className="rise">
-      <PageHead title={t('patients')} subtitle={`${counts.active} ${t('status_active')} · ${counts.all} ${t('all')}`}
+      <PageHead title={t('patients')} subtitle={t('patients_sub', { a: counts.active, n: counts.all })}
         actions={<>
-          <button type="button" className="btn-secondary btn-md" onClick={exportCsv}><Download size={16} />{t('export_csv')}</button>
+          {me?.is_owner && <button type="button" className="btn-secondary btn-md" onClick={exportCsv}><Download size={16} />{t('export_csv')}</button>}
           {can('patients.edit') && <Link to="/patients/new" className="btn-primary btn-md"><UserPlus size={18} />{t('new_patient')}</Link>}
         </>} />
       <div className="flex flex-wrap gap-3 items-end mb-4">
@@ -74,10 +77,10 @@ export function PatientList() {
           <Search size={16} className="absolute top-1/2 -translate-y-1/2 start-3 subtle" aria-hidden="true" />
           <input className="field ps-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('find_patient')} aria-label={t('search')} />
         </div>
-        <select className="field w-auto" value={therapist} onChange={(e) => setParam('therapist', e.target.value)} aria-label={t('therapist')}>
+        {can('patients.view_all') && <select className="field w-auto" value={therapist} onChange={(e) => setParam('therapist', e.target.value)} aria-label={t('therapist')}>
           <option value="">{t('every_therapist')}</option>
           {therapists.map((s) => <option key={s.id} value={s.id}>{personName(s)}</option>)}
-        </select>
+        </select>}
       </div>
       <Tabs value={status} onChange={(v) => setParam('status', v)} tabs={[
         { value: 'active', label: t('status_active'), count: counts.active },
@@ -90,7 +93,7 @@ export function PatientList() {
           <table className="table">
             <thead><tr>
               <th>{t('patient')}</th>{seesDx && <th>{t('diagnosis')}</th>}<th className="hidden md:table-cell">{t('primary_therapist')}</th>
-              <th className="hidden lg:table-cell">{t('last_visit')}</th><th className="hidden lg:table-cell">{t('next_visit')}</th><th>{t('status')}</th>
+              {seesVisits && <><th className="hidden lg:table-cell">{t('last_visit')}</th><th className="hidden lg:table-cell">{t('next_visit')}</th></>}<th className={status === 'all' ? '' : 'hidden md:table-cell'}>{t('status')}</th>
             </tr></thead>
             <tbody>
               {rows.map((p) => (
@@ -106,9 +109,9 @@ export function PatientList() {
                   </td>
                   {seesDx && <td><div className="truncate max-w-[220px]">{p.diagnosis || '—'}</div><div className="text-caption muted">{conditionGroupLabel(p.condition_group)}</div></td>}
                   <td className="hidden md:table-cell">{personName(staffById[p.primary_therapist_id])}</td>
-                  <td className="hidden lg:table-cell tabular">{fmtDate(visits.last[p.id])}</td>
-                  <td className="hidden lg:table-cell tabular">{fmtDate(visits.next[p.id])}</td>
-                  <td><StatusChip tone={tone(PATIENT_STATUS, p.status)}>{label(PATIENT_STATUS, p.status)}</StatusChip></td>
+                  {seesVisits && <><td className="hidden lg:table-cell tabular">{fmtDate(visits.last[p.id])}</td>
+                  <td className="hidden lg:table-cell tabular">{fmtDate(visits.next[p.id])}</td></>}
+                  <td className={status === 'all' ? '' : 'hidden md:table-cell'}><StatusChip tone={tone(PATIENT_STATUS, p.status)}>{label(PATIENT_STATUS, p.status)}</StatusChip></td>
                 </tr>
               ))}
             </tbody>
@@ -155,7 +158,9 @@ export function PatientForm() {
   const setHist = (k) => (e) => setH((x) => ({ ...x, [k]: e.target.value }));
   const ar = getLang() === 'ar';
   // تسجيل المريض بيانات شخصية بس. التشخيص والتاريخ المرضي مكانهم شيت التقييم.
-  const clinicalForm = !nextOn() || (!!existing && can('clinical.edit'));
+  const clinicalForm = can('clinical.view') && (!nextOn() || (!!existing && can('clinical.edit')));
+  // الرقم القومي والعنوان مقفولين على اللي مش بيتعامل مع الفواتير. وهو بيسجّل مريض جديد يقدر يكتبهم.
+  const seesId = !existing || can('billing.view');
 
   const duplicate = useMemo(() => {
     const phone = f.phone.replace(/\D/g, '');
@@ -214,8 +219,8 @@ export function PatientForm() {
             <Input label={t('first_name_en')} value={f.first_name_en} onChange={set('first_name_en')} dir="ltr" />
             <Input label={t('last_name_en')} value={f.last_name_en} onChange={set('last_name_en')} dir="ltr" />
             <Select label={t('gender')} value={f.gender} onChange={set('gender')} placeholder="—" options={[{ value: 'male', label: t('male') }, { value: 'female', label: t('female') }]} />
-            <Input label={t('date_of_birth')} type="date" value={f.date_of_birth} onChange={set('date_of_birth')} max={today()} />
-            <Input label={t('national_id')} value={f.national_id} onChange={set('national_id')} dir="ltr" inputMode="numeric" error={errors.national_id} />
+            <Input label={t('date_of_birth')} type="date" typed value={f.date_of_birth} onChange={set('date_of_birth')} max={today()} />
+            {seesId && <Input label={t('national_id')} value={f.national_id} onChange={set('national_id')} dir="ltr" inputMode="numeric" error={errors.national_id} />}
             <Input label={t('occupation')} value={f.occupation} onChange={set('occupation')} />
           </div>
         </section>
@@ -224,7 +229,7 @@ export function PatientForm() {
           <div className="grid sm:grid-cols-2 gap-4">
             <Input label={t('phone')} type="tel" value={f.phone} onChange={set('phone')} dir="ltr" error={errors.phone} required />
             <Input label={t('email')} type="email" value={f.email} onChange={set('email')} dir="ltr" />
-            <Input label={t('address')} value={f.address} onChange={set('address')} className="sm:col-span-2" />
+            {seesId && <Input label={t('address')} value={f.address} onChange={set('address')} className="sm:col-span-2" />}
             <Input label={t('city')} value={f.city} onChange={set('city')} />
             {nextOn() && <Select label={T('How they heard of us', 'عرفنا منين')} value={f.referral_source} onChange={set('referral_source')} placeholder="—" options={opts(SOURCES)} />}
             <Input label={t('referring_doctor')} value={f.referring_doctor} onChange={set('referring_doctor')} />
@@ -276,7 +281,7 @@ export function PatientForm() {
             {errors.consent && <div className="error-text">{errors.consent}</div>}
           </section>
         )}
-        <div className="flex justify-end gap-2 sticky bottom-0 py-3 bg-surface/95 dark:bg-night-bg/95">
+        <div className="flex justify-end gap-2 sticky bar-bottom py-3 bg-surface/95 dark:bg-night-bg/95">
           <button type="button" className="btn-secondary btn-md" onClick={() => nav(-1)}>{t('cancel')}</button>
           <button type="submit" className="btn-primary btn-md">{t('save')}</button>
         </div>

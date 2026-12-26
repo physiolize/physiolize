@@ -1,10 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Plus, Trash2, Printer, Wallet, Ban, Download, FileCheck2 } from 'lucide-react';
+import { Plus, Trash2, Printer, Wallet, Download, FileCheck2 } from 'lucide-react';
 import { useApp, useTable, useLookups, useRow } from '../lib/app.jsx';
 import { sync } from '../lib/sync.js';
 import { t, L } from '../lib/i18n.js';
-import { fullName, patientName, fmtDate, money, today, addMonths, monthStart, downloadCsv, localDateOf, personName, searchKey } from '../lib/format.js';
+import { fullName, patientName, fmtDate, money, today, addMonths, monthStart, localDateOf, personName, searchKey } from '../lib/format.js';
+import { AskDiscount, VoidInvoice } from '../components/Approvals.jsx';
+import { useExport } from '../lib/exporting.js';
 import { CLAIM_STATUS, PAYMENT_METHODS, label, tone } from '../lib/labels.js';
 import { PageHead, Panel, Empty, StatusChip, Input, Select, TextArea, Modal, Tabs, Stat, useToast, ConfirmButton, firstClick } from '../components/ui.jsx';
 import { GiveAdvanceButton, AdvancesList, canGiveAdvance } from '../components/Advance.jsx';
@@ -127,7 +129,9 @@ function RefundModal({ invoice, onClose }) {
   );
 }
 
-export function Billing() {
+/** only='insurance': نفس الصفحة بس بتاعة التأمين، للمحاسب. */
+export function Billing({ only }) {
+  const saveFile = useExport();
   const { can, clinic, prefs } = useApp();
   const everyInvoice = useTable('invoices');
   const invoices = useMemo(() => (nextOn() ? everyInvoice.filter(inBranch) : everyInvoice), [everyInvoice, prefs.branch]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -140,7 +144,8 @@ export function Billing() {
   const { patientById, insurerById, packageById, staffById } = useLookups();
   const [payInst, setPayInst] = useState(null);
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') || 'invoices';
+  const next = nextOn();
+  const tab = params.get('tab') || (only ? 'batch' : 'invoices');
   const [status, setStatus] = useState('open');
   const [q, setQ] = useState('');
   const nav = useNavigate();
@@ -173,27 +178,35 @@ export function Billing() {
     toast(t('saved'));
   };
 
-  const exportCsv = () => downloadCsv('invoices.csv', [
+  const exportCsv = () => saveFile('invoices', 'invoices.csv', [
     ['Number', 'Date', 'Patient', 'Total', 'Insurance', 'Patient share', 'Paid', 'Status', 'Currency'],
     ...filtered.map((i) => [i.number, i.issued_on, fullName(patientById[i.patient_id] || {}, 'en'), i.total, i.insurer_share, i.patient_share, paidOn(i.id, payments), i.status, i.currency]),
   ]);
 
   return (
     <div className="rise">
-      <PageHead title={t('billing')}
-        actions={<>
+      <PageHead title={only ? T('Insurance', 'التأمين') : next ? T('Invoices', 'الفواتير') : t('billing')}
+        actions={!only && <>
           <button type="button" className="btn-secondary btn-md" onClick={exportCsv}><Download size={16} />{t('export_csv')}</button>
           {can('billing.edit') && <Link to="/billing/invoice/new" className="btn-primary btn-md"><Plus size={18} />{t('new_invoice')}</Link>}
         </>} />
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+      {!next && <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         <Stat label={t('collected_month')} value={money(stats.collectedMonth, cur)} />
         <Stat label={t('outstanding')} value={money(stats.outstanding, cur)} tone={stats.outstanding ? 'text-warn-600' : ''} />
         <Stat label={t('waiting_insurers')} value={money(stats.insurers, cur)} />
         <Stat label={t('overdue')} value={stats.overdue} tone={stats.overdue ? 'text-bad-600' : ''} hint={t('installment_plan')} />
-      </div>
-      <Tabs value={tab} onChange={(v) => setParams({ tab: v }, { replace: true })} tabs={[
+      </div>}
+      <Tabs value={tab} onChange={(v) => setParams({ tab: v }, { replace: true })} tabs={only ? [
+        { value: 'batch', label: T('Monthly claim', 'مطالبة الشهر') },
+        { value: 'claims', label: T('Every claim', 'كل المطالبات'), count: claims.filter((c) => !['paid', 'rejected'].includes(c.status)).length },
+      ] : next ? [
+        { value: 'invoices', label: t('invoices') }, { value: 'overdue', label: T('Who owes', 'مين عليه فلوس') }, { value: 'payments', label: t('payments') },
+        { value: 'packages', label: t('patient_packages'), count: pkgs.length }, { value: 'close', label: T('Cash drawer', 'درج الكاش') },
+        { value: 'installments', label: t('installment_plan'), count: installments.filter((i) => !i.payment_id).length }, { value: 'income', label: t('manual_revenue') },
+        ...(can('insurance.manage') ? [] : [{ value: 'claims', label: t('claims'), count: claims.filter((c) => !['paid', 'rejected'].includes(c.status)).length }]),
+        ...(canGiveAdvance(can) ? [{ value: 'advances', label: t('staff_advances'), count: advances.filter((a) => !a.deleted_at && !a.acknowledged_at).length }] : []),
+      ] : [
         { value: 'invoices', label: t('invoices') }, { value: 'payments', label: t('payments') },
-        ...(nextOn() ? [{ value: 'overdue', label: T('Who owes', 'مين عليه فلوس') }, { value: 'batch', label: T('Monthly claim', 'مطالبة الشهر') }] : []),
         { value: 'income', label: t('manual_revenue') },
         { value: 'claims', label: t('claims'), count: claims.filter((c) => !['paid', 'rejected'].includes(c.status)).length },
         { value: 'installments', label: t('installment_plan'), count: installments.filter((i) => !i.payment_id).length },
@@ -406,8 +419,12 @@ export function InvoiceForm() {
   const insurer = patient?.insurer_id ? insurerById[patient.insurer_id] : null;
   const cur = clinic?.currency || 'EGP';
 
+  // خصم وافق عليه المدير بيتحسب لوحده، والكوبون له الأولوية
+  const [approval, setApproval] = useState(null);
+  const kind = coupon ? coupon.kind : approval ? 'amount' : discKind;
+  const value = coupon ? coupon.value : approval ? Number(approval.amount) : discValue;
   const totals = invoiceTotals({
-    items, discountKind: coupon ? coupon.kind : discKind, discountValue: coupon ? coupon.value : discValue,
+    items, discountKind: kind, discountValue: value,
     vatEnabled: clinic?.vat_enabled, vatRate: clinic?.vat_rate, coverage: useInsurance && insurer ? Number(insurer.coverage_percent) : 0,
   });
 
@@ -444,13 +461,13 @@ export function InvoiceForm() {
     if (!items.length || totals.subtotal <= 0) return setError(t('items'));
     const short = items.find((i) => i.type === 'product' && Number(i.qty) > i.max);
     if (short) return setError(T(`Only ${short.max} of ${L(short)} in stock`, `موجود ${short.max} بس من ${L(short)}`));
-    if (totals.discount > 0 && !coupon && !discReason) return setError(t('discount_reason_required'));
+    if (totals.discount > 0 && !coupon && !approval && !discReason) return setError(t('discount_reason_required'));
     if (!firstClick('invoice')) return;
     const inv = sync.insert('invoices', {
       patient_id: patient.id, issued_on: today(), currency: cur,
       items: items.map(({ max: _max, ...i }) => ({ ...i, qty: Number(i.qty), price: Number(i.price) })),
-      subtotal: totals.subtotal, discount_kind: coupon ? coupon.kind : (Number(discValue) ? discKind : null),
-      discount_value: coupon ? Number(coupon.value) : Number(discValue || 0), coupon_id: coupon?.id || null, discount_amount: totals.discount, discount_reason: totals.discount > 0 && !coupon ? discReason : null,
+      subtotal: totals.subtotal, discount_kind: Number(value) ? kind : null,
+      discount_value: Number(value || 0), coupon_id: coupon?.id || null, discount_amount: totals.discount, discount_reason: totals.discount > 0 && !coupon ? discReason || 'other' : null,
       vat_rate: clinic?.vat_enabled ? Number(clinic.vat_rate) : 0, vat_amount: totals.vat, total: totals.total,
       insurer_id: useInsurance && insurer ? insurer.id : null, insurer_share: totals.insurer, patient_share: totals.patient,
       status: 'issued', notes: notes.trim() || null, appointment_id: appointmentId,
@@ -530,13 +547,14 @@ export function InvoiceForm() {
               options={[{ value: 'percent', label: t('discount_percent') }, { value: 'amount', label: t('discount_amount') }]} />
             <Input label={discKind === 'percent' ? '%' : cur} type="number" min="0" value={discValue} disabled={!!coupon} onChange={(e) => setDiscValue(Number(e.target.value))} />
             </>}
-            {totals.discount > 0 && !coupon && (
+            {can('billing.discount') && totals.discount > 0 && !coupon && (
               <Select label={t('discount_reason')} value={discReason} placeholder={t('choose')} onChange={(e) => setDiscReason(e.target.value)} required
                 options={DISCOUNT_REASONS.map((r) => ({ value: r, label: t(`disc_${r}`) }))} />)}
             <div className="flex gap-2 items-end">
               <Input label={t('coupon')} value={couponCode} onChange={(e) => setCouponCode(e.target.value)} dir="ltr" className="flex-1" />
               <button type="button" className="btn-secondary btn-md" onClick={coupon ? () => { setCoupon(null); setCouponCode(''); } : applyCoupon}>{coupon ? t('remove') : t('add')}</button>
             </div>
+            <AskDiscount patientId={patientId} apptId={appointmentId} base={totals.subtotal} currency={cur} onApproved={setApproval} />
           </section>
         )}
 
@@ -609,7 +627,7 @@ export function InvoiceView() {
           <InvoiceChip invoice={inv} payments={mine} /></span>}
         actions={<>
           <a className="btn-secondary btn-md" href={`${import.meta.env.BASE_URL}print/invoice/${inv.id}`} target="_blank" rel="noopener noreferrer"><Printer size={16} />{t('print')}</a>
-          {inv.insurer_id && <a className="btn-secondary btn-md" href={`${import.meta.env.BASE_URL}print/insurance/${inv.id}`} target="_blank" rel="noopener noreferrer"><Printer size={16} />{t('insurance_report')}</a>}
+          {inv.insurer_id && (can('clinical.view') || can('insurance.manage')) && <a className="btn-secondary btn-md" href={`${import.meta.env.BASE_URL}print/insurance/${inv.id}`} target="_blank" rel="noopener noreferrer"><Printer size={16} />{t('insurance_report')}</a>}
           {can('billing.edit') && due > 0 && inv.status !== 'void' && <button type="button" className="btn-primary btn-md" onClick={() => setPay(true)}><Wallet size={16} />{t('take_payment')}</button>}
         </>} />
       <Panel title={t('items')}>
@@ -660,10 +678,11 @@ export function InvoiceView() {
           </>
         )}
       </Panel>
+      {inv.status === 'void' && (inv.void_reason || inv.voided_by) && <p className="chip chip-grey mt-4 whitespace-normal">{t('void_by', { name: personName(staffById[inv.voided_by]) })}{inv.void_reason && `: ${inv.void_reason}`}{inv.voided_at && ` · ${fmtDate(inv.voided_at)}`}</p>}
       {inv.status !== 'void' && (
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <div className="mt-4 flex flex-wrap justify-end gap-2 items-center">
           {paid > 0 && (can('billing.discount') || can('staff.manage')) && <button type="button" className="btn-secondary btn-md" onClick={() => setRefund(true)}>{t('refund')}</button>}
-          {can('billing.edit') && paid <= 0 && <ConfirmButton className="btn-danger btn-md" message={t('void_confirm')} onConfirm={() => sync.update('invoices', inv.id, { status: 'void' })}><Ban size={16} />{t('void_invoice')}</ConfirmButton>}
+          {paid <= 0 && <VoidInvoice inv={inv} />}
         </div>
       )}
       {nextOn() && <Suspense fallback={null}><InvoiceExtras inv={inv} p={p} payments={mine} due={due} /></Suspense>}
