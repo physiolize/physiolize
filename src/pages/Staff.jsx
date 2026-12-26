@@ -20,7 +20,7 @@ import { PaidFrom, outOfDrawer } from '../components/PaidFrom.jsx';
 import { StaffHours } from '../components/Hours.jsx';
 import WorkDays from '../components/WorkDays.jsx';
 import { nextOn } from '../lib/flags.js';
-import { THERAPIST_ROLES, isTherapist } from '../lib/people.js';
+import { THERAPIST_ROLES, isTherapist, rolesOf } from '../lib/people.js';
 import RoleCards, { fromRoles } from '../next/home/RoleCards.jsx';
 import { T } from '../next/catalog.js';
 import { useOpenWeekdays } from '../lib/useWorkdays.js';
@@ -160,7 +160,17 @@ export function StaffForm() {
     if (r) setF({ ...f, role_key: key, extra_roles: [], permissions: [...r.permissions], needs_cosign: r.needs_cosign, home_route: r.home_route });
   };
   const jobs = [f.role_key, ...(f.extra_roles || [])].filter(Boolean);
-  const setJobs = (keys) => { const row = fromRoles(keys, roles); if (row) { setF({ ...f, ...row }); setErrors({ ...errors, role: '' }); } };
+  // موظف موجود ودوره الأساسي لسه معاه: اللي المركز فتحهوله بيفضل زي ما هو. شغلة زيادة بتضيف صلاحياتها، وشغلة اتشالت بتاخد اللي جه منها بس.
+  const setJobs = (keys, usual = false) => {
+    const row = fromRoles(keys, roles); if (!row) return;
+    if (!usual && existing && keys.includes(existing.role_key)) {
+      const had = rolesOf(existing); const of = (ks) => fromRoles(ks, roles) || { permissions: [], needs_cosign: false };
+      const [gone, kept, more] = [had.filter((r) => !keys.includes(r)), had.filter((r) => keys.includes(r)), keys.filter((k) => !had.includes(k))].map(of);
+      const own = (existing.permissions || []).filter((p) => !gone.permissions.includes(p) || kept.permissions.includes(p));
+      Object.assign(row, { permissions: [...new Set([...own, ...more.permissions])], needs_cosign: more.needs_cosign || (!!existing.needs_cosign && (!gone.needs_cosign || kept.needs_cosign)), home_route: existing.home_route });
+    }
+    setF({ ...f, ...row }); setErrors({ ...errors, role: '' });
+  };
   // مدير أو ريسبشن بيعالج مرضى كمان: يظهر في الحجز زي أي أخصائي
   const treats = isTherapist(f);
   const setTreats = (on) => setF({ ...f, extra_roles: on ? [...(f.extra_roles || []), 'physiotherapist'] : (f.extra_roles || []).filter((r) => !THERAPIST_ROLES.includes(r)),
@@ -243,7 +253,7 @@ export function StaffForm() {
           <h2 className="text-title-2 title">{T('What is their job?', 'شغلته إيه؟')}</h2>
           <p className="text-body-s muted mb-3">{T('If they do two jobs, tick both and they switch between the two screens.', 'لو بيعمل شغلتين، علّم على الاتنين وهيبدّل بين الشاشتين.')}</p>
           {errors.role && <p className="error-text mb-2" role="alert">{errors.role}</p>}
-          <RoleCards value={jobs} disabled={disabled} onChange={setJobs} />
+          <RoleCards value={jobs} disabled={disabled} onChange={(keys) => setJobs(keys)} />
           {existing?.is_owner && <p className="text-body-s muted mt-3">{T('The owner sees everything. These cards only choose the screens they work from.', 'صاحب المركز شايف كل حاجة. الكروت دي بتختار الشاشات اللي بيشتغل منها بس.')}</p>}
         </section>
         {seesPay && f.role_key && <Panel title={T('Salary', 'المرتب')}><PayFields f={f} setF={setF} disabled={disabled} /></Panel>}
@@ -253,7 +263,7 @@ export function StaffForm() {
         {f.role_key && !existing?.is_owner && (
           <details className="panel p-5"><summary className="cursor-pointer text-label title">{T('Change what they can do', 'خصّص الصلاحيات')} <span className="muted font-normal">{T(`${f.permissions.length} of ${catalog.length} on`, `مفتوح ${f.permissions.length} من ${catalog.length}`)}</span></summary>
             <div className="mt-4 space-y-4"><Checkbox label={T('A senior approves their notes', 'نوتاته بيراجعها أخصائي أول')} checked={f.needs_cosign} disabled={disabled} onChange={(v) => setF({ ...f, needs_cosign: v })} /><PermissionList areas={areas} f={f} ar={ar} disabled={disabled} onToggle={togglePerm} />
-              {!disabled && <button type="button" className="btn-ghost btn-sm" onClick={() => setJobs(jobs)}>{T('Back to the usual for this job', 'رجّعها زي ما الشغلانة محتاجة')}</button>}</div></details>)}
+              {!disabled && <button type="button" className="btn-ghost btn-sm" onClick={() => setJobs(jobs, true)}>{T('Back to the usual for this job', 'رجّعها زي ما الشغلانة محتاجة')}</button>}</div></details>)}
         {manage && (
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" className="btn-secondary btn-lg" onClick={() => nav('/staff')}>{t('cancel')}</button>

@@ -17,10 +17,10 @@ import { hatName } from './hats.js';
 import { useHat, useMenu } from './nav.js';
 import { useClock } from './parts.jsx';
 
-/** موظف بشغلتين: زرارين فوق يبدّل بينهم. */
+/** موظف بشغلتين: زرارين فوق يبدّل بينهم. وصاحب المركز والمدير: شاشة أي شغل مفيش موظف ماسكه، في أول صفحة بس. */
 export function HatSwitch({ className = '' }) {
-  const { hat, own, wear } = useHat(); const nav = useNavigate(); if (own.length < 2) return null;
-  return <div role="group" aria-label={T('My screens', 'شاشاتي')} className={`inline-flex rounded-field border border-ink-300 p-1 gap-1 ${className}`}>{own.map((h) => <button key={h} type="button" aria-pressed={hat === h} className={`h-9 px-3.5 rounded-[10px] text-label-s ${hat === h ? 'bg-brand-600 text-white' : 'hover:bg-ink-100 dark:hover:bg-night-elevated'}`} onClick={() => { wear(h); nav('/home'); }}>{hatName(h)}</button>)}</div>;
+  const { hat, own, top, wear } = useHat(); const nav = useNavigate(); const { pathname } = useLocation(); const list = own.length > 1 || pathname === '/home' ? top : own; if (list.length < 2) return null;
+  return <div role="group" aria-label={T('My screens', 'شاشاتي')} className={`inline-flex max-w-full overflow-x-auto rounded-field border border-ink-300 p-1 gap-1 ${className}`}>{list.map((h) => <button key={h} type="button" aria-pressed={hat === h} className={`h-9 px-2.5 sm:px-3.5 shrink-0 whitespace-nowrap rounded-[10px] text-label-s ${hat === h ? 'bg-brand-600 text-white' : 'hover:bg-ink-100 dark:hover:bg-night-elevated'}`} onClick={() => { wear(h); nav('/home'); }}>{hatName(h)}</button>)}</div>;
 }
 /** صاحب المركز والمدير: افتح شاشة أي شغل. */
 export function HatList({ onPick }) {

@@ -1,11 +1,11 @@
 // قايمة كل شاشة: 3 لـ 5 حاجات بس، والباقي في «المزيد»
 import { useMemo } from 'react';
 import { Banknote, BarChart3, CalendarDays, CalendarRange, ClipboardCheck, Ellipsis, FileCheck2, History, LayoutDashboard, MessageSquareReply, Package, PhoneCall, Receipt, Settings, Sun, UserCog, Users, Wallet } from 'lucide-react';
-import { useApp } from '../../lib/app.jsx';
+import { useApp, useTable } from '../../lib/app.jsx';
 import { t } from '../../lib/i18n.js';
 import { useRequests } from '../../components/Approvals.jsx';
 import { T } from '../catalog.js';
-import { currentHat, hatsOf, ownHats } from './hats.js';
+import { currentHat, hatsOf, ownHats, topHats } from './hats.js';
 import { useToApprove } from './Approve.jsx';
 
 /** كل صفحات البرنامج مرة واحدة: مين يفتحها، واسمها. */
@@ -24,8 +24,8 @@ export function usePages() {
 }
 const MENU = { reception: ['patients', 'follow', 'billing'], therapist: ['patients', 'schedule'], senior: ['patients', 'schedule', 'cosign'], accountant: ['billing', 'expenses', 'payroll', 'reports'], manager: ['schedule', 'patients', 'team'], owner: ['money', 'reports', 'team'] };
 export function useHat() {
-  const { me, can, prefs, setPrefs, clinicId } = useApp();
-  return useMemo(() => ({ hat: currentHat(me, can, prefs, clinicId), hats: hatsOf(me, can), own: ownHats(me), wear: (h) => setPrefs({ hat: { ...prefs.hat, [clinicId]: h } }) }), [me, can, prefs, setPrefs, clinicId]);
+  const { me, can, prefs, setPrefs, clinicId } = useApp(); const staff = useTable('memberships');
+  return useMemo(() => ({ hat: currentHat(me, can, prefs, clinicId), hats: hatsOf(me, can), own: ownHats(me), top: topHats(me, can, staff), wear: (h) => setPrefs({ hat: { ...prefs.hat, [clinicId]: h } }) }), [me, can, prefs, setPrefs, clinicId, staff]);
 }
 export function useMenu() {
   const pages = usePages(); const { hat } = useHat();

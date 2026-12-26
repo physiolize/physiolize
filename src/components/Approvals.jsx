@@ -30,7 +30,7 @@ export function useRequests() {
 
 /** وإحنا مستنيين الرد بنسأل السيرفر كل كام ثانية بدل نص دقيقة. */
 export function useFastSync(on) {
-  useEffect(() => { if (!on) return undefined; const id = setInterval(() => sync.syncNow(), 5000); return () => clearInterval(id); }, [on]);
+  useEffect(() => { if (!on) return undefined; const id = setInterval(() => sync.syncNow({ light: true }), 5000); return () => clearInterval(id); }, [on]);
 }
 
 export function Reasons({ list, value, onChange, label, error }) {

@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased: financial reports (off by default, ?next=on)
+## 1.8.0 · 2026-12-26
+
+The new screens are what everyone gets now: every centre, every account that exists today and every one opened later, without a link or a setting.
+
+- Nobody's role or access changed. A role the centre chose for someone stays exactly as it was.
+- Owners and managers find, above their first screen, the screens of the jobs nobody in the centre holds (reception, therapist, accountant). A centre run by its managers, or by one person, works from one place.
+- Editing an employee keeps the access the centre gave them. A second job adds its access on top, and taking it off removes only what came with it.
+- An open page asks the server for less: every half minute only for the tables that change during the day, for everything every five minutes and whenever the page is opened, returned to, or saves. A hidden page asks for nothing.
+- An open device changes when its user presses reload. Work waiting to be sent and half-written notes are kept, and old saved links still open.
+- `?next=off` takes one device back to the earlier look, and `?next=on` undoes it. The earlier look stays in the code for a while as a way out only.
+
+Everything below, down to 1.7.0, came with this version. It needs migrations 20261223000032 to 20261226000038.
+
+### Financial reports
 
 Needs migration 20261226000038, after 34, 35, 36 and 37.
 
@@ -24,7 +37,7 @@ Needs migration 20261226000038, after 34, 35, 36 and 37.
 - A centre that never closes the drawer has one cash account, and a centre that writes its salaries as expenses is not charged for them twice.
 - Only people with the financial reports permission read any of this, and writing needs expenses too. A closed month stays closed.
 
-## Unreleased: problems and tests for the place you choose (off by default, ?next=on)
+### Problems and tests for the place you choose
 
 Needs migration 20261225000037, after 34, 35 and 36.
 
@@ -37,11 +50,11 @@ Needs migration 20261225000037, after 34, 35 and 36.
 - The body and the card fit on one screen on a computer; on a phone the card opens after the tap, with a way back to the body.
 - The female 3D body also opens without a connection after its first use, list separators have the right colour in dark mode, and the quick measurement skips regions that have no angles.
 
-## Unreleased: a screen for each job, approvals, and fixes
+### A screen for each job, approvals, and fixes
 
 Needs migrations 20261224000034, 20261224000035 and 20261224000036, in that order and before the new version is opened.
 
-Everyone (also with the switch off):
+In both looks:
 
 - Signing the note or the assessment finishes the visit. A visit no longer stays open until someone presses "finished", so nothing is left unbilled by mistake.
 - A therapist sees every patient booked with them, not only the ones on their name, and can start and finish their own visit.
@@ -56,7 +69,7 @@ Everyone (also with the switch off):
 - When a sign-in ends while a page is open, the page asks to sign in again and the waiting changes are kept and sent afterwards. A sign-in the server refuses is renewed once before that, so a computer with a wrong clock does not lose a change.
 - Wording: plain Egyptian Arabic, one word for each thing. Printed papers stay formal.
 
-New view (off by default, ?next=on):
+In the new screens:
 
 - One home for each job: reception, therapist, senior, accountant, manager, owner. A person with two jobs switches between them. Three to five items in the menu, the rest under More; a bar at the bottom on phones.
 - Reception: today's visits by therapist with one button on each (arrived, then collect), a patient who came without a booking, collecting with the next visit booked in the same window, patients who still need the rest of their sessions booked.
@@ -69,9 +82,9 @@ New view (off by default, ?next=on):
 
 Not changed by this update: accounts keep the access they have, old drawer differences raise no alerts, and the public booking and pre-visit pages stay closed until a manager opens them.
 
-## Unreleased: clinical workspace (off by default, ?next=on)
+### Clinical workspace
 
-Needs migration 20261223000032. With the switch off, nothing changes on screen or in what is asked of the server.
+Needs migration 20261223000032.
 
 - Assessment: body region, body map with several pains, special tests by region, left and right range of motion with normal and last values, strength by muscle, daily function, vital signs, spine levels, problems with goals, ready and clinic profiles, sections added on the spot, re-assessment that copies the last one, separate medical and physiotherapy diagnosis. Finished sections close into a readable summary.
 - Pain map: a 3D body with 600 named parts (muscles, bones, discs, joint ligaments), searched in Arabic or English, peeled by layer, and marked as where it hurts or as the suspected source. The quick map stays beside it and is used when 3D cannot open. The model (about 2 MB) is downloaded only when somebody opens it. Source: BodyParts3D, CC BY 4.0. The quick map is a drawn body instead of circles, and both the map and the 3D model come as male and female: chosen from the patient's file, changeable by hand.
@@ -82,14 +95,14 @@ Needs migration 20261223000032. With the switch off, nothing changes on screen o
 - Keyboard shortcuts, hide patient names, a schedule view per person, note and billing marks on visits.
 - Pay: a separate progress note is not counted as a session.
 
-## Unreleased: front desk and accounts (off by default, ?next=on)
+### Front desk and accounts
 
 - The region from the patient file is only a suggestion: the first region the therapist picks on the 3D body wins. A draft, or a second case, no longer replaces the diagnosis already on the file; signing the main case does. A patient on clinical hold opens the visit window with the warning before the sheet.
 - Fewer steps: a new patient is added inside the booking form (name, phone, consent) and saved with the visit; the visit on the schedule carries one button, Arrived and then Start the assessment; the assessment opens on the 3D body, and picking a region there fills the region of the sheet. Rooms, repeats, groups and a second therapist moved under More.
 - From the visit to the right sheet: after check-in the visit window, today's queue, My day and the dashboard open the assessment for an assessment visit (or a first visit), and the session note for the rest. The visit kind follows the service.
 - Registering a patient asks for personal details only. Diagnosis, medical history and precautions are written in the assessment and saved to the patient file; the front desk no longer sees the diagnosis.
 
-Needs migration 20261223000033, after 20261223000032. With the switch off, screens and requests stay as they were.
+Needs migration 20261223000033, after 20261223000032.
 
 - Schedule: drag to move or resize with undo, week and room views, rooms and devices, repeating visits, first free times, blocked time, waiting list, book the same next week, cancel reasons, day sheet to print.
 - Front desk: public booking page (`/book/<name>`, closed until a manager opens it; every request waits for reception), booking rules, links by source, WhatsApp confirmation, pre-visit form by a one-time link (`/intake/<token>`).

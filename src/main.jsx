@@ -25,7 +25,7 @@ const PatientForm = lazy(() => import('./pages/Patients.jsx').then((m) => ({ def
 const PatientRecord = lazy(() => import('./pages/PatientRecord.jsx'));
 const AssessmentForm = lazy(() => import('./pages/Clinical.jsx').then((m) => ({ default: m.AssessmentForm })));
 const SessionForm = lazy(() => import('./pages/Clinical.jsx').then((m) => ({ default: m.SessionForm })));
-// الشاشات الطبية الجديدة: ?next=on
+// الشاشات الجديدة، وهي الأساسية للكل (lib/flags.js)
 const NextAssessment = lazy(() => import('./next/Assessment.jsx'));
 const NextSession = lazy(() => import('./next/Session.jsx'));
 const FollowUps = lazy(() => import('./next/Leads.jsx'));

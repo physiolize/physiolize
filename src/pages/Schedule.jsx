@@ -25,7 +25,7 @@ import { recordPackageSession, openPackage, finishVisit } from './Billing.jsx';
 
 const NextGrid = lazy(() => import('../next/Grid.jsx'));
 
-// The day the grid covers and its scale; with ?next=on each person sets their own.
+// The day the grid covers and its scale; each person can set their own.
 const GRID = { from: 8, to: 22, px: 1.6 }; // a 30-minute visit is tall enough for its two lines
 
 // Visits that overlap in one column sit side by side instead of on top of each other.

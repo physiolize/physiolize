@@ -69,7 +69,7 @@ export const TABLES = [
   { name: 'care_plans' },
   { name: 'care_plan_lines' },
 ];
-// جداول الشاشات الجديدة: بتتطلب من السيرفر بس لما المفتاح مفتوح على الجهاز ده.
+// جداول الشاشات الجديدة: ما بتتطلبش من السيرفر على جهاز راجع للشكل القديم.
 readScreenFlagsFromUrl();
 if (nextOn()) TABLES.push({ name: 'note_addenda' }, { name: 'text_snippets' }, { name: 'care_templates' },
   ...['patient_cases', 'resources', 'staff_blocks', 'waitlist', 'patient_links', 'patient_credits', 'package_changes', 'insurance_approvals', 'leads', 'message_log',
@@ -83,6 +83,13 @@ const PAGE = 1000;
 const PATIENT_TABLES = new Set(['medical_history', 'patient_files', 'assessments', 'measurements', 'treatment_plans', 'appointments', 'treatment_sessions', 'discharges',
   'patient_contacts', 'patient_guardians', 'consents', 'dev_assessments', 'dev_assessment_results', 'classification_records', 'patient_milestones', 'goals', 'goal_reviews',
   'care_plans', 'care_plan_lines', 'note_addenda', 'patient_cases']);
+// جداول قليل ما بتتغيّر (إعدادات، قوايم، محاسبة، متابعة الأطفال). السؤال اللي كل نص دقيقة بيعدّي عليها مرة كل 5 دقايق،
+// فالجهاز المفتوح طول اليوم ما يحمّلش على السيرفر. أي سؤال تاني (فتح، رجوع للصفحة، حفظ) بيجيب كل الجداول.
+const RARE = new Set(['branches', 'insurers', 'services', 'packages', 'modalities', 'coupons', 'assessment_templates', 'installments', 'expense_categories', 'payroll_entries',
+  'staff_advances', 'clinic_hours', 'clinic_holidays', 'staff_hours', 'revenue_entries', 'month_closings', 'guardians', 'patient_guardians', 'consents', 'assessment_tools',
+  'dev_assessments', 'dev_assessment_results', 'classification_records', 'milestone_items', 'patient_milestones', 'goals', 'goal_reviews', 'care_plans', 'care_plan_lines',
+  'text_snippets', 'care_templates', 'resources', 'patient_links', 'insurance_approvals', 'message_log', 'service_rates', 'booking_settings', 'patient_merges', 'ledger_entries']);
+const WIDE_MS = 5 * 60 * 1000;
 const QUEUED_RPCS = new Set(['cosign_note', 'return_note', 'use_package_session', 'my_visit']);
 // رقم شكل النسخة المحفوظة على الجهاز. لما يتغيّر، الجداول دي بتتجاب من الأول مرة واحدة:
 // 2 = السيرفر بقى يبعت من المريض اللي يخص الدور بس، فالنسخة القديمة بتتبدّل.
@@ -136,6 +143,7 @@ class SyncEngine {
     this.cache = {};
     this.busy = false;
     this.timer = null;
+    this.wideAt = 0;          // آخر مرة كل الجداول اتسألت
     this.refetch = new Set(); // جداول بتتجاب كلها من الأول وبتحل محل اللي على الجهاز
     this.paused = false;      // الدخول خلص والصفحة لسه مفتوحة
     if (typeof window !== 'undefined') {
@@ -179,6 +187,7 @@ class SyncEngine {
     this.maps = {};
     this.cursors = {};
     this.cache = {};
+    this.wideAt = 0;
     this.status = 'loading';
     this.emit();
     const db = await idb();
@@ -202,7 +211,7 @@ class SyncEngine {
     this.ready = !!snap;
     this.emit();
     clearInterval(this.timer);
-    this.timer = setInterval(() => this.syncNow(), 30000);
+    this.timer = setInterval(() => this.tick(), 30000);
     this.listen();
     const ok = await this.syncNow();
     if (!snap && !ok) {
@@ -227,7 +236,7 @@ class SyncEngine {
     if (!this.paused) return;
     this.paused = false;
     clearInterval(this.timer);
-    this.timer = setInterval(() => this.syncNow(), 30000);
+    this.timer = setInterval(() => this.tick(), 30000);
     this.listen();
     this.syncNow();
   }
@@ -246,10 +255,10 @@ class SyncEngine {
     let t;
     this.channel = supabase.channel(`appointments-${this.clinicId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments', filter: `clinic_id=eq.${this.clinicId}` },
-        () => { clearTimeout(t); t = setTimeout(() => this.syncNow(), 1500); })
+        () => { clearTimeout(t); t = setTimeout(() => this.syncNow({ light: true }), 1500); })
       // طلب موافقة جديد أو رد عليه
       .on('postgres_changes', { event: '*', schema: 'public', table: 'approval_requests', filter: `clinic_id=eq.${this.clinicId}` },
-        () => { clearTimeout(t); t = setTimeout(() => this.syncNow(), 300); })
+        () => { clearTimeout(t); t = setTimeout(() => this.syncNow({ light: true }), 300); })
       .subscribe();
   }
 
@@ -294,7 +303,13 @@ class SyncEngine {
     await db.put('snapshots', { maps: this.maps, cursors: this.cursors, lastSync: this.lastSync, access: this.access, shape: this.refetch.size ? 0 : SNAP_SHAPE }, this.snapKey());
   }
 
-  async syncNow({ full = false, renewed = false } = {}) {
+  // كل نص دقيقة. صفحة مستخبية وما عندهاش حاجة تبعتها ما بتسألش، وأول ما ترجع قدام صاحبها بتسأل على طول.
+  tick() {
+    if (document.visibilityState === 'hidden' && !this.pendingCount) return;
+    this.syncNow({ light: Date.now() - this.wideAt < WIDE_MS });
+  }
+
+  async syncNow({ full = false, renewed = false, light = false } = {}) {
     if (!this.clinicId || this.busy || this.paused) return false;
     if (!navigator.onLine) { this.online = false; this.status = 'offline'; this.emit(); return false; }
     let ok = false; let again = false;
@@ -304,7 +319,7 @@ class SyncEngine {
     try {
       if (!await this.signedIn()) { this.status = 'idle'; return false; }
       await this.push();
-      await this.pull(full);
+      await this.pull(full, light);
       this.online = true;
       this.status = this.failed.length ? 'error' : 'idle';
       this.lastSync = new Date().toISOString();
@@ -332,12 +347,13 @@ class SyncEngine {
     await this.syncNow({ full: true });
   }
 
-  async pull(full) {
+  async pull(full, light) {
     const c = this.clinicId;
     const touched = [];
     const firstLoad = !this.maps.patients;
     const had = new Set(Object.keys(this.maps.patients || {}));
-    const results = await Promise.all(TABLES.map(async (t) => {
+    const wide = full || firstLoad || !light;
+    const results = await Promise.all(TABLES.filter((t) => wide || !RARE.has(t.name) || this.refetch.has(t.name)).map(async (t) => {
       const all = [];
       const cur = full || this.refetch.has(t.name) ? null : this.cursors[t.name];
       const since = cur ? new Date(Date.parse(cur) - OVERLAP_MS).toISOString() : null;
@@ -357,6 +373,7 @@ class SyncEngine {
       }
       return { t, rows: all };
     }));
+    if (wide) this.wideAt = Date.now();
     for (const { t, rows, error } of results) {
       if (!error && this.refetch.has(t.name)) { this.refetch.delete(t.name); this.maps[t.name] = {}; delete this.cursors[t.name]; if (!rows.length) touched.push(t.name); }
       if (!rows.length) continue;

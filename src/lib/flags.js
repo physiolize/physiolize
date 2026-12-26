@@ -35,6 +35,10 @@ export function erpDesign() {
   return read().design === 'erp';
 }
 
+/* الشاشات الجديدة هي الأساسية لكل المستخدمين (1.8.0).
+ *   ?next=off  يرجّع الجهاز ده بس للشكل القديم، و ?next=on يلغي الرجوع.
+ * الشكل القديم فاضل في الكود كمخرج طوارئ مؤقت، ومش بيتعرض على حد.
+ */
 /** يقرا ?next= من الرابط ويسجّله على الجهاز ده بس. */
 export function readScreenFlagsFromUrl() {
   let params;
@@ -42,13 +46,9 @@ export function readScreenFlagsFromUrl() {
   const value = params.get('next');
   if (value === null) return;
   const flags = read();
-  if (value === 'on') flags.next = true;
+  if (value === 'off') flags.next = false;
   else delete flags.next;
   write(flags);
 }
 
-/* مساحة الشغل الطبي الجديدة (التقييم، النوت، الخطة، المقاييس، الاختصارات).
- *   ?next=on   ?next=off
- * مقفولة افتراضيًا، والتشغيل على الجهاز ده بس. محتاجة migration رقم 32 يتنفّذ الأول.
- */
-export const nextOn = () => read().next === true;
+export const nextOn = () => read().next !== false;
